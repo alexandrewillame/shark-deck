@@ -569,3 +569,70 @@ describe('request() can narrow beyond the command byte', () => {
     ).toBeNull();
   });
 });
+
+/**
+ * `listen`: the announcement collection read as reports arrive, beside the
+ * settings channel rather than queued behind it — a magnetic board pushes a
+ * key's travel up to every millisecond while it moves (2026-11-29).
+ */
+describe('HidChannel.listen()', () => {
+  const settings: HidCandidate = { path: 'cfg', vendorId: 1, productId: 2, interface: 2 };
+  const travel: HidCandidate = { path: 'ev', vendorId: 1, productId: 2, interface: 1 };
+  /** A device whose reads hand out `queued` reports, then nothing (after a beat). */
+  const eventDev = (queued: number[][]) => ({
+    write: vi.fn(async (b: number[]) => b.length),
+    read: vi.fn(async () => {
+      const next = queued.shift();
+      if (next) return Buffer.from(next);
+      await new Promise((r) => setTimeout(r, 5));
+      return undefined;
+    }),
+    sendFeatureReport: vi.fn(async () => 0),
+    getFeatureReport: vi.fn(async () => Buffer.alloc(0)),
+    close: vi.fn(async () => undefined),
+  });
+
+  beforeEach(() => mockOpen.mockReset());
+
+  it('hands over every report, in order, until stopped', async () => {
+    const dev = eventDev([
+      [0x05, 0x1b, 0x1f, 0x00, 0x09],
+      [0x05, 0x1b, 0x20, 0x00, 0x09],
+    ]);
+    mockOpen.mockImplementation(async (path: string) => (path === 'ev' ? dev : eventDev([])));
+    const ch = new HidChannel(settings, undefined, 'feature-report', 'none', { events: travel });
+    const got: number[][] = [];
+    const listening = ch.listen((r) => got.push([...r]));
+    await vi.waitFor(() => expect(got).toHaveLength(2));
+    expect(got[1]).toEqual([0x05, 0x1b, 0x20, 0x00, 0x09]);
+    await listening!.stop();
+    const reads = dev.read.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(dev.read.mock.calls.length).toBe(reads);
+    expect(mockOpen).toHaveBeenCalledWith('ev', { nonExclusive: true });
+  });
+
+  it('is nothing on a channel with no announcement collection, until one is given', async () => {
+    const dev = eventDev([[0x05, 0x1b, 0x01, 0x00, 0x02]]);
+    mockOpen.mockResolvedValue(dev);
+    const ch = new HidChannel(settings);
+    expect(ch.listen(() => undefined)).toBeNull();
+    // Identified later: the model says where it pushes.
+    ch.useEvents(travel);
+    const got: number[][] = [];
+    const listening = ch.listen((r) => got.push([...r]));
+    await vi.waitFor(() => expect(got).toHaveLength(1));
+    await listening!.stop();
+  });
+
+  it('ends quietly when the channel closes', async () => {
+    const dev = eventDev([]);
+    mockOpen.mockResolvedValue(dev);
+    const ch = new HidChannel(settings, undefined, 'feature-report', 'none', { events: travel });
+    const listening = ch.listen(() => undefined);
+    await vi.waitFor(() => expect(dev.read).toHaveBeenCalled());
+    await ch.close();
+    await listening!.stop();
+    expect(ch.listen(() => undefined)).toBeNull();
+  });
+});

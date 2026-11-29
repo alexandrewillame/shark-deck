@@ -1,5 +1,5 @@
 import type { MagneticKeySettings } from '@shared/types/keyboard-settings';
-import { KB_FACTORY_RELEASE_MM, KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
+import { KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
 
 /** The per-key settings a multi-key selection can disagree on. */
 export const MIXABLE = [
@@ -47,41 +47,38 @@ const NEAR_MM = 0.005;
 const near = (v: number, target: number) => Math.abs(v - target) < NEAR_MM;
 
 /**
- * Is this key at the factory settings — what the Actuation tab's "Default"
- * group holds?
+ * Is this key at the defaults — what the Actuation tab's "Default" group
+ * holds, and what Compare profiles marks "Default"?
  *
- * Not "equal to what Reset writes": a factory key and a Reset key are not
- * byte-for-byte the same, and both must count. Field by field:
+ * "Default" is ONE thing: what Driver v4's reset leaves a key at (the owner's
+ * rule, 2026-11-27), which is also what Shark Deck's Reset writes. Not the
+ * same on every board: Driver v4's per-key reset writes, on an R98 HE
+ * (recorded 2026-11-22) actuation 2.0 mm, release 2.0 mm (= the actuation),
+ * both dead zones 0.3 mm; on an R85 HE (read back 2026-11-27) the same but a
+ * 2.8 mm release — the board's `releaseDefault`, passed in.
  *
- * - `mode` normal, rapid trigger off — the factory mode byte is 0.
- * - `actuationMm` at `KB_TRAVEL_RANGE.travel.default` (2.0 mm): what a factory
- *   board reads and what Reset writes.
- * - `releaseMm` is either linked to the actuation (Reset writes the two pages
- *   equal, and the driver reports an empty release page as the actuation) or
- *   the factory 2.8 mm (`KB_FACTORY_RELEASE_MM`, what an untouched board
- *   reads). Absent is the driver's "page not reported", i.e. linked.
- * - Top dead zone: absent (page 251 not reported), 0 (a factory board reads
- *   page 251 as all zeros) or 0.3 (what Reset writes — the firmware cannot
- *   store a 0 there, so Reset uses the documented default).
- * - Bottom dead zone: absent (page not reported) or 0.3 (the factory read and
- *   Reset agree).
+ * It used to accept a key's factory bytes too (the R85 HE's 2.8 mm release on
+ * every board, an empty top dead zone), so Compare marked both 2.80 mm and
+ * 2.00 mm "(default)" on one key. Field by field:
+ *
+ * - `mode` normal, rapid trigger off.
+ * - `actuationMm` at `KB_TRAVEL_RANGE.travel.default`; `releaseMm` at the
+ *   board's `releaseDefault` (`releaseDefaultFor`). An absent release is the
+ *   driver's "page not reported".
+ * - Top and bottom dead zone at `KB_TRAVEL_RANGE.deadzone.default`, or absent
+ *   (a board without that page).
  * - The RT sensitivities and the mod-tap hold are ignored: not in force while
  *   RT is off and the mode is normal (see `groupingSignature`).
  */
-export function isFactoryDefault(k: MagneticKeySettings): boolean {
-  if (k.mode !== 'normal' || k.rapidTrigger) return false;
+export function isFactoryDefault(
+  k: MagneticKeySettings,
+  releaseDefault: number = KB_TRAVEL_RANGE.travel.default,
+): boolean {
+  // No mode is the mode byte's 0: normal.
+  if ((k.mode ?? 'normal') !== 'normal' || k.rapidTrigger) return false;
   if (!near(k.actuationMm, KB_TRAVEL_RANGE.travel.default)) return false;
-  if (
-    k.releaseMm !== undefined &&
-    !near(k.releaseMm, k.actuationMm) &&
-    !near(k.releaseMm, KB_FACTORY_RELEASE_MM)
-  )
-    return false;
-  if (
-    k.deadZoneMm !== undefined &&
-    !near(k.deadZoneMm, 0) &&
-    !near(k.deadZoneMm, KB_TRAVEL_RANGE.deadzone.default)
-  )
+  if (k.releaseMm !== undefined && !near(k.releaseMm, releaseDefault)) return false;
+  if (k.deadZoneMm !== undefined && !near(k.deadZoneMm, KB_TRAVEL_RANGE.deadzone.default))
     return false;
   if (
     k.deadZoneBottomMm !== undefined &&

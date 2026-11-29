@@ -10,6 +10,7 @@ import {
   type ArtRect,
 } from '../components/ArtAnchor';
 import { ProfileSwitcher } from '../components/ProfileSwitcher';
+import { ProfileCompare } from '../components/ProfileCompare';
 import {
   BusyOverlay,
   dropDeviceCache,
@@ -41,6 +42,11 @@ import { SupportInvite } from '../components/SupportInvite';
  *    `<fieldset>`, and the banner sits OUTSIDE it so it can never itself go
  *    inert.
  */
+/** Around a rail label: the icon (18), its gap (10), the button's padding
+ *  (12 + 12), the rail's own right padding (12) and border (1), and a little
+ *  air. */
+const RAIL_CHROME_PX = 18 + 10 + 24 + 12 + 1 + 6;
+
 export function DeviceConfig({ device }: { device: LiveDevice }) {
   const t = useT();
   const tabs = useMemo(() => configTabs(device), [device]);
@@ -59,6 +65,9 @@ export function DeviceConfig({ device }: { device: LiveDevice }) {
   const collapsed = (settings?.railCollapsed ?? false) || railAutoCollapsed;
   const configEpoch = useStore((s) => s.configEpoch[device.id] ?? 0);
   const bumpConfigEpoch = useStore((s) => s.bumpConfigEpoch);
+  // Drawn here, outside the pane's remount: see the store's `compareProfiles`.
+  const comparing = useStore((s) => !!s.compareProfiles[device.id]);
+  const setComparing = useStore((s) => s.setCompareProfiles);
   // A slow write is in flight (see useDeviceBusy). Everything below goes
   // inert until it returns — the rail especially: leaving for another section
   // mid-write remounts it into a read that is racing the write.
@@ -174,6 +183,24 @@ export function DeviceConfig({ device }: { device: LiveDevice }) {
   // button's rect relative to .tabrail-nav (its scroll container), so it
   // stays correct whether the nav list itself is scrolled.
   const navRef = useRef<HTMLDivElement>(null);
+  /** Where the pointer is along the rail's edge, for the arrow to follow. */
+  const [edgeY, setEdgeY] = useState<number | null>(null);
+  /**
+   * The rail as wide as its longest label needs, in this language — it was a
+   * fixed 200 px, most of it empty to the right of the words (the owner's
+   * report, 11-29). Measured on every render (a handful of labels): the tabs
+   * and the language both change what is written there. The label's own
+   * width (`scrollWidth`, whole even while folded) plus the icon, the gaps
+   * and the paddings around it.
+   */
+  const [railW, setRailW] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const labels = [...(navRef.current?.querySelectorAll<HTMLElement>('.rail-label') ?? [])];
+    if (!labels.length) return;
+    const widest = Math.max(...labels.map((l) => l.scrollWidth));
+    const next = Math.round(Math.min(220, Math.max(132, widest + RAIL_CHROME_PX)));
+    setRailW((w) => (w === next ? w : next));
+  });
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const nav = navRef.current;
@@ -187,7 +214,10 @@ export function DeviceConfig({ device }: { device: LiveDevice }) {
   }, [active, collapsed, tabs.length]);
 
   return (
-    <div className={`config ${collapsed ? 'rail-collapsed' : ''}`}>
+    <div
+      className={`config ${collapsed ? 'rail-collapsed' : ''}`}
+      style={railW ? { ['--rail-open' as string]: `${railW}px` } : undefined}
+    >
       {/* Above the rail as well as the pane — see BusyOverlay. Rendered as a
           child of `.config` (which is already `position: relative`) so one
           scrim covers both grid columns. */}
@@ -216,44 +246,58 @@ export function DeviceConfig({ device }: { device: LiveDevice }) {
             </Tooltip>
           ))}
         </div>
-        {/* Pinned at the very bottom of the rail, below the nav list. Same
-            metrics as a nav button (see .tabrail-collapse in styles.css) so
-            it reads as one more rail item, and its label collapses with the
-            same .rail-label transition. */}
-        {/* Icon only — the tooltip carries the "Collapse" / "Expand" label. The
-            button keeps its full-width box (padding unchanged) so the rail
-            footer doesn't shift. */}
-        <Tooltip text={collapsed ? t('cfg.rail.expand') : t('cfg.rail.collapse')}>
-          <button
-            className="tabrail-collapse"
-            onClick={() => {
-              // The rail's width animates, which moves `.hero-art-col` without
-              // resizing it — the one layout change no <ArtAnchor> trigger
-              // catches, so the travelling photo used to sit at its old x until
-              // the next scroll. See requestArtRemeasure.
-              requestArtRemeasure();
-              // Expanding has to clear the width-driven collapse too, or the
-              // button would appear dead on a narrow window: `collapsed` is the
-              // OR of both, so writing railCollapsed:false alone changes
-              // nothing visible. The auto flag re-arms on the next crossing of
-              // the breakpoint.
-              if (collapsed) setRailAutoCollapsed(false);
-              void sd.setSettings({ railCollapsed: !collapsed }).then(setSettings);
-            }}
-            aria-pressed={collapsed}
-            aria-label={collapsed ? t('cfg.rail.expand') : t('cfg.rail.collapse')}
-          >
-            <Icon name="panelCollapse" />
-          </button>
-        </Tooltip>
       </div>
+      {/*
+        Collapse and expand by the rail's own edge: a click anywhere along it.
+        It was a button at the very bottom of the rail, far from the items it
+        folds, and barely noticed (the owner's report, 11-29). Pointing at the
+        edge lights it and puts the arrow at the pointer's height, so what a
+        click there does shows where the hand already is.
+      */}
+      <button
+        type="button"
+        className="tabrail-edge"
+        aria-pressed={collapsed}
+        aria-label={collapsed ? t('cfg.rail.expand') : t('cfg.rail.collapse')}
+        title={collapsed ? t('cfg.rail.expand') : t('cfg.rail.collapse')}
+        style={{ ['--edge-y' as string]: `${edgeY ?? 48}px` }}
+        onMouseMove={(e) => setEdgeY(e.clientY - e.currentTarget.getBoundingClientRect().top)}
+        onMouseLeave={() => setEdgeY(null)}
+        onClick={() => {
+          // The rail's width animates, which moves `.hero-art-col` without
+          // resizing it — the one layout change no <ArtAnchor> trigger
+          // catches, so the travelling photo used to sit at its old x until
+          // the next scroll. See requestArtRemeasure.
+          requestArtRemeasure();
+          // Expanding has to clear the width-driven collapse too, or the
+          // edge would appear dead on a narrow window: `collapsed` is the OR
+          // of both, so writing railCollapsed:false alone changes nothing
+          // visible. The auto flag re-arms on the next crossing of the
+          // breakpoint.
+          if (collapsed) setRailAutoCollapsed(false);
+          void sd.setSettings({ railCollapsed: !collapsed }).then(setSettings);
+        }}
+      >
+        <span className="tabrail-edge-line" aria-hidden="true" />
+        <span className="tabrail-edge-handle" aria-hidden="true">
+          <Icon name="chevronRight" size={12} />
+        </span>
+      </button>
       <div className="config-content">
         {/* Each tab declares whether a profile switch changes anything on it
             (see TabDef.profileScoped in tabs/index.tsx). The Device tab is the
             long-standing case — firmware, pairing and backups apply to the
             hardware, not to a slot — but it is not the only one, and a list of
             exceptions kept here meant a new tab inherited "yes" by default. */}
-        {tabs.find((tb) => tb.id === active)?.profileScoped && <ProfileSwitcher device={device} />}
+        {/* Remap and Actuation draw it on their own heading row
+            (TabDef.ownProfileSwitcher). */}
+        {tabs.find((tb) => tb.id === active)?.profileScoped &&
+          !tabs.find((tb) => tb.id === active)?.ownProfileSwitcher && (
+            <ProfileSwitcher device={device} />
+          )}
+        {comparing && (
+          <ProfileCompare device={device} onClose={() => setComparing(device.id, false)} />
+        )}
         <ArtAnchorContext.Provider value={reportArt}>
           <ReadFailureContext.Provider value={registry}>
             <div key={`${active}:${configEpoch}`} className="tabpane-in offline-host">

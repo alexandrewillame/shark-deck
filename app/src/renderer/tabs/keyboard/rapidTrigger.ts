@@ -102,3 +102,69 @@ export function rtThresholds(
     ? { releaseAt: Math.max(0, state.deepest - cfg.releaseMm), pressAt: null }
     : { releaseAt: null, pressAt: state.shallowest + cfg.pressMm };
 }
+
+/** What `judgeKey` needs of a key's settings. */
+export interface JudgedKey {
+  actuationMm: number;
+  releaseMm?: number;
+  rapidTrigger?: boolean;
+  rtPressMm?: number;
+  rtReleaseMm?: number;
+}
+
+/**
+ * One depth sample of a key, judged the way the board judges it: is it down?
+ *
+ * Rapid trigger by `rtStep`. Otherwise a threshold with hysteresis: down once
+ * it passes the actuation point, up again once it rises above the release
+ * point. A release point DEEPER than the actuation point cannot be where the
+ * key lets go — it would let go while still past where it fired — and the R85
+ * HE's own default is exactly that (2.8 mm against 2.0 mm): such a key is
+ * judged up at its actuation point, as a linked one is.
+ *
+ * Shared by the Test view and the Keys view's switch drawing, so the two can
+ * never disagree about whether a press counts.
+ */
+export function judgeKey(
+  state: RtState,
+  depthMm: number,
+  k: JudgedKey,
+  rtDefault: number,
+): RtState {
+  if (k.rapidTrigger) {
+    return rtStep(state, depthMm, {
+      actuationMm: k.actuationMm,
+      pressMm: k.rtPressMm ?? rtDefault,
+      releaseMm: k.rtReleaseMm ?? rtDefault,
+    });
+  }
+  const release = Math.min(k.releaseMm ?? k.actuationMm, k.actuationMm);
+  return {
+    ...state,
+    down: state.down ? depthMm > release + EPS : depthMm >= k.actuationMm - EPS,
+  };
+}
+
+/**
+ * The depth at which a key judged `state` changes over next, as `judgeKey`
+ * judges it: where it fires if it is up, where it lets go if it is down.
+ *
+ * Between two samples a press began where the travel crossed this depth, not
+ * at the sample that first saw the key down — the Test graph cuts its line
+ * there (the owner's report, 11-29: at 60 samples a second a fast stroke is
+ * still a jump from top to bottom, and the thick "pressed" line began halfway
+ * down it).
+ */
+export function nextEdge(state: RtState, k: JudgedKey, rtDefault: number): number {
+  if (!k.rapidTrigger) {
+    return state.down ? Math.min(k.releaseMm ?? k.actuationMm, k.actuationMm) : k.actuationMm;
+  }
+  // Not past the actuation point yet: the first press is there.
+  if (!state.armed) return k.actuationMm;
+  // Down: it lets go rising `releaseMm` from its deepest point, or coming back
+  // above the actuation point, whichever it meets first on the way up.
+  // Up: it fires again falling `pressMm` from its shallowest point.
+  return state.down
+    ? Math.max(state.deepest - (k.rtReleaseMm ?? rtDefault), k.actuationMm)
+    : state.shallowest + (k.rtPressMm ?? rtDefault);
+}

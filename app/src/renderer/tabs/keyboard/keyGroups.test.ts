@@ -433,20 +433,17 @@ describe('the base group', () => {
     expect(deriveGroups(keys([0, {}], [1, {}])).map((g) => g.color)).toEqual([groupColor(0)]);
   });
 
-  it('holds an untouched key and a Reset key together', () => {
-    // A factory R85HE reads 2.0 / 2.8 mm with an empty top dead-zone page; a
-    // key the app has Reset holds 2.0 / 2.0 with 0.3 / 0.3. Both are "at the
-    // factory settings", which is what the rail's tooltip says the row holds
-    // and what Reset must put a key back into.
-    const untouched = factory({
-      releaseMm: KB_FACTORY_RELEASE_MM,
-      deadZoneMm: 0,
-      rtPressMm: undefined,
-      rtReleaseMm: undefined,
-    });
-    const groups = deriveGroups(board([0, untouched], [1, factory()], [2, untouched]));
-    expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ color: BASE_GROUP_COLOR, slots: [0, 1, 2] });
+  it('holds the keys at the board’s own defaults, and only those', () => {
+    // "Default" is what Driver v4's reset writes on that board: on an R85 HE
+    // a 2.8 mm release, elsewhere the actuation point. A key holding the
+    // other board's release is not at this one's defaults.
+    const r85 = factory({ releaseMm: KB_FACTORY_RELEASE_MM });
+    const linked = factory();
+    const onR85 = deriveGroups(board([0, r85], [1, linked], [2, r85]), KB_FACTORY_RELEASE_MM);
+    expect(onR85[0]).toMatchObject({ color: BASE_GROUP_COLOR, slots: [0, 2] });
+    expect(onR85).toHaveLength(2);
+    const elsewhere = deriveGroups(board([0, r85], [1, linked], [2, r85]));
+    expect(elsewhere[0]).toMatchObject({ color: BASE_GROUP_COLOR, slots: [1] });
   });
 
   it('becomes the base when its keys are Reset, and the old base takes a colour and a number', () => {

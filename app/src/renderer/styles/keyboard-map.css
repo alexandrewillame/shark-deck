@@ -617,12 +617,15 @@
 }
 
 /* Actuation > Test: "Actuated: A + D", on the board panel's heading line.
- * Holds a pill's height even when empty, so the heading — and the board
- * under it — does not move as keys go down and come back up. */
+ * The pill is always laid out and only hidden while nothing is down, so the
+ * heading — and the board under it — keeps one height as keys go down and
+ * come back up. (A box sized to hold it came out a pixel short.) */
 .act-test-status {
   display: inline-flex;
   align-items: center;
-  min-height: 21px;
+}
+.act-test-status .pill.is-idle {
+  visibility: hidden;
 }
 
 /* The legend entry for a key with nothing bound to it — an unpainted keycap,

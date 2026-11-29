@@ -173,6 +173,12 @@ export interface MagneticSpec {
   ranges?: Partial<Record<'travel' | 'rt' | 'deadzone', TravelRangeSpec>>;
   /** the top dead zone (magnetism page 251) — the vendor marks it "only if supported" */
   deadZoneTop?: boolean;
+  /**
+   * The release point Driver v4's reset writes, in mm, where it is not the
+   * actuation point: 2.8 on the R85 HE (measured 2026-11-27), against 2.0 =
+   * the actuation on the R98 HE. Absent: the actuation default.
+   */
+  releaseDefault?: number;
 }
 
 export interface DeviceSpec {

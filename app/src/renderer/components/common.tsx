@@ -69,10 +69,27 @@ export function Tooltip({
   placement = 'auto',
   open: forcedOpen,
   under,
+  keys,
+  wrapClassName,
+  wrapStyle,
 }: {
   children: ReactNode;
   text: string;
   media?: ReactNode;
+  /**
+   * Classes and style for the wrapper itself — which is what the bubble is
+   * placed against. For a hover area positioned over a drawing (the switch
+   * diagram's zones), the wrapper IS that area.
+   */
+  wrapClassName?: string;
+  wrapStyle?: CSSProperties;
+  /**
+   * A keyboard shortcut, drawn as keycaps at the bubble's top right with the
+   * text wrapping beside them — the way a paint program shows "(I)" — instead
+   * of a "Shortcut: I" sentence lost in the middle of the explanation (the
+   * owner's report, 11-27). One cap per key of a chord: `['Ctrl', 'Z']`.
+   */
+  keys?: string[];
   /**
    * The bubble goes under this element, level with the child, rather than
    * against the child: the colour picker's presets, whose tips above a swatch
@@ -156,7 +173,8 @@ export function Tooltip({
   return (
     <span
       ref={wrapRef}
-      className="tt-wrap"
+      className={wrapClassName ? `tt-wrap ${wrapClassName}` : 'tt-wrap'}
+      style={wrapStyle}
       onMouseEnter={open}
       onMouseLeave={close}
       onFocus={open}
@@ -174,6 +192,13 @@ export function Tooltip({
             style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
           >
             {media && <span className={`tt-media-box ${mediaBare ? 'is-bare' : ''}`}>{media}</span>}
+            {keys?.length ? (
+              <span className="tt-keys">
+                {keys.map((k, i) => (
+                  <kbd key={i}>{k}</kbd>
+                ))}
+              </span>
+            ) : null}
             {text}
           </span>,
           document.body,

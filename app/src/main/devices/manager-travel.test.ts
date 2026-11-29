@@ -124,6 +124,18 @@ describe('live travel stream: refcount and cadence', () => {
     expect(inner(mgr).travelRate(id)).toBe(LIVE_RATE);
   });
 
+  /**
+   * A board that pushes its travel sends nothing per sample, so a consumer's
+   * slower request has no load to take off it: it is sampled at the rate its
+   * driver gives — about one frame (CompxHeKeyboard.travelCadenceMs).
+   */
+  it('samples a board that pushes its travel at its own rate, whatever was asked', async () => {
+    await mgr.startTravel(id, LIVE_RATE);
+    await mgr.startTravel(id, CALIB_RATE);
+    vi.spyOn(inner(mgr).entries.get(id)!.driver, 'travelCadenceMs').mockReturnValue(16);
+    expect(inner(mgr).travelRate(id)).toBe(16);
+  });
+
   it('force-stops past the refcount for teardown', async () => {
     await mgr.startTravel(id, LIVE_RATE);
     await mgr.startTravel(id, CALIB_RATE);

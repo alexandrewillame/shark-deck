@@ -7,7 +7,8 @@ import { KeyboardMap } from '../../components/KeyboardMap';
 import { sd } from '../../state/bridge';
 import { useT } from '../../state/i18n';
 import { bySlot } from '../../keyLayout';
-import { rtInitial, rtStep, type RtState } from './rapidTrigger';
+import { judgeKey, nextEdge, rtInitial, type RtState } from './rapidTrigger';
+import { curveThrough, downRuns, pathOf } from './travelCurve';
 import { TOTAL_MM } from './switchGeometry';
 
 /** Rolling window the graph shows, in milliseconds. */
@@ -24,8 +25,8 @@ const WINDOW_MS = 5_000;
  * open request wins, so a view that wants the maximum has to not ask for less.
  */
 const TEST_POLL_MS = TRAVEL_POLL_MIN_MS;
-/** Samples kept per key — the window at the poll rate, plus jitter headroom. */
-const MAX_SAMPLES = 256;
+/** Samples kept per key — the window at a pushing board's ~60 Hz, plus jitter headroom. */
+const MAX_SAMPLES = 400;
 /** Below this, a key counts as at rest (matches the driver's own noise floor). */
 const REST_MM = 0.05;
 
@@ -33,6 +34,9 @@ interface Sample {
   t: number;
   mm: number;
   down: boolean;
+  /** The depth at which this key changes over next (`nextEdge`): where the
+   *  graph's line turns thick or thin between this sample and the next. */
+  edge: number;
 }
 
 /**
@@ -46,11 +50,11 @@ interface Sample {
  *    where rapid trigger stops being an abstraction, since its thresholds chase
  *    the key rather than sitting at a fixed depth (see rapidTrigger.ts).
  *
- * The board's travel report is a poll, not a push (magnetism page 254 — see
- * docs/protocol/keyboard-compx.md), and the vendor's own tool warns that
- * enabling it costs key response. So it is armed while this view is on screen
- * and no longer — the board panel's info tip says as much, and the button on
- * the graph's heading can stop it without leaving the page.
+ * The board pushes each key's travel while it moves, and is read by page
+ * until it does (docs/protocol/keyboard-compx.md); the vendor's own tool warns
+ * that enabling the report costs key response. So it is armed while this view
+ * is on screen and no longer — the board panel's info tip says as much, and
+ * the button on the graph's heading can stop it without leaving the page.
  */
 export function ActuationTestSection({
   device,
@@ -131,8 +135,9 @@ export function ActuationTestSection({
       }
       if (!p.keys || p.complete === false) return;
       const now = Date.now();
-      if (lastSampleAt.current) {
-        const dt = now - lastSampleAt.current;
+      const before = lastSampleAt.current;
+      if (before) {
+        const dt = now - before;
         if (dt > 0) setHz((prev) => (prev ? prev * 0.8 + (1000 / dt) * 0.2 : 1000 / dt));
       }
       lastSampleAt.current = now;
@@ -150,27 +155,42 @@ export function ActuationTestSection({
       for (const slot of slots) {
         const mm = seen.get(slot) ?? 0;
         const s = settingsRef.current.get(slot);
-        const cfg = {
-          actuationMm: s?.actuationMm ?? KB_TRAVEL_RANGE.travel.default,
-          pressMm: s?.rtPressMm ?? KB_TRAVEL_RANGE.rt.default,
-          releaseMm: s?.rtReleaseMm ?? KB_TRAVEL_RANGE.rt.default,
-        };
-        let state = rtStates.current.get(slot) ?? rtInitial();
-        if (s?.rapidTrigger) {
-          state = rtStep(state, mm, cfg);
-        } else {
-          // Plain threshold with hysteresis: fires past the actuation point,
-          // releases above the release point (the same depth when the two are
-          // linked, which is the board's own default).
-          const release = s?.releaseMm ?? cfg.actuationMm;
-          state = { ...state, down: state.down ? mm > release : mm >= cfg.actuationMm };
-        }
+        // Judged as the board judges it (`judgeKey`): rapid trigger, or a
+        // threshold with hysteresis — a release deeper than the actuation
+        // point (the R85 HE's 2.8 mm default) letting go at the actuation.
+        const judged = s ?? { actuationMm: KB_TRAVEL_RANGE.travel.default };
+        const state = judgeKey(
+          rtStates.current.get(slot) ?? rtInitial(),
+          mm,
+          judged,
+          KB_TRAVEL_RANGE.rt.default,
+        );
         rtStates.current.set(slot, state);
         if (state.down) nextDown.add(slot);
         nextDepth[slot] = mm;
 
-        const ring = history.current.get(slot) ?? [];
-        ring.push({ t: now, mm, down: state.down });
+        // A key missing from the last sample was at rest then: a new line
+        // starts from the top at that sample's time, not in mid-air at the
+        // first depth seen — which also gives its first press a crossing to
+        // start from.
+        const ring =
+          history.current.get(slot) ??
+          (before && mm > REST_MM
+            ? [
+                {
+                  t: before,
+                  mm: 0,
+                  down: false,
+                  edge: nextEdge(rtInitial(), judged, KB_TRAVEL_RANGE.rt.default),
+                },
+              ]
+            : []);
+        ring.push({
+          t: now,
+          mm,
+          down: state.down,
+          edge: nextEdge(state, judged, KB_TRAVEL_RANGE.rt.default),
+        });
         while (ring.length > MAX_SAMPLES || (ring[0] && now - ring[0].t > WINDOW_MS)) ring.shift();
         // Forget a key that has been at rest for the whole window, so the
         // graph does not accumulate a line for every key ever touched.
@@ -204,19 +224,22 @@ export function ActuationTestSection({
 
   // Which keys are actuated sits on the board panel's own heading line: it is
   // the board's status, and a row of its own under the board cost a line
-  // whether or not anything was pressed. The status box keeps its height
-  // empty, so the pill appearing never nudges the board.
+  // whether or not anything was pressed. The pill is always there, hidden
+  // while nothing is down: a status box sized to hold it came out a pixel
+  // short of it, and the heading grew and shrank with every press, moving
+  // the board under it (the owner's report, 11-29).
+  const actuatedKeys =
+    running && down.size > 0
+      ? [...down]
+          .map((s) => labelOfSlot.get(s))
+          .filter(Boolean)
+          .join(' + ')
+      : '';
   const actuated = (
     <span className="act-test-status" aria-live="polite">
-      {running && down.size > 0 && (
-        <span className="pill ok">
-          {t('act.test.actuated')}:{' '}
-          {[...down]
-            .map((s) => labelOfSlot.get(s))
-            .filter(Boolean)
-            .join(' + ')}
-        </span>
-      )}
+      <span className={`pill ok${actuatedKeys ? '' : ' is-idle'}`} aria-hidden={!actuatedKeys}>
+        {t('act.test.actuated')}: {actuatedKeys || '—'}
+      </span>
     </span>
   );
 
@@ -301,50 +324,6 @@ const LINE_COLORS = [
   'var(--green)',
   'var(--magenta)',
 ];
-
-/**
- * A path through `pts` as cubic Béziers, using centripetal Catmull-Rom.
- *
- * The graph drew straight segments between samples, and at ~6 samples a second
- * a keypress is four or five points — so a stroke that is physically a smooth
- * curve came out as a spiky polyline whose corners were just the sample
- * instants.
- *
- * Centripetal (alpha = 0.5), not uniform: samples are NOT evenly spaced in x
- * (the poll jitters, and a key at rest is dropped from the ring entirely), and
- * uniform Catmull-Rom overshoots badly where a short segment meets a long one
- * — it puts a control point outside the range of its own neighbours, which on
- * a travel graph reads as the key having gone deeper than it did. Centripetal
- * parameterisation cannot do that.
- */
-function smoothPath(pts: Array<{ x: number; y: number }>): string {
-  if (pts.length === 0) return '';
-  if (pts.length === 1) return `M ${pts[0]!.x} ${pts[0]!.y}`;
-  if (pts.length === 2) return `M ${pts[0]!.x} ${pts[0]!.y} L ${pts[1]!.x} ${pts[1]!.y}`;
-
-  const d: string[] = [`M ${pts[0]!.x} ${pts[0]!.y}`];
-  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-    Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
-
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] ?? pts[i]!;
-    const p1 = pts[i]!;
-    const p2 = pts[i + 1]!;
-    const p3 = pts[i + 2] ?? p2;
-
-    // Knot spacing to the power of alpha/... — the square root IS alpha = 0.5.
-    const d1 = Math.sqrt(dist(p0, p1)) || 1e-6;
-    const d2 = Math.sqrt(dist(p1, p2)) || 1e-6;
-    const d3 = Math.sqrt(dist(p2, p3)) || 1e-6;
-
-    const c1x = p1.x + ((p2.x - p0.x) * d2) / (3 * (d1 + d2));
-    const c1y = p1.y + ((p2.y - p0.y) * d2) / (3 * (d1 + d2));
-    const c2x = p2.x - ((p3.x - p1.x) * d2) / (3 * (d2 + d3));
-    const c2y = p2.y - ((p3.y - p1.y) * d2) / (3 * (d2 + d3));
-    d.push(`C ${c1x} ${c1y} ${c2x} ${c2y} ${p2.x} ${p2.y}`);
-  }
-  return d.join(' ');
-}
 
 /**
  * A clock that ticks every animation frame, so the graph scrolls with the
@@ -441,19 +420,11 @@ function TravelGraph({
         const ring = history.get(slot) ?? [];
         const color = LINE_COLORS[i % LINE_COLORS.length]!;
         const act = settings.get(slot)?.actuationMm ?? KB_TRAVEL_RANGE.travel.default;
-        const line = smoothPath(ring.map((s) => ({ x: x(s.t), y: y(s.mm) })));
-        // Contiguous runs where the key was reported down, smoothed the same
-        // way so the thick overlay follows the thin line exactly.
-        const runs: string[] = [];
-        let run: Array<{ x: number; y: number }> = [];
-        for (const s of ring) {
-          if (s.down) run.push({ x: x(s.t), y: y(s.mm) });
-          else if (run.length) {
-            runs.push(smoothPath(run));
-            run = [];
-          }
-        }
-        if (run.length) runs.push(smoothPath(run));
+        const segs = curveThrough(ring.map((s) => ({ x: x(s.t), y: y(s.mm) })));
+        const line = pathOf(segs);
+        // Where the key was down, cut out of the same curve so the thick
+        // overlay follows the thin line exactly, from the threshold it crossed.
+        const runs = downRuns(ring, segs, y).map(pathOf);
         return (
           <g key={slot}>
             <rect

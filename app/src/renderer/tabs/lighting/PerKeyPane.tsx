@@ -221,30 +221,34 @@ export function PerKeyPane({
               icon="pipette"
               on={tool === 'pick'}
               label={t('light.perkey.pick')}
-              tip={t('light.perkey.pick.tip', { key: 'I' })}
+              tip={t('light.perkey.pick.tip')}
               shortcut="I"
+              keys={['I']}
               onClick={() => setTool((v) => (v === 'pick' ? 'brush' : 'pick'))}
             />
             <ToolButton
               icon="marquee"
               on={tool === 'rect'}
               label={t('light.perkey.rect')}
-              tip={t(isMac ? 'light.perkey.box.tip.mac' : 'light.perkey.box.tip', { key: 'M' })}
+              tip={t(isMac ? 'light.perkey.box.tip.mac' : 'light.perkey.box.tip')}
               shortcut="M"
+              keys={['M']}
               onClick={() => setTool((v) => (v === 'rect' ? 'brush' : 'rect'))}
             />
             <span className="light-tools-sep" aria-hidden="true" />
             <ToolButton
               icon="undo"
               label={t('common.undo')}
-              tip={t('common.undo.tip', { keys: `${mod}Z` })}
+              tip={t('common.undo.tip')}
+              keys={chord(`${mod}Z`)}
               disabled={!history.canUndo}
               onClick={undo}
             />
             <ToolButton
               icon="redo"
               label={t('common.redo')}
-              tip={t('common.redo.tip', { keys: isMac ? '⇧⌘Z' : `${mod}Y` })}
+              tip={t('common.redo.tip')}
+              keys={chord(isMac ? '⇧⌘Z' : `${mod}Y`)}
               disabled={!history.canRedo}
               onClick={redo}
             />
@@ -426,6 +430,17 @@ export function PerKeyPane({
   );
 }
 
+/** A chord as its keycaps: "Ctrl+Z" -> Ctrl, Z; "⇧⌘Z" -> ⇧, ⌘, Z. */
+function chord(s: string): string[] {
+  if (s.includes('+')) return s.split('+').filter(Boolean);
+  return [
+    ...s
+      .replace(/^([⇧⌘⌥⌃]*)/, (m) => [...m].join(' ') + ' ')
+      .trim()
+      .split(' '),
+  ];
+}
+
 /** One tool in the column: an icon button the size of the brush chip. */
 function ToolButton({
   icon,
@@ -435,6 +450,7 @@ function ToolButton({
   on,
   disabled,
   shortcut,
+  keys,
 }: {
   icon: IconName;
   label: string;
@@ -443,9 +459,11 @@ function ToolButton({
   on?: boolean;
   disabled?: boolean;
   shortcut?: string;
+  /** The shortcut as keycaps in the tooltip (Tooltip's `keys`). */
+  keys?: string[];
 }) {
   return (
-    <Tooltip text={tip}>
+    <Tooltip text={tip} keys={keys}>
       <button
         className={`btn icon-only light-tool ${on ? 'primary' : ''}`}
         onClick={onClick}

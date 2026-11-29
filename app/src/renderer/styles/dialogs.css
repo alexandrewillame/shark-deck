@@ -587,3 +587,99 @@
   align-items: center;
   gap: 8px;
 }
+
+/* ---- Compare profiles, 2026-11-27 pass ---------------------------------- */
+/* The dialog's title with its close cross at the top right, as a window has
+   it. "Done" sat at the bottom of a table that can run past the fold. */
+.modal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.modal-head h4 {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.modal-head .modal-close {
+  flex: none;
+}
+/* A SECTION's copy — all of its keys — filled in the accent, with a double
+   arrow; a key's own copy stays a plain glyph. They sit one above the other,
+   and drawn alike they read as one button. */
+.cmp-copy .btn-icon.cmp-copy-all {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.cmp-copy .btn-icon.cmp-copy-all:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.cmp-copy .btn-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* Default / Modified on a key's line, under each profile. Quiet when it is
+   the default; the accent when it is not, which is the side worth a look. */
+.cmp-state {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.cmp-state.is-default {
+  color: var(--text-mut);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cmp-state.is-modified {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* A copy under way, then how it went. */
+.cmp-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.cmp-status.is-ok {
+  color: var(--text);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.cmp-status.is-ok > svg {
+  color: var(--green);
+}
+.cmp-status.is-failed {
+  color: var(--text);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+.cmp-status.is-failed > svg {
+  color: var(--red);
+}
+/* A key being copied, then copied: its arrows give way to a spinner, then to
+   a check — there is nothing left to copy between the two. */
+.cmp-copy .cmp-copy-spin {
+  display: inline-block;
+  vertical-align: middle;
+}
+.cmp-copied {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--green);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.cmp-keyline.is-copied,
+.cmp-keyblock.is-copied {
+  background: color-mix(in srgb, var(--green) 7%, transparent);
+}

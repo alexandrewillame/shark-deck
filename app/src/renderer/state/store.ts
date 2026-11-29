@@ -98,6 +98,16 @@ interface UIState {
   configEpoch: Record<string, number>;
   bumpConfigEpoch: (deviceId: string) => void;
   /**
+   * The Compare profiles dialog is open for this device. Here, not in the
+   * profile picker that opens it: on Remap and Actuation the picker sits in
+   * the pane's own heading, inside the `configEpoch` remount — and reading
+   * every profile for the comparison switches the board through each one,
+   * which remounted the picker and lost the dialog before it ever showed (the
+   * owner's report, 2026-11-29). DeviceConfig draws it, outside the remount.
+   */
+  compareProfiles: Record<string, boolean>;
+  setCompareProfiles: (deviceId: string, open: boolean) => void;
+  /**
    * A slow device operation is in flight for this device — the label is what
    * to show while it runs ("Restoring every key to default", "Switching
    * profile"). `null`/absent means idle.
@@ -242,6 +252,9 @@ export const useStore = create<UIState>((set, get) => ({
     set((s) => ({
       configEpoch: { ...s.configEpoch, [deviceId]: (s.configEpoch[deviceId] ?? 0) + 1 },
     })),
+  compareProfiles: {},
+  setCompareProfiles: (deviceId, open) =>
+    set((s) => ({ compareProfiles: { ...s.compareProfiles, [deviceId]: open } })),
   deviceBusy: {},
   beginDeviceBusy: (deviceId, label) => {
     set((s) => ({

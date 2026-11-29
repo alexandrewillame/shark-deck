@@ -826,15 +826,15 @@ export const ar: Partial<Messages> = {
   'remap.resetAll.tip': 'إعادة كل المفاتيح المعاد تعيينها في هذه الطبقة إلى تخطيط المصنع.',
   'light.perkey.help':
     'انقر المفاتيح أو اسحب عبرها لتلوينها بلون الفرشاة. لا يصل شيء إلى لوحة المفاتيح حتى تضغط «تطبيق على لوحة المفاتيح». تعرض اللوحة إما هذا التخطيط أو تأثيرًا عامًا، وليس كليهما.',
-  'light.perkey.pick.tip': 'التقاط لون من اللوحة إلى الفرشاة. الاختصار: {key}. يلغيه Esc.',
+  'light.perkey.pick.tip': 'التقاط لون من اللوحة إلى الفرشاة. يلغيه Esc.',
   'light.perkey.box.tip':
-    'اسحب مربعًا عبر اللوحة لتلوين كل مفتاح يلمسه بلون الفرشاة. الاختصار: {key}، أو اضغط Shift أو Ctrl مع السحب أثناء التلوين. يلغيه Esc.',
+    'اسحب مربعًا عبر اللوحة لتلوين كل مفتاح يلمسه بلون الفرشاة. ، أو اضغط Shift أو Ctrl مع السحب أثناء التلوين. يلغيه Esc.',
   'light.perkey.clearAll': 'مسح الكل',
   'light.perkey.cancel.tip': 'تجاهل كل التغييرات منذ آخر قراءة أو تطبيق. التراجع يعيدها.',
   'common.undo': 'تراجع',
-  'common.undo.tip': 'التراجع عن آخر تغيير. الاختصار: {keys}',
+  'common.undo.tip': 'التراجع عن آخر تغيير.',
   'common.redo': 'إعادة',
-  'common.redo.tip': 'إعادة التغيير الذي تراجعت عنه. الاختصار: {keys}',
+  'common.redo.tip': 'إعادة التغيير الذي تراجعت عنه.',
   'saved.defaultName': 'التخطيط {n}',
   'saved.name': 'اسم التخطيط',
   'saved.save.tip': 'حفظ اللوحة الحالية باسم «{name}».',
@@ -1250,7 +1250,7 @@ export const ar: Partial<Messages> = {
   'remap.pick.hint.mac':
     'اختر مفتاحًا أدناه. أضف مفتاح تعديل لإرسال تركيبة — مثل Right Option + 8. زر التطبيق يكتبها إلى لوحة المفاتيح.',
   'light.perkey.box.tip.mac':
-    'اسحب مربعًا عبر اللوحة لتلوين كل مفتاح يلمسه بلون الفرشاة. الاختصار: {key}، أو اضغط Shift أو ⌘ مع السحب أثناء التلوين. يلغيه Esc.',
+    'اسحب مربعًا عبر اللوحة لتلوين كل مفتاح يلمسه بلون الفرشاة. ، أو اضغط Shift أو ⌘ مع السحب أثناء التلوين. يلغيه Esc.',
   'as.scan.steam': 'فحص مكتبة Steam',
   'set.mouse.openFailed':
     'تعذّر العثور على إعدادات الفأرة لسطح المكتب هذا. افتحها من إعدادات النظام بدلًا من ذلك.',
@@ -1572,4 +1572,20 @@ export const ar: Partial<Messages> = {
   'light.swatch.periwinkle': 'أزرق بنفسجي فاتح',
   'light.swatch.lavender': 'خزامي',
   'light.swatch.orchid': 'أوركيدي',
+  'act.default': 'الافتراضي: {value}',
+  'profile.compare.copying': 'جارٍ نسخ {what} إلى {to}…',
+  'profile.compare.checking': 'جارٍ إعادة قراءة الملفين الشخصيين للتحقق من النسخ…',
+  'profile.compare.copiedTo': 'نُسخ {what} إلى {to}: أصبحا متطابقين الآن.',
+  'profile.compare.copyFailed': 'لم يُنسخ {what} إلى {to}.',
+  'profile.compare.copied': 'تم النسخ',
+  'profile.compare.keyDefault': 'افتراضي',
+  'profile.compare.keyModified': 'معدّل',
+  'profile.compare.nowSame': 'متطابقان الآن',
+  'profile.compare.copyAllKeysTo': 'نسخ {field} لكل المفاتيح من {from} إلى {to}',
+  'profile.compare.confirmKeysBody':
+    'سيُستبدل {field} لكل المفاتيح المختلفة ({n}) في {to}. لنسخ مفتاح واحد فقط، استخدم الأسهم في سطره.',
+  'profile.compare.confirmKeysOk': 'نسخ كل المفاتيح ({n})',
+  'profile.compare.everything': 'الكل',
+  'act.marker.pressed': 'مضغوط',
+  'act.legend': 'دليل الرموز',
 };

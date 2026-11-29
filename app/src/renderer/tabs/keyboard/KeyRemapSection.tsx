@@ -195,9 +195,22 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
    *  how a media key replaces it. */
   const toggleUsage = (code: string) => setStaged(togglePick(pick, code));
 
+  /**
+   * Bumped by Apply and Cancel: the picker is drawn under it as its `key`, so
+   * its search box starts empty for the next key. A search left typed after
+   * the pick it was for hid every key but the ones it matched.
+   */
+  const [searchEpoch, setSearchEpoch] = useState(0);
+  const clearSearch = () => setSearchEpoch((n) => n + 1);
+
   const applyStaged = () => {
     if (!dirty) return;
+    clearSearch();
     void assign(pickAction(pick)).then(() => setStaged(null));
+  };
+  const cancelStaged = () => {
+    clearSearch();
+    setStaged(null);
   };
 
   /** The Fn key itself is reserved like any other firmware-owned key — it was
@@ -444,13 +457,12 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
 
   return (
     <div>
-      {/* The Fn layer is not the profile's (the key matrix's profile byte is
-          the base layer's; GET_FN follows KBOPTION), though the profile
-          switcher sits above this tab. */}
-      <Panel
-        title={t('remap.board')}
-        tip={layer === 'fn' && device.ui.profileCount > 1 ? t('remap.fn.shared') : undefined}
-      >
+      {/* No heading of its own: the Fn / Base tabs above say what this board
+          is, and a line holding only "Keyboard" pushed the assign panel down
+          (the owner's request, 11-29). That the Fn layer is not the profile's
+          (the key matrix's profile byte is the base layer's; GET_FN follows
+          KBOPTION) is on the Fn tab's tooltip. */}
+      <Panel>
         <ArtAnchor mode="keyboard" className="art-keyboard-anchor" measureRef={boardRef}>
           <KeyboardMap
             ref={boardRef}
@@ -626,7 +638,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
                 <button className="btn primary" disabled={!dirty} onClick={applyStaged}>
                   <Icon name="check" size={12} /> {t('remap.confirm.apply')}
                 </button>
-                <button className="btn" disabled={staged === null} onClick={() => setStaged(null)}>
+                <button className="btn" disabled={staged === null} onClick={cancelStaged}>
                   {t('remap.confirm.cancel')}
                 </button>
               </>
@@ -687,6 +699,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
               </Row>
 
               <KeyPicker
+                key={searchEpoch}
                 // Lit because it is part of what this key sends — which, since
                 // the picker is seeded from the current binding, is also "what
                 // is bound here now". One state, answering both questions.

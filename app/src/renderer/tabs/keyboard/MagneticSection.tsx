@@ -24,7 +24,7 @@ import { DevNote } from '../common';
 import { InfoLabel } from '../../components/InfoLabel';
 import { useStore } from '../../state/store';
 import { SwitchTravelStage } from './SwitchTravelStage';
-import { rtInitial, rtStep, rtThresholds, type RtState } from './rapidTrigger';
+import { judgeKey, rtInitial, rtThresholds, type RtState } from './rapidTrigger';
 import { slotOf } from '../../keyLayout';
 import { distinctValues, isFactoryDefault, mixedFields } from './magneticSelection';
 import { KeyGroupsPanel } from './KeyGroupsPanel';
@@ -62,8 +62,9 @@ import {
   withBaseName,
 } from './useKeyGroups';
 import { useT } from '../../state/i18n';
+import { withDefault } from './defaultTip';
 import { NAVIGATION_SURFACES } from '../../state/leaveGuard';
-import { KB_TRAVEL_RANGE, travelRangesFor } from '@shared/keyboard-travel';
+import { KB_TRAVEL_RANGE, releaseDefaultFor, travelRangesFor } from '@shared/keyboard-travel';
 import { gate } from '@shared/menuGates';
 import type { LightingSettings } from '@shared/types/lighting';
 
@@ -77,11 +78,18 @@ import type { LightingSettings } from '@shared/types/lighting';
  * dead zone the firmware cannot even store.
  */
 const T = KB_TRAVEL_RANGE;
-const DEFAULT_KEY = (row: number, col: number): MagneticKeySettings => ({
+/** A key at the defaults: what Driver v4's reset writes (`isFactoryDefault`).
+ *  The release is the board's own (`releaseDefaultFor`) — 2.8 mm on an R85 HE,
+ *  the actuation point elsewhere. */
+const DEFAULT_KEY = (
+  row: number,
+  col: number,
+  releaseMm: number = T.travel.default,
+): MagneticKeySettings => ({
   row,
   col,
   actuationMm: T.travel.default,
-  releaseMm: T.travel.default,
+  releaseMm,
   rapidTrigger: false,
   rtPressMm: T.rt.default,
   rtReleaseMm: T.rt.default,
@@ -210,6 +218,13 @@ const LIVE_RELEASE_FRAMES = 2;
  *  cannot keep stealing the view. */
 const LIVE_PICK_MM = 0.4;
 
+/** Whether two live samples put every key at the same depth. */
+function sameDepths(a: Record<number, number>, b: Record<number, number>): boolean {
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => b[Number(k)] === a[Number(k)]);
+}
+
 /** A key's printed name, or its matrix position when the layout has no entry. */
 const labelOf = (layout: KeyLayoutEntry[] | undefined, k: KeyRef): string =>
   layout?.find((e) => e.row === k.row && e.col === k.col)?.label ?? `R${k.row} C${k.col}`;
@@ -268,11 +283,13 @@ function RtSensitivity({
   onSplit: (next: boolean) => void;
   press: number;
   release: number;
-  range: { min: number; max: number; step: number };
+  /** This board's own range; its default goes in the tooltips. */
+  range: { min: number; max: number; step: number; default: number };
   onSlide: (field: 'rtPressMm' | 'rtReleaseMm', v: number) => void;
   onDone: () => void;
 }) {
   const t = useT();
+  const defaultMm = range.default;
   const track = (label: string, tip: string, value: number, field: 'rtPressMm' | 'rtReleaseMm') => (
     <Row label={<InfoLabel label={label} text={tip} />}>
       <div className="rt-slider" onPointerUp={onDone} onKeyUp={onDone} onBlur={onDone}>
@@ -292,11 +309,26 @@ function RtSensitivity({
     <>
       {split ? (
         <>
-          {track(t('act.rt.press'), t('act.rt.press.tip'), press, 'rtPressMm')}
-          {track(t('act.rt.release'), t('act.rt.release.tip'), release, 'rtReleaseMm')}
+          {track(
+            t('act.rt.press'),
+            withDefault(t, t('act.rt.press.tip'), defaultMm),
+            press,
+            'rtPressMm',
+          )}
+          {track(
+            t('act.rt.release'),
+            withDefault(t, t('act.rt.release.tip'), defaultMm),
+            release,
+            'rtReleaseMm',
+          )}
         </>
       ) : (
-        track(t('act.rt.sensitivity'), t('act.rt.sensitivity.tip'), press, 'rtPressMm')
+        track(
+          t('act.rt.sensitivity'),
+          withDefault(t, t('act.rt.sensitivity.tip'), defaultMm),
+          press,
+          'rtPressMm',
+        )
       )}
       <Row label="">
         <Tooltip text={t('act.rt.link.tip')}>
@@ -603,6 +635,9 @@ export function MagneticSection({
   const t = useT();
   const toast = useStore((st) => st.toast);
   const layout = device.ui.keyMatrix?.layout;
+  /** This board's default release, and a key at this board's defaults. */
+  const releaseDefault = releaseDefaultFor(device.ui.magnetic);
+  const defaultKey = (row: number, col: number) => DEFAULT_KEY(row, col, releaseDefault);
 
   const { queue, commit, flush } = useAutoWrite(250, { deviceId: device.id });
   const { busy, whileBusy } = useDeviceBusy(device.id);
@@ -617,9 +652,9 @@ export function MagneticSection({
 
   // live per-key travel — consumes the driver's own slot-indexed, mm-scaled
   // decode (device:travel's `keys`) instead of hand-parsing raw bytes here.
-  // The driver now reads magnetism page 254 (a verified-capture frame) rather
-  // than an uncaptured input-report stream, but what that page contains while
-  // a key is held has still never been observed — the badge below says so.
+  // A board that pushes its travel arrives at about 60 samples a second, one
+  // read by page at about 7 (CompxHeKeyboard.readTravel) — so a sample that
+  // changes nothing must not cost a render.
   //
   // `live` is DERIVED, not stored: selecting a key is itself a request to see
   // that key's live position (there is nothing else the visualiser can show
@@ -656,6 +691,13 @@ export function MagneticSection({
   const [liveFailed, setLiveFailed] = useState(false);
   const [liveLost, setLiveLost] = useState(false);
   const [blurred, setBlurred] = useState(false);
+  /** The window is out of sight — minimised or hidden to the tray. */
+  const [pageHidden, setPageHidden] = useState(() => document.visibilityState === 'hidden');
+  useEffect(() => {
+    const onVis = () => setPageHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
   const [liveBySlot, setLiveBySlot] = useState<Record<number, number>>({});
   /** The last slot seen being pressed. With nothing selected the stage shows
    *  this key instead of a resting switch and an empty panel — "what is the
@@ -673,6 +715,8 @@ export function MagneticSection({
     releaseAt: null,
   });
   const [liveFrames, setLiveFrames] = useState({ received: 0, decoded: 0 });
+  /** Read by the stream's handler, which outlives a render. */
+  const countFramesRef = useRef(false);
 
   // Until this read lands, every key's settings fall back to DEFAULT_KEY —
   // plausible-looking numbers that are NOT what the board holds. Showing them
@@ -763,10 +807,14 @@ export function MagneticSection({
    * is to show where that key is right now. Test keys asks for the whole
    * board, with nothing selected.
    *
-   * `liveFailed` and `blurred` still win: a device with no stream must not be
-   * asked twice, and a backgrounded window has no reason to keep polling.
+   * `liveFailed` still wins: a device with no stream must not be asked twice.
+   *
+   * Focus only matters to a selection. Test keys keeps running while another
+   * window has the focus — pressing keys in a game or an editor and watching
+   * them here is what it is for, as the Test view already did (the owner's
+   * report, 11-29). Out of sight (minimised, in the tray) nothing runs.
    */
-  const live = !liveFailed && !liveLost && !blurred && (sel.size > 0 || testing);
+  const live = !liveFailed && !liveLost && !pageHidden && (testing || (!blurred && sel.size > 0));
   /** Every key's live depth on its gauge — whenever the stream runs. */
   const boardTint = live;
 
@@ -785,10 +833,13 @@ export function MagneticSection({
         setLiveLost(true);
         return;
       }
-      setLiveFrames((f) => ({
-        received: f.received + 1,
-        decoded: f.decoded + (p.keys?.length ? 1 : 0),
-      }));
+      // Developer information, and a state change per sample: counted only
+      // where it is shown, or every sample re-renders the whole tab.
+      if (countFramesRef.current)
+        setLiveFrames((f) => ({
+          received: f.received + 1,
+          decoded: f.decoded + (p.keys?.length ? 1 : 0),
+        }));
       // An incomplete sample is one the driver discarded or could not read.
       // Since a released key is expressed by ABSENCE from `keys`, treating it
       // as data reads as "the whole board just came up" — which is the
@@ -824,7 +875,7 @@ export function MagneticSection({
             absentRef.current.delete(slot);
           }
         }
-        return next;
+        return sameDepths(prev, next) ? prev : next;
       });
     });
     return () => {
@@ -833,6 +884,11 @@ export function MagneticSection({
       sd.stopTravelStream(device.id);
       absentRef.current.clear();
       setLiveBySlot({});
+      // "Pressing X" is a live readout: it goes with the stream. Kept, the
+      // Escape that drops a selection — and so stops the stream — stayed on
+      // the panel as "pressing ESC", with nothing after it able to replace it
+      // (the owner's report, 11-29).
+      setLastActiveSlot(null);
     };
   }, [live, device.id]);
 
@@ -855,13 +911,27 @@ export function MagneticSection({
     };
   }, []);
 
-  // Advance the rapid-trigger model on each live sample for the inspected key.
-  // `rtThresholds` is what the diagram draws: the thresholds chase the key's
-  // deepest / shallowest point, which is the whole behaviour the old
-  // "actuation ± sensitivity" markers failed to show.
+  /**
+   * Whether the drawn key counts as pressed right now — the question the
+   * switch drawing is there to answer, which it used to leave to be worked
+   * out from where "Now" sat against "Actuate" (the owner's report, 11-29).
+   * Null with no live reading. Judged as the Test view judges it (`judgeKey`).
+   */
+  const [stageDown, setStageDown] = useState<boolean | null>(null);
+  /** The key the press model is following: a different one starts afresh. */
+  const judgedIdRef = useRef<string | null>(null);
+
+  // Advance the press model on each live sample for the drawn key.
+  // `rtThresholds` is what the diagram draws for rapid trigger: the thresholds
+  // chase the key's deepest / shallowest point, which is the whole behaviour
+  // the old "actuation ± sensitivity" markers failed to show.
   useEffect(() => {
-    if (!live || !stageRefRef.current || !stageKeyRef.current?.rapidTrigger) {
+    const ks = stageKeyRef.current;
+    const ref = stageRefRef.current;
+    if (!live || !ref || !ks) {
       rtRef.current = rtInitial();
+      judgedIdRef.current = null;
+      setStageDown(null);
       setRtAt((prev) =>
         prev.pressAt === null && prev.releaseAt === null
           ? prev
@@ -869,19 +939,25 @@ export function MagneticSection({
       );
       return;
     }
-    const cfg = {
-      actuationMm: stageKeyRef.current.actuationMm,
-      pressMm: stageKeyRef.current.rtPressMm ?? T.rt.default,
-      releaseMm: stageKeyRef.current.rtReleaseMm ?? T.rt.default,
-    };
-    const slot = layout ? slotOf(layout, stageRefRef.current) : null;
+    if (judgedIdRef.current !== keyId(ref)) {
+      judgedIdRef.current = keyId(ref);
+      rtRef.current = rtInitial();
+    }
+    const slot = layout ? slotOf(layout, ref) : null;
     // A key absent from the sample is at REST, not unknown. Early-returning
     // here left `rtRef` holding the deepest point of the last press forever,
     // so the diagram kept drawing thresholds from a key that had long since
     // come back up.
     const mm = (slot !== null ? liveBySlot[slot] : undefined) ?? 0;
-    rtRef.current = rtStep(rtRef.current, mm, cfg);
-    const next = rtThresholds(rtRef.current, cfg);
+    rtRef.current = judgeKey(rtRef.current, mm, ks, T.rt.default);
+    setStageDown(rtRef.current.down);
+    const next = ks.rapidTrigger
+      ? rtThresholds(rtRef.current, {
+          actuationMm: ks.actuationMm,
+          pressMm: ks.rtPressMm ?? T.rt.default,
+          releaseMm: ks.rtReleaseMm ?? T.rt.default,
+        })
+      : { pressAt: null, releaseAt: null };
     setRtAt((prev) =>
       prev.pressAt === next.pressAt && prev.releaseAt === next.releaseAt ? prev : next,
     );
@@ -906,7 +982,7 @@ export function MagneticSection({
   const stageKeyRef = useRef<MagneticKeySettings | null>(null);
   const key = useMemo<MagneticKeySettings | null>(() => {
     if (!anchorKey) return null;
-    return byKey[keyId(anchorKey)] ?? DEFAULT_KEY(anchorKey.row, anchorKey.col);
+    return byKey[keyId(anchorKey)] ?? defaultKey(anchorKey.row, anchorKey.col);
   }, [anchorKey, byKey]);
 
   /**
@@ -950,7 +1026,7 @@ export function MagneticSection({
 
   const stageKey = useMemo<MagneticKeySettings | null>(() => {
     if (!stageRef) return null;
-    return byKey[keyId(stageRef)] ?? DEFAULT_KEY(stageRef.row, stageRef.col);
+    return byKey[keyId(stageRef)] ?? defaultKey(stageRef.row, stageRef.col);
   }, [stageRef, byKey]);
 
   /**
@@ -960,7 +1036,7 @@ export function MagneticSection({
    * is ever mixed, and with none there is nothing to compare.
    */
   const selectedSettings = useMemo(
-    () => selectedRefs.map((r) => byKey[keyId(r)] ?? DEFAULT_KEY(r.row, r.col)),
+    () => selectedRefs.map((r) => byKey[keyId(r)] ?? defaultKey(r.row, r.col)),
     [selectedRefs, byKey],
   );
   const mixed = useMemo(() => mixedFields(selectedSettings), [selectedSettings]);
@@ -968,7 +1044,9 @@ export function MagneticSection({
   const allDefault = useMemo(
     () =>
       !layout ||
-      layout.every((k) => isFactoryDefault(byKey[keyId(k)] ?? DEFAULT_KEY(k.row, k.col))),
+      layout.every((k) =>
+        isFactoryDefault(byKey[keyId(k)] ?? defaultKey(k.row, k.col), releaseDefault),
+      ),
     [layout, byKey],
   );
   /** Not just "do these differ" but WHICH values they hold — the stage draws a
@@ -1011,6 +1089,7 @@ export function MagneticSection({
     setDraftMode(null);
   }, [sel]);
   const isDev = useIsDev();
+  countFramesRef.current = isDev;
 
   /**
    * While testing, swallow key events (see `testing`).
@@ -1150,16 +1229,20 @@ export function MagneticSection({
   );
 
   const patch = (p: Partial<MagneticKeySettings>, drag?: boolean) => {
-    if (!selectedRefs.length) return;
+    // The key being shown while testing takes an edit made on it: touching
+    // the panel selects it (`adoptPreview`), and this first edit lands on it
+    // before that selection has drawn.
+    const targets = selectedRefs.length ? selectedRefs : previewRef ? [previewRef] : [];
+    if (!targets.length) return;
     const nextByKey = { ...byKeyRef.current };
     const nextList: MagneticKeySettings[] = [];
     // The state to diff against is the one the BOARD is in, which for the
     // second and later steps of a drag is not the one on screen — those
     // intermediate values were never sent. So the first step of a gesture wins.
     const prev: Record<string, MagneticKeySettings> = { ...(heldRef.current?.prev ?? {}) };
-    for (const k of selectedRefs) {
+    for (const k of targets) {
       const id = keyId(k);
-      const base = nextByKey[id] ?? DEFAULT_KEY(k.row, k.col);
+      const base = nextByKey[id] ?? defaultKey(k.row, k.col);
       if (!(id in prev) && byKeyRef.current[id]) prev[id] = byKeyRef.current[id]!;
       const next = { ...base, ...p };
       nextByKey[id] = next;
@@ -1168,9 +1251,7 @@ export function MagneticSection({
     byKeyRef.current = nextByKey;
     setByKey(nextByKey);
     const label =
-      selectedRefs.length > 1
-        ? t('act.write.keys', { n: selectedRefs.length })
-        : t('act.write.key');
+      targets.length > 1 ? t('act.write.keys', { n: targets.length }) : t('act.write.key');
     if (drag) {
       heldRef.current = { label, list: nextList, prev };
       return;
@@ -1190,12 +1271,12 @@ export function MagneticSection({
    *  what the mode planners (magneticModes.ts) work from. */
   const fullMap = (): Record<string, MagneticKeySettings> => {
     const m = { ...byKeyRef.current };
-    for (const k of layout ?? []) m[keyId(k)] ??= DEFAULT_KEY(k.row, k.col);
+    for (const k of layout ?? []) m[keyId(k)] ??= defaultKey(k.row, k.col);
     return m;
   };
   const boardMap = useMemo(() => {
     const m = { ...byKey };
-    for (const k of layout ?? []) m[keyId(k)] ??= DEFAULT_KEY(k.row, k.col);
+    for (const k of layout ?? []) m[keyId(k)] ??= defaultKey(k.row, k.col);
     return m;
   }, [byKey, layout]);
 
@@ -1246,7 +1327,7 @@ export function MagneticSection({
   const restoreDefaults = async () => {
     setConfirmRestore(false);
     if (!layout) return;
-    const list = layout.map((k) => DEFAULT_KEY(k.row, k.col));
+    const list = layout.map((k) => defaultKey(k.row, k.col));
     const before = byKeyRef.current;
     const next: Record<string, MagneticKeySettings> = {};
     for (const k of list) next[keyId(k)] = k;
@@ -1282,7 +1363,7 @@ export function MagneticSection({
     if (!layout || !selectedRefs.length) return;
     // Through the planner: a key reset out of a snap-tap pair releases its
     // partner too, instead of leaving it naming a key that no longer agrees.
-    const list = planReset(fullMap(), selectedRefs, (r) => DEFAULT_KEY(r.row, r.col));
+    const list = planReset(fullMap(), selectedRefs, (r) => defaultKey(r.row, r.col));
     const before = byKeyRef.current;
     const next = { ...byKeyRef.current };
     for (const k of list) next[keyId(k)] = k;
@@ -1347,9 +1428,9 @@ export function MagneticSection({
     const t = setTimeout(() => {
       const keys = layout
         .filter((k) => k.slot != null)
-        .map((k) => ({ slot: k.slot!, settings: byKey[keyId(k)] ?? DEFAULT_KEY(k.row, k.col) }));
+        .map((k) => ({ slot: k.slot!, settings: byKey[keyId(k)] ?? defaultKey(k.row, k.col) }));
       if (!keys.length) return;
-      const next = reconcileGroups(groups, keys);
+      const next = reconcileGroups(groups, keys, releaseDefault);
       if (!sameGroups(groups, next)) void replaceAllGroups(next);
     }, GROUP_SETTLE_MS);
     return () => clearTimeout(t);
@@ -1604,7 +1685,10 @@ export function MagneticSection({
           onClose={() => setCalibrating(false)}
         />
       )}
-      <Panel title={t('act.perKey')} className="panel-board-first">
+      {/* No heading: Keys / Test above already says what this board is, and
+          a line holding only "Per-key" was one of three above the keyboard
+          (the owner's request, 11-29). */}
+      <Panel className="panel-board-first">
         {loading && (
           <div className="panel-loading">
             <Loading inline />
@@ -1705,12 +1789,32 @@ export function MagneticSection({
             </span>
           )}
           <span style={{ flex: 1 }} />
+          {/* What the marks on the board mean, on demand. It was a line of
+              its own under the board — with Reset all, the second of two
+              lines there (the owner's request, 11-29). */}
+          <Tooltip text="" media={<ActuationLegend t={t} />}>
+            <span className="kb-legend-trigger" tabIndex={0}>
+              <Icon name="info" size={12} /> {t('act.legend')}
+            </span>
+          </Tooltip>
           <button className="btn" onClick={selectAll}>
             <Icon name="marquee" size={12} /> {t('act.sel.all')}
           </button>
           <button className="btn" onClick={selectNone} disabled={sel.size === 0}>
             <Icon name="close" size={12} /> {t('act.sel.none')}
           </button>
+          {/* Every key, so it sits with the board rather than with the Key
+              panel's own Reset (the selected keys only) — the same place the
+              Remap tab keeps its Reset all. */}
+          <Tooltip text={t('act.reset.all.tip')}>
+            <button
+              className="btn"
+              disabled={loading || allDefault}
+              onClick={() => setConfirmRestore(true)}
+            >
+              <Icon name="restore" size={12} /> {t('act.reset.all')}
+            </button>
+          </Tooltip>
         </div>
         {/* Board and group rail side by side. The rail is what turns "these
             keys share settings" into something you can see and click, so it
@@ -1815,7 +1919,7 @@ export function MagneticSection({
                 return null;
               }}
               gauge={(k) => {
-                const ks = byKey[keyId(k)] ?? DEFAULT_KEY(k.row, k.col);
+                const ks = byKey[keyId(k)] ?? defaultKey(k.row, k.col);
                 // The slider's OWN max, not a hand-copied 4. The comment claimed
                 // they matched; the slider's is 3.4, so every gauge drew its fill
                 // and ticks ~15% short of where the value actually sat.
@@ -1886,48 +1990,6 @@ export function MagneticSection({
             onRecolor={(g, color) => void saveGroup({ ...g, color })}
           />
         </div>
-        {/* What the marks on the board mean. Every one of these was previously
-            unexplained — a violet dot, an amber dot and an accent tint with no
-            key anywhere on the tab. */}
-        <div className="kb-legend">
-          <span className="kb-legend-item">
-            <span className="kb-legend-dot" style={{ background: MARK_RT }} />
-            {t('act.legend.rt')}
-          </span>
-          <span className="kb-legend-item">
-            <span className="kb-legend-dot is-square" style={{ background: MARK_MODE }} />
-            {t('act.legend.mode')}
-          </span>
-          <span className="kb-legend-item">
-            <span className="kbkey-pair is-legend" style={{ background: MARK_MODE }}>
-              1
-            </span>
-            {t('act.snap.pair')}
-          </span>
-          <span className="kb-legend-item">
-            <span
-              className="kb-legend-swatch"
-              style={{ background: 'rgba(var(--accent-rgb), 0.55)' }}
-            />
-            {t('act.legend.live')}
-          </span>
-          <span className="kb-legend-item">
-            <span className="kb-legend-gauge" />
-            {t('act.legend.gauge')}
-          </span>
-          {/* Every key, so it sits with the board rather than with the Key
-              panel's own Reset (the selected keys only) — the same place the
-              Remap tab keeps its Reset all. */}
-          <Tooltip text={t('act.reset.all.tip')}>
-            <button
-              className="btn kb-legend-end"
-              disabled={loading || allDefault}
-              onClick={() => setConfirmRestore(true)}
-            >
-              <Icon name="restore" size={12} /> {t('act.reset.all')}
-            </button>
-          </Tooltip>
-        </div>
       </Panel>
 
       {/* Everything below the board, in two columns.
@@ -1949,9 +2011,16 @@ export function MagneticSection({
               also where a first-time user looks to find out what to do next. It
               shows the resting switch diagram, dimmed and inert, with a line
               saying what to do. */}
+          {/* While Test keys shows the key being pressed, the panel is that
+              key's, live — not dimmed as if there were nothing in it (the
+              owner's report, 11-29) — and touching it selects the key, so an
+              edit made there is made on it. */}
           <div
-            className={anchorKey && key ? undefined : 'panel-inert'}
-            aria-disabled={anchorKey ? undefined : true}
+            className={anchorKey && key ? undefined : previewRef ? undefined : 'panel-inert'}
+            aria-disabled={anchorKey || previewRef ? undefined : true}
+            onPointerDownCapture={
+              !anchorKey && previewRef ? () => setSel(new Set([keyId(previewRef)])) : undefined
+            }
           >
             <Panel
               actions={
@@ -1997,19 +2066,17 @@ export function MagneticSection({
                   ) : null}
                 </span>
               }
+              // What to do here, on the title's info dot rather than a line
+              // of its own above the drawing (the owner's request, 11-29).
+              tip={!anchorKey && previewRef ? t('act.key.previewHint') : t('act.key.emptyHint')}
             >
-              {!anchorKey || !key ? (
-                <p className="hint">
-                  {previewRef ? t('act.key.previewHint') : t('act.key.emptyHint')}
-                </p>
-              ) : null}
               <div
                 style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}
                 onPointerUp={commitHeld}
                 onBlur={commitHeld}
               >
                 <SwitchTravelStage
-                  actuationMm={stageKey?.actuationMm ?? DEFAULT_KEY(0, 0).actuationMm}
+                  actuationMm={stageKey?.actuationMm ?? defaultKey(0, 0).actuationMm}
                   releaseMm={stageKey?.releaseMm}
                   rapidTrigger={stageKey?.rapidTrigger}
                   rtPressMm={stageKey?.rtPressMm}
@@ -2027,6 +2094,7 @@ export function MagneticSection({
                   deadZoneMm={stageKey?.deadZoneMm}
                   deadZoneBottomMm={stageKey?.deadZoneBottomMm}
                   ranges={travelRangesFor(device.ui.magnetic)}
+                  releaseDefault={releaseDefault}
                   showTopDeadZone={gate('act.deadZoneTop', device)}
                   // Its sliders are in the Rapid Trigger rows beside it.
                   showRtTracks={false}
@@ -2035,6 +2103,7 @@ export function MagneticSection({
                       ? (liveBySlot[slotOf(layout, stageRef) ?? -1] ?? null)
                       : null
                   }
+                  down={live ? stageDown : null}
                   onActuationChange={(v, live) =>
                     patch(
                       splitRelease
@@ -2147,7 +2216,7 @@ export function MagneticSection({
             device={device}
             layout={layout}
             current={() => ({
-              keys: layout ? layout.map((k) => byKey[keyId(k)] ?? DEFAULT_KEY(k.row, k.col)) : [],
+              keys: layout ? layout.map((k) => byKey[keyId(k)] ?? defaultKey(k.row, k.col)) : [],
               groups,
             })}
             onLoad={(l) => {
@@ -2166,5 +2235,42 @@ export function MagneticSection({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What the marks on the board mean: the "Legend" hover on the row under it.
+ * Every one of these was once unexplained — a violet dot, an amber dot and an
+ * accent tint with no key anywhere on the tab.
+ */
+function ActuationLegend({ t }: { t: ReturnType<typeof useT> }) {
+  return (
+    <span className="kb-legend kb-legend-list">
+      <span className="kb-legend-item">
+        <span className="kb-legend-dot" style={{ background: MARK_RT }} />
+        {t('act.legend.rt')}
+      </span>
+      <span className="kb-legend-item">
+        <span className="kb-legend-dot is-square" style={{ background: MARK_MODE }} />
+        {t('act.legend.mode')}
+      </span>
+      <span className="kb-legend-item">
+        <span className="kbkey-pair is-legend" style={{ background: MARK_MODE }}>
+          1
+        </span>
+        {t('act.snap.pair')}
+      </span>
+      <span className="kb-legend-item">
+        <span
+          className="kb-legend-swatch"
+          style={{ background: 'rgba(var(--accent-rgb), 0.55)' }}
+        />
+        {t('act.legend.live')}
+      </span>
+      <span className="kb-legend-item">
+        <span className="kb-legend-gauge" />
+        {t('act.legend.gauge')}
+      </span>
+    </span>
   );
 }

@@ -1,6 +1,6 @@
 import type { ProfileField, ProfileKeysCopy, ProfileSnapshots } from '@shared/types/profiles';
 import type { KeyBinding, KeyLayoutEntry } from '@shared/types/keys';
-import { KB_FACTORY_RELEASE_MM, KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
+import { KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
 import type { MagneticKeySettings, MagneticMode } from '@shared/types/keyboard-settings';
 import { getT, type TFunc } from '@shared/i18n';
 import { modeLabel } from '../tabs/keyboard/magneticModes';
@@ -36,6 +36,8 @@ export interface DiffRow {
   label: string;
   /** the property of `label` that differs, when there is one */
   setting?: string;
+  /** the setting's own name in the snapshot ("releaseMm"), for an actuation row */
+  prop?: string;
   a: string;
   b: string;
   /** literal colours, for the swatch the lighting rows show next to the hex */
@@ -183,22 +185,17 @@ const SUB_LABEL: Record<string, string> = {
 const sub = (k: string) => SUB_LABEL[k] ?? k;
 
 /**
- * The factory value for a per-key setting, where there is one.
- *
- * Taken from `KB_TRAVEL_RANGE`, which is what the Actuation tab's own sliders
- * reset to — a "(default)" marker that disagreed with the Restore-defaults
- * button would be worse than no marker. Absent means "this setting has no
+ * The default for a per-key setting, where there is one: what Driver v4's
+ * reset writes, which is what Shark Deck's Reset writes too (see
+ * `isFactoryDefault`). ONE value each. The release used to have two — the
+ * reset's 2.0 mm and the 2.8 mm an untouched R85 HE reads — and the same key
+ * then showed "2.80 mm (default)" on one profile against "2.00 mm (default)"
+ * on the other (the owner's report, 11-27). Absent means "this setting has no
  * meaningful default", not "its default is zero".
- *
- * The release point has TWO: what Reset writes (linked to the 2.0 mm
- * actuation) and what an untouched board reads (`KB_FACTORY_RELEASE_MM`,
- * 2.8 mm). The Actuation tab's Default group accepts both (`isFactoryDefault`),
- * and a comparator that called a factory-fresh key's release "changed" would
- * disagree with it.
  */
-const SUB_DEFAULT: Record<string, number | readonly number[] | boolean | string> = {
+const SUB_DEFAULT: Record<string, number | boolean | string> = {
   actuationMm: KB_TRAVEL_RANGE.travel.default,
-  releaseMm: [KB_TRAVEL_RANGE.travel.default, KB_FACTORY_RELEASE_MM],
+  releaseMm: KB_TRAVEL_RANGE.travel.default,
   rtPressMm: KB_TRAVEL_RANGE.rt.default,
   rtReleaseMm: KB_TRAVEL_RANGE.rt.default,
   deadZoneMm: KB_TRAVEL_RANGE.deadzone.default,
@@ -208,15 +205,19 @@ const SUB_DEFAULT: Record<string, number | readonly number[] | boolean | string>
   mode: 'normal',
 };
 
-/** Whether a value is the factory one. Floats compare with a tolerance of
+/** What differs per board: the release Driver v4's reset writes there
+ *  (`releaseDefaultFor`). Absent: the actuation default. */
+export interface BoardDefaults {
+  releaseMm?: number;
+}
+
+/** Whether a value is the default one. Floats compare with a tolerance of
  *  under one wire unit (0.005 mm), since travel is stored quantised. */
-function isDefault(key: string, v: unknown): boolean {
-  const d = SUB_DEFAULT[key];
+function isDefault(key: string, v: unknown, board?: BoardDefaults): boolean {
+  const d =
+    key === 'releaseMm' && board?.releaseMm !== undefined ? board.releaseMm : SUB_DEFAULT[key];
   if (d === undefined || v === null || v === undefined) return false;
-  if (typeof v === 'number') {
-    if (typeof d === 'number') return Math.abs(d - v) < 0.005;
-    if (Array.isArray(d)) return d.some((x) => Math.abs(x - v) < 0.005);
-  }
+  if (typeof v === 'number' && typeof d === 'number') return Math.abs(d - v) < 0.005;
   return d === v;
 }
 
@@ -317,6 +318,7 @@ export function diffField(
   b: unknown,
   names: KeyNames,
   t: TFunc = getT('en'),
+  board?: BoardDefaults,
 ): FieldDiff {
   const unread = (a ?? null) === null && (b ?? null) === null;
   const base = { field, unread, same: eq(a, b), changed: 0, total: 0 };
@@ -354,10 +356,11 @@ export function diffField(
             .map((k) => ({
               label: name,
               setting: sub(k),
+              prop: k,
               a: fmtSub(k, x?.[k], names, t),
               b: fmtSub(k, y?.[k], names, t),
-              aDefault: isDefault(k, x?.[k]),
-              bDefault: isDefault(k, y?.[k]),
+              aDefault: isDefault(k, x?.[k], board),
+              bDefault: isDefault(k, y?.[k], board),
             })),
       );
       return {
@@ -516,14 +519,88 @@ export function keyBlocks(
       b.rows.push({ ...r, field: d.field, setting: r.setting ?? fieldName(d.field) });
     }
   }
-  // As the keys sit on the board, top row first: the layout's own order is
-  // the firmware's, column by column (Esc, `, Tab, Caps…).
+  return inBoardOrder([...blocks.values()], keys);
+}
+
+/** Keys as they sit on the board, top row first: the layout's own order is
+ *  the firmware's, column by column (Esc, `, Tab, Caps…). */
+export function inBoardOrder<B extends { index: number }>(
+  blocks: B[],
+  layout: KeyLayoutEntry[] | undefined,
+): B[] {
+  const keys = layout ?? [];
   const pos = (i: number): [number, number] => [keys[i]?.y ?? Infinity, keys[i]?.x ?? i];
-  return [...blocks.values()].sort((a, b) => {
+  return [...blocks].sort((a, b) => {
     const [ay, ax] = pos(a.index);
     const [by, bx] = pos(b.index);
     return Math.round(ay * 4) - Math.round(by * 4) || ax - bx || a.index - b.index;
   });
+}
+
+/**
+ * One key's block as two slots hold it NOW, whether it differs or not.
+ *
+ * A copied key no longer differs, so it would drop out of the comparison —
+ * and with it the sight of the copy having worked: the owner copied Esc and
+ * saw nothing happen, then the key was gone (11-27). The comparator keeps it
+ * on show, marked, with both profiles' values, now the same: for an actuation
+ * key the settings that differed before the copy (`props`), for a remap its
+ * binding. Null when the layout does not have the key.
+ */
+export function blockNow(
+  snap: ProfileSnapshots,
+  layout: KeyLayoutEntry[] | undefined,
+  index: number,
+  a: number,
+  b: number,
+  field: KeyCopyField,
+  props: string[],
+  names: KeyNames,
+  t: TFunc = getT('en'),
+  board?: BoardDefaults,
+): KeyDiffBlock | null {
+  const e = layout?.[index];
+  if (!e) return null;
+  const valuesOf = (slot: number) => snap.slots.find((s) => s.slot === slot)?.values ?? {};
+  const x = valuesOf(a);
+  const y = valuesOf(b);
+  if (field === 'magnetic') {
+    const at = (v: unknown) =>
+      (v as MagneticKeySettings[] | null)?.find((k) => k.row === e.row && k.col === e.col) as
+        Record<string, unknown> | undefined;
+    const ka = at(x.magnetic);
+    const kb = at(y.magnetic);
+    return {
+      index,
+      name: e.label,
+      rows: props.map((p) => ({
+        field,
+        label: e.label,
+        setting: sub(p),
+        prop: p,
+        keyId: `${e.row},${e.col}`,
+        a: fmtSub(p, ka?.[p], names, t),
+        b: fmtSub(p, kb?.[p], names, t),
+        aDefault: isDefault(p, ka?.[p], board),
+        bDefault: isDefault(p, kb?.[p], board),
+      })),
+    };
+  }
+  const slot = e.slot ?? index;
+  const bind = (v: unknown) => (v as Record<number, KeyBinding> | null)?.[slot];
+  return {
+    index,
+    name: e.label,
+    rows: [
+      {
+        field,
+        label: e.label,
+        keyId: String(slot),
+        a: bindingLabel(bind(x.keyRemapBase)),
+        b: bindingLabel(bind(y.keyRemapBase)),
+      },
+    ],
+  };
 }
 
 /** What one per-key copy sends, and which keys it takes. */

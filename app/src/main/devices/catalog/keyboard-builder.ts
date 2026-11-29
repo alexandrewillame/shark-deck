@@ -8,7 +8,7 @@ import type {
 import type { KeyBinding, KeyLayoutEntry, KnobSlots } from '@shared/types/keys';
 import { decodeKeyQuad } from '@shared/keyboard-fn-codes';
 import { ANSI_79_SG9047 } from '@shared/layouts';
-import { KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
+import { KB_TRAVEL_PUSH_COLLECTION, KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
 import type { KeyboardFamily, KeyboardRow, TravelRange } from './keyboard-row';
 import { VENDOR_LAYOUTS } from './generated/vendor-layouts';
 import { LAYOUT_GEOMETRY } from './generated/layout-geometry';
@@ -239,6 +239,10 @@ export function buildKeyboardDescriptor(
     reportLength: 65,
     transport: 'feature-report',
     checksum: 'compx-fea',
+    // Where a magnetic board pushes its live key travel. Driver v4 watches
+    // every HE board this way; one without the collection, or that sends
+    // nothing there, is read by page as before (CompxHeKeyboard.readTravel).
+    ...(magnetic ? { events: KB_TRAVEL_PUSH_COLLECTION } : {}),
     driver:
       row.family === 'yc500' ? 'yc500-keyboard' : magnetic ? 'compx-he-keyboard' : 'compx-keyboard',
     provenance: 'ported-from-vendor',

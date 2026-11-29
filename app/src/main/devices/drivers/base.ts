@@ -580,6 +580,15 @@ export abstract class Driver {
   async readTravel(): Promise<TravelSample | null> {
     return null;
   }
+  /**
+   * How often a travel sample is worth taking, when the board decides it
+   * rather than the cost of a read: one that pushes its travel is sampled at
+   * screen rate, since a sample sends nothing (CompxHeKeyboard). Null leaves
+   * it to the manager's floor and its consumers' requests.
+   */
+  travelCadenceMs(): number | null {
+    return null;
+  }
 
   /**
    * Read every readable block for a full backup snapshot. Subclasses list the

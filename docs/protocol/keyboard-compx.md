@@ -117,9 +117,32 @@ typed into the extractor:
 The 2.0 mm actuation default is `verified-capture`: the live read below
 decodes every populated key of an untouched R85HE to 2.0 mm on page 0 and
 2.8 mm on page 1 (`KB_FACTORY_RELEASE_MM`). The table used to say 2.5 mm,
-which was the vendor's string and never what a factory key holds. Reset
-writes 2.0 mm to both pages (linked), so "at the factory settings" means
-either release — see `isFactoryDefault` in the renderer.
+which was the vendor's string and never what a factory key holds.
+
+"Default" means what Driver v4's per-key reset writes on that board, one
+value per setting — and it is not the same on every board:
+
+| board | how it was seen | page 0 | page 1 (release) | pages 6 / 251 |
+|---|---|---|---|---|
+| R98 HE | recorded reset of two keys | 2.0 mm | 2.0 mm (= actuation) | 0.3 / 0.3 mm |
+| R85 HE | read back after a reset, two profiles | 2.0 mm | **2.8 mm** | 0.3 / 0.3 mm |
+
+Both set page 7 to mode 0 and page 252 to 0. On the R85 HE the 2.8 mm
+release is also what the board leaves the factory with; it is that model's
+`spec.magnetic.releaseDefault`, and Shark Deck's Reset writes it there.
+Elsewhere the default release is the actuation point. A key that was never
+reset can still hold other bytes (an empty top dead zone, or the other
+board's release): those are not the defaults, and Compare profiles shows them
+as changed (`isFactoryDefault` in the renderer).
+
+Driver v4's reset also takes some values from its own per-profile settings
+rather than constants: on the R85 HE it wrote a rapid-trigger sensitivity of
+0.2 mm on one profile and 0.3 mm on another, and on the R98 HE a 0.31 mm top
+dead zone on a key whose profile had been set to 0.31. The sensitivities are
+ignored while rapid trigger is off. Turning rapid trigger on in Driver v4
+(R98 HE) writes `0x28` (0.2 mm) to pages 2 and 3; a mod-tap hold of `0x14`
+on page 5 and a DKS point of `0x8c` (0.7 mm) on page 4 are its defaults
+there.
 
 Rapid trigger does **not** share the actuation range: it used to, which is how
 its sliders came to offer 0.01-2.5 mm with a 1.5 mm default. A dead zone of 0
@@ -377,10 +400,55 @@ Page 6 decoding to exactly `0.3 mm` — the vendor's own documented default
 (`KB_TRAVEL_RANGE.deadzone.default`) — independently confirms both the ×200
 multiplier and the 2-byte width.
 
+### Live per-key travel: pushed, and page 254
+
+Live travel has two sources. Once armed, the board **pushes** each key's depth
+while it moves (next section) — what Driver v4's own live view draws from, and
+what Shark Deck samples. **Page 254** is the same reading on request: read
+until the first push arrives, and to check the pushes once the board goes
+quiet.
+
+### Pushed travel — `05 1b` on interface 1 — `verified-capture`
+
+Armed by `SET_MAGNETISM_REPORT` (27) `[1]` on the settings collection, disarmed
+by `[0]`. The board then sends **input report 5** on interface 1's vendor
+collection, `FFFF:0001` (the R85HE's `MI_01&Col05`), one report per reading:
+
+```
+05 1b <travel u16 LE> <slot> 00
+```
+
+- `1b` is `SET_MAGNETISM_REPORT`'s own command byte;
+- travel is in page 254's units (divide by `travelMultiplier()`, 200 on fw >=
+  1280): `05 1b 1f 00 09` is slot 9 (A) at 0.155 mm;
+- slot is the matrix slot, as on every page;
+- sent only while a key moves, and a key coming back up is pushed down to `0`.
+  Nothing is sent for a key held still.
+
+Seen in Driver v4's R98 HE recording (USBPcap, 2026-11-22) at up to one report
+a millisecond while a key moved, and read by Shark Deck from an R85 HE
+(2026-11-29: 1,526 reports in a minute of typing).
+
+`CompxHeKeyboard` listens with `HidChannel.listen()` — beside the settings
+channel, not queued behind it — and `readTravel()` returns what was pushed,
+sending nothing: the manager samples it every 16 ms (`travelCadenceMs()`)
+instead of the page's ~150 ms. Page 254 is still read before the first push
+(a key already held when the stream starts is known from it), and after a
+quiet second as a check: the system keeps only a few dozen unread reports, so
+a key found away from its last push means one was lost — a release, most
+likely — and pages are read again until the next push. A board without the
+collection, or that never pushes, stays on page reads.
+
+~100 boards share `3151:5029`, so the collection is the one of the **same
+unit** as the settings collection: same serial number, else same product name,
+and only when one unit answers to it (`unitCollection()` in
+`hid/transport.ts`). Two identical boards with no serial number cannot be told
+apart, and stay on page reads rather than risk hearing each other.
+
 ### Page 254 — live per-key travel — `verified-capture` (frame)
 
-The live travel view is **an ordinary paged read of page 254**, not a pushed
-input report. Three sources agree:
+The on-request reading is **an ordinary paged read of page 254**. Three sources
+agree:
 
 - the *only* `GET_MULTI_MAGNETISM` frame anywhere in the Driver-v4 capture is
   page `0xfe` — `00 e5 fe 01 <chunkIdx> 00 00 00 ck` (`FINDINGS-R85HE.md`'s GET
@@ -398,10 +466,11 @@ enable rather than reading straight into it.
 `CompxHeKeyboard.readTravel()` reads it through the same `readMagnetismPage()`
 as every other page. It previously polled `HidChannel.readStream()` — an
 input-report read with a feature-report fallback — whose byte layout had never
-been captured; on a feature-report-only vendor collection like the R85HE's
-MI_02 that only ever returned stale endpoint bytes, so the monitor showed
-nothing. **`unconfirmed`:** what the page holds *while a key is held* has still
-not been observed on hardware.
+been captured; it read the settings collection (the R85HE's MI_02), where only
+stale endpoint bytes ever arrived, so the monitor showed nothing: the pushes go
+to interface 1 (above). The page does hold a held key's depth: on an R85 HE the
+live view followed presses from page reads alone, at ~7 samples a second
+(2026-11-29).
 
 **Slot 126 is not a key** — observed on an R85HE fw 5.11 (2026-09-22 report).
 The page has 128 slots, but the family's matrix is 126 (21 x 6, the size of

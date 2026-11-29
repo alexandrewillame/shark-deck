@@ -849,16 +849,16 @@ export const es: Partial<Messages> = {
     'Devuelve todas las teclas reasignadas de esta capa a la distribución de fábrica.',
   'light.perkey.help':
     'Haz clic o arrastra sobre las teclas para pintarlas con el color del pincel. Nada llega al teclado hasta que pulsas Aplicar al teclado. El teclado muestra este diseño o un efecto global, nunca ambos.',
-  'light.perkey.pick.tip': 'Toma un color del teclado para el pincel. Atajo: {key}. Esc lo suelta.',
+  'light.perkey.pick.tip': 'Toma un color del teclado para el pincel. Esc lo suelta.',
   'light.perkey.box.tip':
-    'Arrastra un recuadro sobre el teclado para pintar con el color del pincel todas las teclas que toque. Atajo: {key}, o mantén Mayús o Ctrl y arrastra mientras pintas. Esc lo suelta.',
+    'Arrastra un recuadro sobre el teclado para pintar con el color del pincel todas las teclas que toque. O mantén Mayús o Ctrl y arrastra mientras pintas. Esc lo suelta.',
   'light.perkey.clearAll': 'Borrar todo',
   'light.perkey.cancel.tip':
     'Descarta todos los cambios desde la última lectura o aplicación del teclado. Deshacer los recupera.',
   'common.undo': 'Deshacer',
-  'common.undo.tip': 'Deshace el último cambio. Atajo: {keys}',
+  'common.undo.tip': 'Deshace el último cambio.',
   'common.redo': 'Rehacer',
-  'common.redo.tip': 'Rehace el cambio que deshiciste. Atajo: {keys}',
+  'common.redo.tip': 'Rehace el cambio que deshiciste.',
   'saved.defaultName': 'Diseño {n}',
   'saved.name': 'Nombre del diseño',
   'saved.save.tip': 'Guarda el teclado actual como «{name}».',
@@ -1284,7 +1284,7 @@ export const es: Partial<Messages> = {
   'remap.pick.hint.mac':
     'Elige una tecla abajo. Añade un modificador para enviar una combinación, por ejemplo Opción derecha + 8. Aplicar la escribe en el teclado.',
   'light.perkey.box.tip.mac':
-    'Arrastra un recuadro sobre el teclado para pintar con el color del pincel todas las teclas que toque. Atajo: {key}, o mantén Mayús o ⌘ y arrastra mientras pintas. Esc lo suelta.',
+    'Arrastra un recuadro sobre el teclado para pintar con el color del pincel todas las teclas que toque. O mantén Mayús o ⌘ y arrastra mientras pintas. Esc lo suelta.',
   'as.scan.steam': 'Buscar en la biblioteca de Steam',
   'set.mouse.openFailed':
     'No se encontraron los ajustes del ratón de este escritorio. Ábrelos desde la configuración del sistema.',
@@ -1616,4 +1616,20 @@ export const es: Partial<Messages> = {
   'light.swatch.periwinkle': 'Azul pervinca',
   'light.swatch.lavender': 'Lavanda',
   'light.swatch.orchid': 'Orquídea',
+  'act.default': 'Predeterminado: {value}',
+  'profile.compare.copying': 'Copiando {what} a {to}…',
+  'profile.compare.checking': 'Volviendo a leer ambos perfiles para comprobar la copia…',
+  'profile.compare.copiedTo': '{what} copiado a {to}: ahora es igual en ambos.',
+  'profile.compare.copyFailed': '{what} no se copió a {to}.',
+  'profile.compare.copied': 'Copiado',
+  'profile.compare.keyDefault': 'Predeterminado',
+  'profile.compare.keyModified': 'Modificado',
+  'profile.compare.nowSame': 'Ahora igual en ambos',
+  'profile.compare.copyAllKeysTo': 'Copiar {field} de cada tecla de {from} a {to}',
+  'profile.compare.confirmKeysBody':
+    'Se reemplaza {field} de las {n} teclas que difieren en {to}. Para copiar una sola tecla, usa las flechas de su propia línea.',
+  'profile.compare.confirmKeysOk': 'Copiar las {n} teclas',
+  'profile.compare.everything': 'Todo',
+  'act.marker.pressed': 'Pulsada',
+  'act.legend': 'Leyenda',
 };

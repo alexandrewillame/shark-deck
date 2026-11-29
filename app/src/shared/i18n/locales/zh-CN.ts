@@ -789,15 +789,15 @@ export const zhCN: Partial<Messages> = {
   'remap.resetAll.tip': '将此层所有已改键的按键恢复为出厂布局。',
   'light.perkey.help':
     '单击或拖过按键，用画笔颜色为其上色。按下“应用到键盘”之前，不会有任何内容写入键盘。键盘只能显示此布局或全局效果之一，不能同时显示。',
-  'light.perkey.pick.tip': '从键盘上吸取颜色到画笔。快捷键：{key}。按 Esc 退出。',
+  'light.perkey.pick.tip': '从键盘上吸取颜色到画笔。按 Esc 退出。',
   'light.perkey.box.tip':
-    '在键盘上拖出一个框，用画笔颜色为框内所有按键上色。快捷键：{key}，或在上色时按住 Shift 或 Ctrl 拖动。按 Esc 退出。',
+    '在键盘上拖出一个框，用画笔颜色为框内所有按键上色。或在上色时按住 Shift 或 Ctrl 拖动。按 Esc 退出。',
   'light.perkey.clearAll': '全部清除',
   'light.perkey.cancel.tip': '放弃自上次读取或应用以来的所有更改。可用“撤销”恢复。',
   'common.undo': '撤销',
-  'common.undo.tip': '撤销上一次更改。快捷键：{keys}',
+  'common.undo.tip': '撤销上一次更改。',
   'common.redo': '重做',
-  'common.redo.tip': '重做已撤销的更改。快捷键：{keys}',
+  'common.redo.tip': '重做已撤销的更改。',
   'saved.defaultName': '布局 {n}',
   'saved.name': '布局名称',
   'saved.save.tip': '将当前键盘保存为“{name}”。',
@@ -1197,7 +1197,7 @@ export const zhCN: Partial<Messages> = {
   'remap.pick.hint.mac':
     '在下方选择一个按键。加上修饰键可发送组合键——例如 Right Option + 8。点击“应用”写入键盘。',
   'light.perkey.box.tip.mac':
-    '在键盘上拖出一个框，用画笔颜色为框内所有按键上色。快捷键：{key}，或在上色时按住 Shift 或 ⌘ 拖动。按 Esc 退出。',
+    '在键盘上拖出一个框，用画笔颜色为框内所有按键上色。或在上色时按住 Shift 或 ⌘ 拖动。按 Esc 退出。',
   'as.scan.steam': '扫描 Steam 游戏库',
   'set.mouse.openFailed': '找不到此桌面环境的鼠标设置。请从系统设置中打开。',
   'welcome.scanFailedLibusb':
@@ -1506,4 +1506,20 @@ export const zhCN: Partial<Messages> = {
   'light.swatch.periwinkle': '长春花蓝',
   'light.swatch.lavender': '薰衣草紫',
   'light.swatch.orchid': '兰花紫',
+  'act.default': '默认：{value}',
+  'profile.compare.copying': '正在将 {what} 复制到 {to}…',
+  'profile.compare.checking': '正在重新读取两个配置文件以检查复制…',
+  'profile.compare.copiedTo': '{what} 已复制到 {to}：现在两边相同。',
+  'profile.compare.copyFailed': '{what} 未能复制到 {to}。',
+  'profile.compare.copied': '已复制',
+  'profile.compare.keyDefault': '默认',
+  'profile.compare.keyModified': '已修改',
+  'profile.compare.nowSame': '现在两边相同',
+  'profile.compare.copyAllKeysTo': '将所有按键的{field}从 {from} 复制到 {to}',
+  'profile.compare.confirmKeysBody':
+    '{to} 上全部 {n} 个不同按键的{field}将被替换。若只复制一个按键，请使用该按键所在行的箭头。',
+  'profile.compare.confirmKeysOk': '复制全部 {n} 个按键',
+  'profile.compare.everything': '全部',
+  'act.marker.pressed': '已按下',
+  'act.legend': '图例',
 };

@@ -819,17 +819,16 @@ export const ko: Partial<Messages> = {
   'remap.resetAll.tip': '이 레이어에서 리매핑한 모든 키를 공장 기본 배열로 되돌립니다.',
   'light.perkey.help':
     '키를 클릭하거나 드래그해 브러시 색으로 칠하세요. 키보드에 적용을 누르기 전까지는 키보드에 아무것도 전송되지 않습니다. 키보드는 이 레이아웃과 전체 효과 중 하나만 표시합니다.',
-  'light.perkey.pick.tip':
-    '키보드에서 색을 채취해 브러시에 담습니다. 단축키: {key}. Esc로 해제합니다.',
+  'light.perkey.pick.tip': '키보드에서 색을 채취해 브러시에 담습니다. Esc로 해제합니다.',
   'light.perkey.box.tip':
-    '키보드 위로 영역을 드래그해 닿는 모든 키를 브러시 색으로 칠합니다. 단축키: {key}, 또는 칠하는 중 Shift나 Ctrl을 누른 채 드래그. Esc로 해제합니다.',
+    '키보드 위로 영역을 드래그해 닿는 모든 키를 브러시 색으로 칠합니다. 또는 칠하는 중 Shift나 Ctrl을 누른 채 드래그. Esc로 해제합니다.',
   'light.perkey.clearAll': '모두 지우기',
   'light.perkey.cancel.tip':
     '키보드를 마지막으로 읽거나 적용한 이후의 모든 변경을 버립니다. 실행 취소로 되돌릴 수 있습니다.',
   'common.undo': '실행 취소',
-  'common.undo.tip': '마지막 변경을 취소합니다. 단축키: {keys}',
+  'common.undo.tip': '마지막 변경을 취소합니다.',
   'common.redo': '다시 실행',
-  'common.redo.tip': '취소한 변경을 다시 실행합니다. 단축키: {keys}',
+  'common.redo.tip': '취소한 변경을 다시 실행합니다.',
   'saved.defaultName': '레이아웃 {n}',
   'saved.name': '레이아웃 이름',
   'saved.save.tip': '현재 키보드를 “{name}”(으)로 저장합니다.',
@@ -1250,7 +1249,7 @@ export const ko: Partial<Messages> = {
   'remap.pick.hint.mac':
     '아래에서 키를 고르세요. 수정자 키를 추가하면 조합을 보낼 수 있습니다(예: 오른쪽 Option + 8). 적용을 누르면 키보드에 씁니다.',
   'light.perkey.box.tip.mac':
-    '키보드 위로 영역을 드래그해 닿는 모든 키를 브러시 색으로 칠합니다. 단축키: {key}, 또는 칠하는 중 Shift나 ⌘를 누른 채 드래그. Esc로 해제합니다.',
+    '키보드 위로 영역을 드래그해 닿는 모든 키를 브러시 색으로 칠합니다. 또는 칠하는 중 Shift나 ⌘를 누른 채 드래그. Esc로 해제합니다.',
   'as.scan.steam': 'Steam 라이브러리 검색',
   'set.mouse.openFailed':
     '이 데스크톱의 마우스 설정을 찾을 수 없습니다. 시스템 설정에서 직접 여세요.',
@@ -1575,4 +1574,20 @@ export const ko: Partial<Messages> = {
   'light.swatch.periwinkle': '페리윙클',
   'light.swatch.lavender': '라벤더',
   'light.swatch.orchid': '오키드',
+  'act.default': '기본값: {value}',
+  'profile.compare.copying': '{what}을(를) {to}(으)로 복사하는 중…',
+  'profile.compare.checking': '복사를 확인하려고 두 프로필을 다시 읽는 중…',
+  'profile.compare.copiedTo': '{what}을(를) {to}(으)로 복사했습니다. 이제 양쪽이 같습니다.',
+  'profile.compare.copyFailed': '{what}을(를) {to}(으)로 복사하지 못했습니다.',
+  'profile.compare.copied': '복사됨',
+  'profile.compare.keyDefault': '기본값',
+  'profile.compare.keyModified': '변경됨',
+  'profile.compare.nowSame': '이제 양쪽이 같음',
+  'profile.compare.copyAllKeysTo': '모든 키의 {field}을(를) {from}에서 {to}(으)로 복사',
+  'profile.compare.confirmKeysBody':
+    '서로 다른 키 {n}개 모두의 {field}이(가) {to}에서 바뀝니다. 키 하나만 복사하려면 그 키의 줄에 있는 화살표를 쓰세요.',
+  'profile.compare.confirmKeysOk': '키 {n}개 모두 복사',
+  'profile.compare.everything': '전체',
+  'act.marker.pressed': '눌림',
+  'act.legend': '범례',
 };

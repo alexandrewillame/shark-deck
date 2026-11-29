@@ -846,16 +846,16 @@ export const tr: Partial<Messages> = {
   'remap.resetAll.tip': 'Bu katmandaki tüm yeniden atanmış tuşları fabrika düzenine döndür.',
   'light.perkey.help':
     'Tuşları fırça rengiyle boyamak için üzerlerine tıklayın veya sürükleyin. Klavyeye uygula’ya basana kadar klavyeye hiçbir şey gitmez. Klavye ya bu düzeni ya da bir Genel efekti gösterir, ikisini birden asla.',
-  'light.perkey.pick.tip': 'Klavyeden fırçaya bir renk al. Kısayol: {key}. Esc ile bırakılır.',
+  'light.perkey.pick.tip': 'Klavyeden fırçaya bir renk al. Esc ile bırakılır.',
   'light.perkey.box.tip':
-    'Dokunduğu her tuşu fırça rengiyle boyamak için klavye üzerinde bir kutu sürükleyin. Kısayol: {key} veya boyarken Shift ya da Ctrl’yi basılı tutup sürükleyin. Esc ile bırakılır.',
+    'Dokunduğu her tuşu fırça rengiyle boyamak için klavye üzerinde bir kutu sürükleyin. Veya boyarken Shift ya da Ctrl’yi basılı tutup sürükleyin. Esc ile bırakılır.',
   'light.perkey.clearAll': 'Tümünü temizle',
   'light.perkey.cancel.tip':
     'Klavye en son okunduğundan veya uygulandığından beri yapılan tüm değişiklikleri at. Geri al, onları geri getirir.',
   'common.undo': 'Geri al',
-  'common.undo.tip': 'Son değişikliği geri al. Kısayol: {keys}',
+  'common.undo.tip': 'Son değişikliği geri al.',
   'common.redo': 'Yinele',
-  'common.redo.tip': 'Geri aldığınız değişikliği yinele. Kısayol: {keys}',
+  'common.redo.tip': 'Geri aldığınız değişikliği yinele.',
   'saved.defaultName': 'Düzen {n}',
   'saved.name': 'Düzen adı',
   'saved.save.tip': 'Geçerli klavyeyi “{name}” olarak kaydet.',
@@ -1273,7 +1273,7 @@ export const tr: Partial<Messages> = {
   'remap.pick.hint.mac':
     'Aşağıdan bir tuş seçin. Bir kombinasyon göndermek için değiştirici tuş ekleyin; örneğin Sağ Option + 8. Uygula, bunu klavyeye yazar.',
   'light.perkey.box.tip.mac':
-    'Dokunduğu her tuşu fırça rengiyle boyamak için klavye üzerinde bir kutu sürükleyin. Kısayol: {key} veya boyarken Shift ya da ⌘ tuşunu basılı tutup sürükleyin. Esc ile bırakılır.',
+    'Dokunduğu her tuşu fırça rengiyle boyamak için klavye üzerinde bir kutu sürükleyin. Veya boyarken Shift ya da ⌘ tuşunu basılı tutup sürükleyin. Esc ile bırakılır.',
   'as.scan.steam': 'Steam kitaplığını tara',
   'set.mouse.openFailed':
     'Bu masaüstünün fare ayarları bulunamadı. Bunları sistem ayarlarından açın.',
@@ -1603,4 +1603,21 @@ export const tr: Partial<Messages> = {
   'light.swatch.periwinkle': 'Cezayir menekşesi',
   'light.swatch.lavender': 'Lavanta',
   'light.swatch.orchid': 'Orkide',
+  'act.default': 'Varsayılan: {value}',
+  'profile.compare.copying': '{what}, {to} profiline kopyalanıyor…',
+  'profile.compare.checking': 'Kopyayı denetlemek için iki profil yeniden okunuyor…',
+  'profile.compare.copiedTo': '{what}, {to} profiline kopyalandı: artık ikisinde de aynı.',
+  'profile.compare.copyFailed': '{what}, {to} profiline kopyalanamadı.',
+  'profile.compare.copied': 'Kopyalandı',
+  'profile.compare.keyDefault': 'Varsayılan',
+  'profile.compare.keyModified': 'Değiştirilmiş',
+  'profile.compare.nowSame': 'Artık ikisinde de aynı',
+  'profile.compare.copyAllKeysTo':
+    'Her tuşun {field} ayarını {from} profilinden {to} profiline kopyala',
+  'profile.compare.confirmKeysBody':
+    'Farklı olan {n} tuşun tümünün {field} ayarı {to} üzerinde değiştirilir. Tek bir tuşu kopyalamak için kendi satırındaki okları kullanın.',
+  'profile.compare.confirmKeysOk': '{n} tuşun tümünü kopyala',
+  'profile.compare.everything': 'Tümü',
+  'act.marker.pressed': 'Basılı',
+  'act.legend': 'Açıklamalar',
 };

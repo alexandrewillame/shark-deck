@@ -191,12 +191,25 @@ describe('the profile comparator', () => {
     expect(screen.queryByText(/Identical on both/)).toBeNull();
   });
 
-  it('gives each section, and each key in it, its own arrows', async () => {
+  it('gives each section, and each key in it, its own arrows, drawn apart', async () => {
     open();
     await ready();
     expect(screen.getByTitle('Copy Polling rate from Desktop to Gaming')).toBeTruthy();
-    expect(screen.getByTitle('Copy Actuation from Desktop to Gaming')).toBeTruthy();
-    expect(screen.getByTitle('Copy W · Actuation from Desktop to Gaming')).toBeTruthy();
+    // A section of keys copies every key's — and says so, and looks it: the
+    // two sat one above the other drawn alike (the owner's report, 11-27).
+    const all = screen.getByTitle('Copy every key’s Actuation from Desktop to Gaming');
+    const one = screen.getByTitle('Copy W · Actuation from Desktop to Gaming');
+    expect(all.classList.contains('cmp-copy-all')).toBe(true);
+    expect(one.classList.contains('cmp-copy-all')).toBe(false);
+  });
+
+  it('closes from the cross at its top right, and has no Done button', async () => {
+    const onClose = vi.fn();
+    render(<ProfileCompare device={DEVICE} onClose={onClose} />);
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('copies one section after asking', async () => {
@@ -237,6 +250,25 @@ describe('the profile comparator', () => {
     // Gaming keeps its note even though it is the current value: that is what
     // makes the collapsed picker say how far apart the pair is.
     expect(opts).toEqual(['Desktop', 'Gaming — 1/2 keys differ', 'Office — identical']);
+  });
+
+  /**
+   * From "Desktop with Gaming", picking Gaming on the left means "the other
+   * way round" — never Gaming with itself, which the dialog then reported as
+   * identical (the owner's report, 2026-11-29).
+   */
+  it('swaps the two columns when one picks the profile the other shows', async () => {
+    open();
+    await ready();
+    const left = screen.getByLabelText('Comparing') as HTMLSelectElement;
+    const right = screen.getByLabelText('with') as HTMLSelectElement;
+    await userEvent.selectOptions(left, '2');
+    expect([left.value, right.value]).toEqual(['2', '1']);
+    await userEvent.selectOptions(right, '2');
+    expect([left.value, right.value]).toEqual(['1', '2']);
+    // Any other profile just replaces the one picked.
+    await userEvent.selectOptions(right, '3');
+    expect([left.value, right.value]).toEqual(['1', '3']);
   });
 
   it('counts a key once even when several settings on it differ', async () => {
@@ -497,6 +529,77 @@ describe('the profile comparator, on a keyboard', () => {
       previous: [magW(), magEsc],
       bindings: [],
     });
+  });
+
+  it('says on each key’s line whether it is at the defaults on each profile', async () => {
+    open();
+    await kbReady();
+    const line = keyLine('W');
+    expect(line.querySelector('td.cmp-a')!.textContent).toBe('Default');
+    expect(line.querySelector('td.cmp-b')!.textContent).toBe('Modified');
+  });
+
+  it('shows a key copy under way, then keeps the key, marked, with both values', async () => {
+    let release!: (s: ProfileSnapshots) => void;
+    const after: ProfileSnapshots = {
+      ...KB_SNAP,
+      slots: KB_SNAP.slots.map((s) =>
+        s.slot === 2 ? { ...s, values: { ...s.values, magnetic: [magW(), magEsc] } } : s,
+      ),
+    };
+    open();
+    await kbReady();
+    sdMock.snapshotProfiles.mockImplementationOnce(
+      () => new Promise<ProfileSnapshots>((r) => (release = r)),
+    );
+    await userEvent.click(screen.getByTitle('Copy W · Actuation from Desktop to Gaming'));
+    // Written, and being read back: said, and the key's arrows are a spinner.
+    await waitFor(() =>
+      expect(screen.getByText('Reading both profiles back to check the copy…')).toBeTruthy(),
+    );
+    expect(keyLine('W').querySelector('td.cmp-copy .spinner')).toBeTruthy();
+    release(after);
+    await waitFor(() =>
+      expect(
+        screen.getByText('W · Actuation copied to Gaming: now the same on both.'),
+      ).toBeTruthy(),
+    );
+    // No longer a difference, still on show: marked, its settings side by side.
+    const line = keyLine('W');
+    expect(line.querySelector('.cmp-copied')!.textContent).toBe('Copied');
+    expect(detailRow('W', 'Actuation').querySelector('td.cmp-a')!.textContent).toBe(
+      detailRow('W', 'Actuation').querySelector('td.cmp-b')!.textContent,
+    );
+    const head = [...screen.getByRole('table').querySelectorAll('tr.cmp-row')].find(
+      (r) => r.querySelector('th')!.textContent === 'Actuation',
+    )!;
+    expect(head.textContent).toContain('Now the same on both');
+  });
+
+  it('says how many keys a section copy replaces before it does', async () => {
+    const two = (slot: number, act: number) => ({
+      slot,
+      values: {
+        ...KB_SNAP.slots[0]!.values,
+        magnetic: [magW({ actuationMm: act }), { ...magEsc, actuationMm: act }],
+      },
+    });
+    sdMock.snapshotProfiles.mockResolvedValue({
+      ...KB_SNAP,
+      slots: [two(1, 2.0), two(2, 1.0), two(3, 2.0)],
+    });
+    open();
+    await waitFor(() =>
+      expect(screen.getByText('2/2 keys differ', { selector: '.cmp-summary' })).toBeTruthy(),
+    );
+    await userEvent.click(screen.getByTitle('Copy every key’s Actuation from Desktop to Gaming'));
+    expect(
+      screen.getByText(
+        'The Actuation of all 2 keys that differ is replaced on Gaming. To copy a single key, use the arrows on its own line.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy all 2 keys' })).toBeTruthy();
+    expect(sdMock.copyProfile).not.toHaveBeenCalled();
   });
 
   it('keeps the bulk copy on the same columns, past the copy column', async () => {

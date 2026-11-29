@@ -19,9 +19,10 @@ import { getT } from '@shared/i18n';
 import { installCrashReporter, reportFatalBootstrap } from './crash';
 import { registerIpc, requestQuitConfirmation, wireWindowChrome } from './ipc';
 import { allowQuit, shouldAskBeforeQuit } from './quitGuard';
+import { windowRelease } from './windowRelease';
 import { deviceManager } from './devices/manager';
 import { switcher } from './profiles/switcher';
-import { stopAllAmbient } from './lighting/ambient';
+import { captureArmed, stopAllAmbient } from './lighting/ambient';
 import { installDisplayMediaHandler } from './lighting/displayMedia';
 import { getSettings, getSettingsSync, setSettings, settingsEvents } from './settings';
 import { ensureDirs } from './store';
@@ -46,10 +47,47 @@ let tray: Tray | null = null;
 let trayReady = false;
 let cleanedUp = false;
 let themeListenerBound = false;
-/** `--hidden` (start-at-boot) should suppress only the FIRST window, not every
- *  window ever created — otherwise a later tray-click re-creates a window that
- *  never shows. */
-let firstWindow = true;
+/**
+ * A start at login: `--hidden`, or on macOS how the login item was opened (a
+ * login item gets no arguments there — setLoginItemSettings' `args` is
+ * Windows-only, and `openAsHidden` is gone since macOS 13).
+ */
+const launchedHidden = (): boolean =>
+  process.argv.includes('--hidden') ||
+  (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+
+/**
+ * How long the window is kept once it is hidden to the tray, before it is let
+ * go.
+ *
+ * The page — the whole interface, its animated background, the device photos
+ * — is most of what Shark Deck holds in memory while nobody looks at it: of
+ * ~365-430 MB in the tray, the page and the GPU process it draws through are
+ * ~200 MB (the owner's report, 2026-11-29). Nothing that works from the tray
+ * lives there — devices, auto-switch and the switch card are this process —
+ * so the page goes, and the next open builds it again, back on the tabs it
+ * had (`?restore=1`, renderer/state/session.ts). Not at once: a window hidden
+ * and shown again a moment later should not have to reload.
+ */
+const RELEASE_AFTER_MS = 60_000;
+/** The window was let go from the tray: the next one reopens where it was. */
+let released = false;
+
+const trayRelease = windowRelease({
+  delayMs: RELEASE_AFTER_MS,
+  hiddenWindow: () => {
+    const w = getWindow();
+    return !!w && !w.isVisible();
+  },
+  // Kept while the page is doing something: ambient lighting measures the
+  // screen in it, and a change nobody applied lives there.
+  busy: () => captureArmed() || shouldAskBeforeQuit(),
+  release: () => {
+    released = true;
+    // `destroy`, not `close`: close is what hides to the tray.
+    getWindow()?.destroy();
+  },
+});
 
 // Trap unhandled main-process errors into a copy-pastable window (see crash.ts)
 // before anything else can throw. On a fatal error the process has resumed past
@@ -200,22 +238,10 @@ function createWindow(): void {
 
   wireWindowChrome(mainWindow);
 
-  mainWindow.once('ready-to-show', () => {
-    // A login item gets no arguments on macOS (setLoginItemSettings' `args`
-    // is Windows-only, and `openAsHidden` is gone since macOS 13), so a login
-    // launch is recognised by how it was started instead.
-    const startHidden =
-      firstWindow &&
-      (process.argv.includes('--hidden') ||
-        (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin));
-    firstWindow = false;
-    // Hidden explicitly, not just left unshown: a window made with
-    // `show: false` counts as visible to its page until it is shown or
-    // hidden, so a login start ran the renderer at full frame rate — the
-    // background animating — in a window nobody could see.
-    if (startHidden) getWindow()?.hide();
-    else getWindow()?.show();
-  });
+  // Shown once drawn. A start at login makes no window at all when there is a
+  // tray to open one from (see bootstrap), so a window that exists is one
+  // somebody asked to see — or the only way back, with no tray.
+  mainWindow.once('ready-to-show', () => getWindow()?.show());
 
   // Keep the ground colour in step with an OS light/dark flip while "system".
   // Bound once for the process, not per window — `createWindow` runs again on a
@@ -238,8 +264,15 @@ function createWindow(): void {
     switcher.setWindowVisible(v);
     deviceManager.setWindowVisible(v);
   };
-  mainWindow.on('show', () => visible(true));
-  mainWindow.on('hide', () => visible(false));
+  mainWindow.on('show', () => {
+    trayRelease.shown();
+    visible(true);
+  });
+  mainWindow.on('hide', () => {
+    visible(false);
+    // Hidden to the tray: let the page go if it stays hidden (windowRelease.ts).
+    if (trayReady) trayRelease.hidden();
+  });
   mainWindow.on('minimize', () => visible(false));
   mainWindow.on('restore', () => visible(true));
 
@@ -273,10 +306,17 @@ function createWindow(): void {
     if (!trayReady && !appFlags.isQuitting) app.quit();
   });
 
+  // Reopened after the tray let the page go: back on the tabs it had.
+  const restore = released;
+  released = false;
   if (isDev && process.env['ELECTRON_RENDERER_URL']) {
-    void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
+    const url = new URL(process.env['ELECTRON_RENDERER_URL']);
+    if (restore) url.searchParams.set('restore', '1');
+    void mainWindow.loadURL(url.toString());
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'), {
+      ...(restore ? { query: { restore: '1' } } : {}),
+    });
   }
 }
 
@@ -496,8 +536,17 @@ async function bootstrap(): Promise<void> {
   registerIpc(() => BrowserWindow.getAllWindows(), getWindow);
   installDisplayMediaHandler();
   applyThemeSource(getSettingsSync());
-  createWindow();
+  // The tray first: a start at login opens no window at all when there is a
+  // tray to open one from — the page is most of the memory, and nobody is
+  // looking (see RELEASE_AFTER_MS). With no tray, the window is the only way
+  // in, so it is made and shown whatever the start.
   await createTray();
+  if (launchedHidden() && trayReady) {
+    switcher.setWindowVisible(false);
+    deviceManager.setWindowVisible(false);
+  } else {
+    createWindow();
+  }
   deviceManager.start();
   settingsEvents.on('changed', (next: AppSettings, patch: Partial<AppSettings>) => {
     // The Mac menu is in the UI language (the tray redraws its own).

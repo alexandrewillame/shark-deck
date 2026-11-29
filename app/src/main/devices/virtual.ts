@@ -27,7 +27,7 @@ import type {
   SensorSettings,
 } from '@shared/types/mouse-settings';
 import { KB_LIGHT_EFFECTS, KB_PERKEY_EFFECT_INDEX } from '@shared/lighting';
-import { KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
+import { KB_TRAVEL_RANGE, releaseDefaultFor } from '@shared/keyboard-travel';
 import { SWITCH_FACTORY_DEFAULT } from '@shared/keyboard-switches';
 import { applicableDpiStages, clampActiveDpiStage, v8MacroName } from '@shared/mouse-wire';
 import { CATALOG } from './catalog';
@@ -353,15 +353,15 @@ export class VirtualDriver extends Driver {
       buttons,
       // The factory values, taken from the same table the Actuation tab
       // reads — a simulated board that seeds different numbers is a fake that
-      // disagrees with the panel describing it. As Reset writes them (2.0 mm
-      // linked, dead zones 0.3), so every key of a fresh simulated board
-      // passes `isFactoryDefault` and opens in the rail's Default group, the
-      // way a real untouched board does.
+      // disagrees with the panel describing it. As Reset writes them (2.0 mm,
+      // the board's own release — 2.8 on an R85 HE — dead zones 0.3), so
+      // every key of a fresh simulated board passes `isFactoryDefault` and
+      // opens in the rail's Default group.
       magnetic: keys.map((k) => ({
         row: k.row,
         col: k.col,
         actuationMm: KB_TRAVEL_RANGE.travel.default,
-        releaseMm: KB_TRAVEL_RANGE.travel.default,
+        releaseMm: releaseDefaultFor(spec.magnetic),
         rapidTrigger: false,
         rtPressMm: KB_TRAVEL_RANGE.rt.default,
         rtReleaseMm: KB_TRAVEL_RANGE.rt.default,

@@ -43,6 +43,13 @@ export interface TabDef {
    * rule for the compare and copy paths — keep the two in step.
    */
   profileScoped?: boolean;
+  /**
+   * The tab puts the onboard-profile picker on its own heading row (Remap,
+   * Actuation), instead of the device screen drawing it as a row above — the
+   * row it cost was one of three above the keyboard (the owner's request,
+   * 2026-11-29).
+   */
+  ownProfileSwitcher?: boolean;
 }
 
 /**
@@ -96,6 +103,7 @@ export function configTabs(device: LiveDevice): TabDef[] {
       id: 'keys',
       // A keyboard's base layer is its profile's (the Fn layer is not).
       profileScoped: true,
+      ownProfileSwitcher: true,
       labelKey: 'cfg.tab.keys',
       descKey: 'cfg.tab.keys.desc',
       icon: 'key',
@@ -106,6 +114,7 @@ export function configTabs(device: LiveDevice): TabDef[] {
     tabs.push({
       id: 'actuation',
       profileScoped: true,
+      ownProfileSwitcher: true,
       labelKey: 'cfg.tab.actuation',
       descKey: 'cfg.tab.actuation.desc',
       icon: 'gauge',

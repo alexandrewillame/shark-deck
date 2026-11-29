@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KeyLayoutEntry } from '@shared/types/keys';
 import { KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
 import type { ProfileSnapshots } from '@shared/types/profiles';
-import { blocksByKey, diffField, keyBlocks, keyNames, planKeyCopy } from './profileDiff';
+import { blockNow, blocksByKey, diffField, keyBlocks, keyNames, planKeyCopy } from './profileDiff';
 
 /**
  * The bug this module exists to fix: the compare popup summarised a collection
@@ -58,6 +58,7 @@ describe('diffField', () => {
       {
         label: 'W',
         setting: 'Actuation',
+        prop: 'actuationMm',
         a: '1.20 mm',
         b: '2.40 mm',
         aDefault: false,
@@ -174,23 +175,23 @@ describe('diffField', () => {
     expect(d.rows[0]).toMatchObject({ a: 'off', aDefault: true, b: 'on', bDefault: false });
   });
 
-  it('calls both the Reset release and the factory release the default', () => {
-    // Reset links the release to the 2.0 mm actuation; an untouched R85HE
-    // reads 2.8 mm. The Actuation tab's Default group holds both, so the
-    // comparator must not call either of them the deliberate side.
-    const reset = mag({ actuationMm: KB_TRAVEL_RANGE.travel.default, releaseMm: 2.0 });
-    const fresh = mag({ actuationMm: KB_TRAVEL_RANGE.travel.default, releaseMm: 2.8 });
-    const tuned = mag({ actuationMm: KB_TRAVEL_RANGE.travel.default, releaseMm: 1.0 });
+  // One default per setting — what Driver v4's reset writes on THAT board.
+  // Both 2.80 mm and 2.00 mm used to be marked "(default)" on one key (the
+  // owner's report, 11-27): the R85 HE's reset writes 2.8, the R98 HE's 2.0.
+  it('marks the one default release of the board, never two', () => {
+    const at2 = mag({ actuationMm: KB_TRAVEL_RANGE.travel.default, releaseMm: 2.0 });
+    const at28 = mag({ actuationMm: KB_TRAVEL_RANGE.travel.default, releaseMm: 2.8 });
     const release = (d: ReturnType<typeof diffField>) =>
       d.rows.find((r) => r.setting === 'Release')!;
-    expect(release(diffField('magnetic', [reset], [tuned], NAMES))).toMatchObject({
-      aDefault: true,
-      bDefault: false,
+    // A board whose reset links the release to the actuation (R98 HE).
+    expect(release(diffField('magnetic', [at28], [at2], NAMES))).toMatchObject({
+      aDefault: false,
+      bDefault: true,
     });
-    expect(release(diffField('magnetic', [fresh], [tuned], NAMES))).toMatchObject({
-      aDefault: true,
-      bDefault: false,
-    });
+    // The R85 HE, whose reset writes 2.8 mm.
+    expect(
+      release(diffField('magnetic', [at28], [at2], NAMES, undefined, { releaseMm: 2.8 })),
+    ).toMatchObject({ aDefault: true, bDefault: false });
   });
 
   it('claims no default for a setting that has none', () => {
@@ -343,5 +344,48 @@ describe('planKeyCopy', () => {
     expect(planKeyCopy(s, LAYOUT, 1, 1, 2, 'keyRemapBase')).toBeNull();
     const same = snap([W], [W], { 5: bind(5, 0x1a) }, { 5: bind(5, 0x1a) });
     expect(planKeyCopy(same, LAYOUT, 1, 1, 2, 'keyRemapBase')).toBeNull();
+  });
+});
+
+describe('blockNow', () => {
+  // A copied key no longer differs; the comparator keeps it on show with the
+  // two profiles' values as they are now (the owner's report, 11-27).
+  const layout = [
+    { label: 'Esc', row: 0, col: 0, slot: 0, x: 0, y: 0, w: 1, h: 1 },
+    { label: 'W', row: 1, col: 2, slot: 5, x: 1, y: 1, w: 1, h: 1 },
+  ] as never;
+  const w = (act: number) => ({
+    row: 1,
+    col: 2,
+    actuationMm: act,
+    releaseMm: act,
+    rapidTrigger: false,
+    mode: 'normal',
+  });
+  const snap = {
+    restoredTo: 1,
+    fields: ['magnetic', 'keyRemapBase'],
+    slots: [
+      { slot: 1, values: { magnetic: [w(1.2)], keyRemapBase: { 5: { label: 'F13' } } } },
+      { slot: 2, values: { magnetic: [w(1.2)], keyRemapBase: { 5: { label: 'F13' } } } },
+    ],
+  } as never;
+
+  it('draws the settings that differed before, now the same on both', () => {
+    const b = blockNow(snap, layout, 1, 1, 2, 'magnetic', ['actuationMm', 'releaseMm'], NAMES)!;
+    expect(b.name).toBe('W');
+    expect(b.rows.map((r) => [r.setting, r.a, r.b])).toEqual([
+      ['Actuation', '1.20 mm', '1.20 mm'],
+      ['Release', '1.20 mm', '1.20 mm'],
+    ]);
+  });
+
+  it('draws a remap as its two bindings', () => {
+    const b = blockNow(snap, layout, 1, 1, 2, 'keyRemapBase', [], NAMES)!;
+    expect(b.rows.map((r) => [r.a, r.b])).toEqual([['F13', 'F13']]);
+  });
+
+  it('has nothing for a key the layout does not have', () => {
+    expect(blockNow(snap, layout, 9, 1, 2, 'magnetic', ['actuationMm'], NAMES)).toBeNull();
   });
 });

@@ -79,3 +79,21 @@ describe('Tooltip under', () => {
     expect(parseFloat(tip.style.top)).toBe(300 - 8);
   });
 });
+
+describe('Tooltip keys', () => {
+  it('draws a shortcut as keycaps, apart from the text', async () => {
+    render(
+      <Tooltip text="Undo the last change." keys={['Ctrl', 'Z']}>
+        <button>undo</button>
+      </Tooltip>,
+    );
+    fireEvent.mouseEnter(screen.getByText('undo').parentElement!);
+    const tip = await screen.findByRole('tooltip');
+    expect([...tip.querySelectorAll('.tt-keys kbd')].map((k) => k.textContent)).toEqual([
+      'Ctrl',
+      'Z',
+    ]);
+    // The sentence no longer carries the key: "Shortcut: …" is gone.
+    expect(tip.textContent).toBe('CtrlZUndo the last change.');
+  });
+});

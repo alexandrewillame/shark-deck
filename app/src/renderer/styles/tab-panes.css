@@ -96,3 +96,10 @@
     animation-iteration-count: infinite !important;
   }
 }
+/* The onboard-profile picker on a pane's own tab row (Remap, Actuation —
+   TabDef.ownProfileSwitcher), at its far end and level with the tab labels:
+   a row of its own above them was one of three before the keyboard. */
+.pane-head > .profile-switcher-bar {
+  margin-left: auto;
+  margin-bottom: 16px;
+}

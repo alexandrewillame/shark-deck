@@ -13,6 +13,7 @@ import { slotOf } from '../keyLayout';
 import { gate } from '@shared/menuGates';
 import { Gated } from '../components/Gated';
 import { WholeBoardActuation } from './keyboard/WholeBoardActuation';
+import { ProfileSwitcher } from '../components/ProfileSwitcher';
 
 type View = 'keys' | 'test';
 
@@ -91,6 +92,10 @@ export function ActuationTab({ device }: TabProps) {
           )
         }
         sub={t('cfg.tab.actuation.desc')}
+        // On the tabs' own row: it was a row of its own above them, and the
+        // board panel a third with only "Per-key" in it — three lines before
+        // the keyboard (the owner's request, 11-29).
+        right={<ProfileSwitcher device={device} />}
       />
       {view === 'keys' && (
         <>

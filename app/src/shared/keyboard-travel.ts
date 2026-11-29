@@ -66,16 +66,26 @@ export function travelRangesFor(magnetic?: {
 }
 
 /**
- * The release point a factory key holds, in mm — NOT what Reset writes.
+ * The R85 HE's release point, from the factory and after Driver v4's reset.
  *
  * `provenance: verified-capture`. A live read of an untouched R85HE decodes
  * page 1 to 2.8 mm on every populated key, against 2.0 mm on page 0
- * (docs/protocol/keyboard-compx.md, "Live read from an R85HE"). Reset writes
- * the release linked to the actuation (2.0 / 2.0), which is the vendor tool's
- * one-control model; so a key "at default" is at either release, and the
- * Actuation tab's Default group accepts both (`isFactoryDefault`).
+ * (docs/protocol/keyboard-compx.md, "Live read from an R85HE"), and Driver
+ * v4's per-key reset writes 2.8 there too (read back on two profiles,
+ * 2026-11-27). The R85 HE's `spec.magnetic.releaseDefault`.
  */
 export const KB_FACTORY_RELEASE_MM = 2.8;
+
+/**
+ * A board's default release point: what Driver v4's reset writes there. Not
+ * one number for every board — on the R85 HE it writes 2.8 mm (and that board
+ * leaves the factory at 2.8 too), on the R98 HE the actuation point, 2.0 mm
+ * (both measured 2026-11-27). `spec.magnetic.releaseDefault`, else the
+ * actuation default.
+ */
+export function releaseDefaultFor(magnetic?: { releaseDefault?: number }): number {
+  return magnetic?.releaseDefault ?? KB_TRAVEL_RANGE.travel.default;
+}
 
 /**
  * The fastest live-travel cadence the app will ask a board for, in ms.
@@ -89,3 +99,16 @@ export const KB_FACTORY_RELEASE_MM = 2.8;
  * `provenance: inferred` — measured against a real R85HE, not specified.
  */
 export const TRAVEL_POLL_MIN_MS = 150;
+
+/**
+ * Where a magnetic board pushes each key's travel while it moves: interface
+ * 1's vendor collection (FFFF:0001), input report 5, `05 1b <travel u16 LE>
+ * <slot>`. Read beside the settings collection (FFFF:0002), it costs the
+ * board nothing per sample, so the live view runs at screen rate instead of
+ * TRAVEL_POLL_MIN_MS.
+ *
+ * `provenance: verified-capture` — Driver v4 watching an R98 HE (USBPcap,
+ * 2026-11-22) and Shark Deck's own probe of an R85 HE (2026-11-29, 1,526
+ * reports in a minute of typing).
+ */
+export const KB_TRAVEL_PUSH_COLLECTION = { usagePage: 0xffff, usage: 0x0001 } as const;

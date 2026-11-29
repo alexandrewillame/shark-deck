@@ -15,6 +15,7 @@ import { InfoLabel } from '../../components/InfoLabel';
 import { ListboxSelect, type ListboxOption } from '../../components/ListboxSelect';
 import { sd, useDeviceData } from '../common';
 import { useT } from '../../state/i18n';
+import { withDefault } from './defaultTip';
 import { usePendingChange } from '../../state/leaveGuard';
 import { factoryCode } from './keyRemapState';
 import { boardKeyGroups, keyForUsage, usageOf } from './boardKeys';
@@ -718,7 +719,14 @@ export function DksPanel({
 
   return (
     <>
-      <Row label={<InfoLabel label={t('act.dks.point')} text={t('act.dks.point.tip')} />}>
+      <Row
+        label={
+          <InfoLabel
+            label={t('act.dks.point')}
+            text={withDefault(t, t('act.dks.point.tip'), DKS_DEFAULT_POINT_MM)}
+          />
+        }
+      >
         <Slider
           value={point}
           min={KB_TRAVEL_RANGE.travel.min}

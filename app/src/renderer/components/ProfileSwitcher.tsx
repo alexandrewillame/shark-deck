@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiveDevice } from '@shared/types/live';
 import { InlineRename, Tooltip } from './common';
 import { Icon } from './icons';
-import { ProfileCompare } from './ProfileCompare';
 import { sd, useDeviceBusy, useWrite } from '../tabs/common';
 import { useT } from '../state/i18n';
 import { confirmLeave } from '../state/leaveGuard';
+import { useStore } from '../state/store';
 import { slotLabel } from '../state/ui';
 
 /**
- * A profile picker pinned above the tab content (rendered once by
- * DeviceConfig, outside the per-tab remount) for any device with per-profile
- * settings — replaces the old per-slot rename inputs that used to live
+ * A profile picker for any device with per-profile settings: above the tab
+ * content (DeviceConfig), or on the pane's own heading row for Remap and
+ * Actuation (TabDef.ownProfileSwitcher) — where it is inside the per-tab
+ * remount, so nothing it opens may keep its state here (see the store's
+ * `compareProfiles`). Replaces the old per-slot rename inputs that used to live
  * inside the Profile tab's OnboardProfilesSection,
  * which duplicated this same "which profile" concept once per row.
  *
@@ -34,7 +36,7 @@ function OnboardSwitcher({ device }: { device: LiveDevice }) {
   const { run } = useWrite();
   const { whileBusy } = useDeviceBusy(device.id);
   const selectRef = useRef<HTMLSelectElement>(null);
-  const [comparing, setComparing] = useState(false);
+  const setComparing = useStore((s) => s.setCompareProfiles);
   useEffect(() => setActive(device.activeProfile ?? 1), [device.activeProfile]);
 
   const select = async (n: number) => {
@@ -101,12 +103,11 @@ function OnboardSwitcher({ device }: { device: LiveDevice }) {
           type="button"
           className="btn icon-only"
           aria-label={t('profile.compare')}
-          onClick={() => setComparing(true)}
+          onClick={() => setComparing(device.id, true)}
         >
           <Icon name="compare" size={13} />
         </button>
       </Tooltip>
-      {comparing && <ProfileCompare device={device} onClose={() => setComparing(false)} />}
     </div>
   );
 }

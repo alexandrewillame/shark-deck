@@ -81,6 +81,13 @@ facts:
   reply command byte. On macOS, with the app alone on the device, the frame
   log showed no reply filtered out; whether IOHIDManager broadcasts to a
   second program the way Windows does is still untested.
+- **A magnetic keyboard's pushed travel** — read on a second collection of the
+  same board (interface 1's `FFFF:0001`, beside the settings collection), as
+  input reports arrive (`HidChannel.listen()`). Verified on Windows with an
+  R85 HE. On Linux that collection shares a hidraw node with the board's
+  keyboard and mouse collections, and on macOS it is opened shared; neither
+  is tried yet. Where it never answers, the live view falls back to reading
+  travel by page, about seven times a second, as before.
 
 Matching by USB HID usage page + usage (`findVendorCollection()`) rather than
 by device path or collection index is deliberately the *portable* choice —
@@ -225,6 +232,16 @@ reads Open Shark Deck · Auto-switch · Quit Shark Deck, closing the window
 leaves the app in the tray, and the menu's Open and Quit work. GNOME's
 extension lists items as `<bus>@<path>`, KDE as `<bus>/<path>`, and Electron
 hands GNOME an icon file and KDE raw pixels; both rendered.
+
+On every system, the window is not kept while the app sits in the tray: a
+minute after it is hidden there, Shark Deck closes it, and the next open builds
+it again on the tabs that were open (`main/windowRelease.ts`,
+`renderer/state/session.ts`). It is kept while ambient lighting (screen colour,
+music) runs — that measures the screen in the window — and while a change has
+not been applied. A start at login opens no window until the tray icon is
+clicked. Measured on Windows 11 with a built copy: about 470 MB with the window,
+296 MB once it is let go, 225 MB from a login start; the GPU process keeps what
+it took while the window was shown.
 
 The `sharkdeck` icon the menu entry names comes from `app/build/icons` (16–512
 px). Built from the 1254 px `logo.png` alone, it was installed as

@@ -857,17 +857,16 @@ export const de: Partial<Messages> = {
     'Setzt jede neu belegte Taste auf dieser Ebene auf die Werksbelegung zurück.',
   'light.perkey.help':
     'Klicken oder ziehen Sie über Tasten, um sie in der Pinselfarbe zu malen. Erst mit „Auf Tastatur anwenden“ gelangt etwas zur Tastatur. Die Tastatur zeigt entweder dieses Layout oder einen globalen Effekt, nie beides.',
-  'light.perkey.pick.tip':
-    'Nimmt eine Farbe von der Tastatur in den Pinsel auf. Tastenkürzel: {key}. Esc legt es ab.',
+  'light.perkey.pick.tip': 'Nimmt eine Farbe von der Tastatur in den Pinsel auf. Esc legt es ab.',
   'light.perkey.box.tip':
-    'Ziehen Sie einen Rahmen über die Tastatur, um jede berührte Taste in der Pinselfarbe zu malen. Tastenkürzel: {key}, oder beim Malen Umschalt oder Strg halten und ziehen. Esc legt es ab.',
+    'Ziehen Sie einen Rahmen über die Tastatur, um jede berührte Taste in der Pinselfarbe zu malen. Oder beim Malen Umschalt oder Strg halten und ziehen. Esc legt es ab.',
   'light.perkey.clearAll': 'Alles löschen',
   'light.perkey.cancel.tip':
     'Verwirft alle Änderungen seit dem letzten Lesen oder Anwenden. Rückgängig holt sie zurück.',
   'common.undo': 'Rückgängig',
-  'common.undo.tip': 'Letzte Änderung rückgängig machen. Tastenkürzel: {keys}',
+  'common.undo.tip': 'Letzte Änderung rückgängig machen.',
   'common.redo': 'Wiederholen',
-  'common.redo.tip': 'Rückgängig gemachte Änderung wiederherstellen. Tastenkürzel: {keys}',
+  'common.redo.tip': 'Rückgängig gemachte Änderung wiederherstellen.',
   'saved.defaultName': 'Layout {n}',
   'saved.name': 'Layoutname',
   'saved.save.tip': 'Aktuelle Tastatur als „{name}“ speichern.',
@@ -1298,7 +1297,7 @@ export const de: Partial<Messages> = {
   'remap.pick.hint.mac':
     'Wählen Sie unten eine Taste. Fügen Sie eine Modifikatortaste hinzu, um eine Kombination zu senden — etwa rechte Wahltaste + 8. Anwenden schreibt sie auf die Tastatur.',
   'light.perkey.box.tip.mac':
-    'Ziehen Sie einen Rahmen über die Tastatur, um jede berührte Taste in der Pinselfarbe zu malen. Tastenkürzel: {key}, oder beim Malen Umschalt oder ⌘ halten und ziehen. Esc legt es ab.',
+    'Ziehen Sie einen Rahmen über die Tastatur, um jede berührte Taste in der Pinselfarbe zu malen. Oder beim Malen Umschalt oder ⌘ halten und ziehen. Esc legt es ab.',
   'as.scan.steam': 'Steam-Bibliothek durchsuchen',
   'set.mouse.openFailed':
     'Die Mauseinstellungen dieser Desktopumgebung wurden nicht gefunden. Öffnen Sie sie stattdessen über die Systemeinstellungen.',
@@ -1628,4 +1627,20 @@ export const de: Partial<Messages> = {
   'light.swatch.periwinkle': 'Immergrünblau',
   'light.swatch.lavender': 'Lavendel',
   'light.swatch.orchid': 'Orchidee',
+  'act.default': 'Standard: {value}',
+  'profile.compare.copying': '{what} wird nach {to} kopiert…',
+  'profile.compare.checking': 'Beide Profile werden zur Kontrolle neu gelesen…',
+  'profile.compare.copiedTo': '{what} nach {to} kopiert: jetzt auf beiden gleich.',
+  'profile.compare.copyFailed': '{what} wurde nicht nach {to} kopiert.',
+  'profile.compare.copied': 'Kopiert',
+  'profile.compare.keyDefault': 'Standard',
+  'profile.compare.keyModified': 'Geändert',
+  'profile.compare.nowSame': 'Jetzt auf beiden gleich',
+  'profile.compare.copyAllKeysTo': '{field} jeder Taste von {from} nach {to} kopieren',
+  'profile.compare.confirmKeysBody':
+    '{field} aller {n} abweichenden Tasten wird auf {to} ersetzt. Um nur eine Taste zu kopieren, die Pfeile in ihrer eigenen Zeile verwenden.',
+  'profile.compare.confirmKeysOk': 'Alle {n} Tasten kopieren',
+  'profile.compare.everything': 'Alles',
+  'act.marker.pressed': 'Gedrückt',
+  'act.legend': 'Legende',
 };

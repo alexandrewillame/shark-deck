@@ -847,17 +847,16 @@ export const en = {
   'remap.resetAll.tip': 'Put every remapped key on this layer back to the factory layout.',
   'light.perkey.help':
     'Click or drag across keys to paint them with the brush colour. Nothing reaches the keyboard until you press Apply to keyboard. The keyboard shows either this layout or a Global effect, never both.',
-  'light.perkey.pick.tip':
-    'Pick a colour off the board into the brush. Shortcut: {key}. Esc puts it down.',
+  'light.perkey.pick.tip': 'Pick a colour off the board into the brush. Esc puts it down.',
   'light.perkey.box.tip':
-    'Drag a box across the board to paint every key it touches with the brush colour. Shortcut: {key}, or hold Shift or Ctrl and drag while painting. Esc puts it down.',
+    'Drag a box across the board to paint every key it touches with the brush colour. Or hold Shift or Ctrl and drag while painting. Esc puts it down.',
   'light.perkey.clearAll': 'Clear all',
   'light.perkey.cancel.tip':
     'Discard every change since the board was last read or applied. Undo brings them back.',
   'common.undo': 'Undo',
-  'common.undo.tip': 'Undo the last change. Shortcut: {keys}',
+  'common.undo.tip': 'Undo the last change.',
   'common.redo': 'Redo',
-  'common.redo.tip': 'Redo the change you undid. Shortcut: {keys}',
+  'common.redo.tip': 'Redo the change you undid.',
   'saved.defaultName': 'Layout {n}',
   'saved.name': 'Layout name',
   'saved.save.tip': 'Save the current board as “{name}”.',
@@ -1272,7 +1271,7 @@ export const en = {
   'remap.pick.hint.mac':
     'Pick a key below. Add a modifier to send a combination — Right Option + 8, say. Apply writes it to the keyboard.',
   'light.perkey.box.tip.mac':
-    'Drag a box across the board to paint every key it touches with the brush colour. Shortcut: {key}, or hold Shift or ⌘ and drag while painting. Esc puts it down.',
+    'Drag a box across the board to paint every key it touches with the brush colour. Or hold Shift or ⌘ and drag while painting. Esc puts it down.',
   'as.scan.steam': 'Scan Steam library',
   'set.mouse.openFailed':
     "Couldn't find this desktop's mouse settings. Open them from your system settings instead.",
@@ -1599,6 +1598,22 @@ export const en = {
   'light.swatch.periwinkle': 'Periwinkle',
   'light.swatch.lavender': 'Lavender',
   'light.swatch.orchid': 'Orchid',
+  'act.default': 'Default: {value}',
+  'profile.compare.copying': 'Copying {what} to {to}…',
+  'profile.compare.checking': 'Reading both profiles back to check the copy…',
+  'profile.compare.copiedTo': '{what} copied to {to}: now the same on both.',
+  'profile.compare.copyFailed': '{what} was not copied to {to}.',
+  'profile.compare.copied': 'Copied',
+  'profile.compare.keyDefault': 'Default',
+  'profile.compare.keyModified': 'Modified',
+  'profile.compare.nowSame': 'Now the same on both',
+  'profile.compare.copyAllKeysTo': 'Copy every key’s {field} from {from} to {to}',
+  'profile.compare.confirmKeysBody':
+    'The {field} of all {n} keys that differ is replaced on {to}. To copy a single key, use the arrows on its own line.',
+  'profile.compare.confirmKeysOk': 'Copy all {n} keys',
+  'profile.compare.everything': 'Everything',
+  'act.marker.pressed': 'Pressed',
+  'act.legend': 'Legend',
 } as const;
 
 export type MessageKey = keyof typeof en;

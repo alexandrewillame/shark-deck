@@ -311,8 +311,9 @@ export function groupBySlot(groups: KeyGroup[]): Map<number, KeyGroup> {
  */
 export function deriveGroups(
   keys: Array<{ slot: number; settings: MagneticKeySettings }>,
+  releaseDefault?: number,
 ): KeyGroup[] {
-  return reconcileGroups([], keys);
+  return reconcileGroups([], keys, releaseDefault);
 }
 
 /**
@@ -344,8 +345,10 @@ export function deriveGroups(
 export function reconcileGroups(
   previous: KeyGroup[],
   keys: Array<{ slot: number; settings: MagneticKeySettings }>,
+  /** The board's default release (`releaseDefaultFor`): what "Default" holds. */
+  releaseDefault?: number,
 ): KeyGroup[] {
-  const buckets = bucketBySettings(keys);
+  const buckets = bucketBySettings(keys, releaseDefault);
 
   // The base first, then biggest first, so the board's dominant tuned setting
   // gets first claim on a name and the numbering below stays stable as smaller
@@ -481,18 +484,18 @@ const FACTORY_BUCKET = 'factory';
  * Keyed by `groupingSignature` — the fields the per-key panel can actually
  * differ on, with the ones not in force blanked. Two keys are in the same
  * group exactly when this string matches, with ONE exception: every key that
- * `isFactoryDefault` accepts goes in the same bucket. The factory state is not
- * one signature — an untouched key reads 2.0 / 2.8 mm and a key the app has
- * Reset holds 2.0 / 2.0 — and "Default" means the keys at the factory
- * settings, which is what the rail's tooltip promises and what Reset must put
- * a key back into.
+ * `isFactoryDefault` accepts goes in the same bucket — the defaults are not
+ * one signature (a missing page reads as undefined), and "Default" means the
+ * keys at the defaults, which is what the rail's tooltip promises and what
+ * Reset must put a key back into.
  */
 function bucketBySettings(
   keys: Array<{ slot: number; settings: MagneticKeySettings }>,
+  releaseDefault?: number,
 ): Map<string, { factory: boolean; slots: number[] }> {
   const buckets = new Map<string, { factory: boolean; slots: number[] }>();
   for (const { slot, settings } of keys) {
-    const factory = isFactoryDefault(settings);
+    const factory = isFactoryDefault(settings, releaseDefault);
     const sig = factory ? FACTORY_BUCKET : groupingSignature(settings);
     const b = buckets.get(sig);
     if (b) b.slots.push(slot);

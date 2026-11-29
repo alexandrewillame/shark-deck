@@ -126,21 +126,19 @@ describe('isFactoryDefault', () => {
     ).toBe(true);
   });
 
-  it('accepts what an untouched R85HE reads', () => {
-    // Press 2.0, release 2.8, bottom dead zone 0.3, top dead-zone page all
-    // zeros, RT page empty — docs/protocol/keyboard-compx.md.
-    expect(
-      isFactoryDefault(
-        k({
-          actuationMm: 2.0,
-          releaseMm: KB_FACTORY_RELEASE_MM,
-          deadZoneMm: 0,
-          deadZoneBottomMm: 0.3,
-          rtPressMm: undefined,
-          rtReleaseMm: undefined,
-        }),
-      ),
-    ).toBe(true);
+  // What Driver v4's per-key reset writes, read back on each board
+  // (2026-11-27): the R85 HE 2.0 / 2.8 mm, the R98 HE 2.0 / 2.0, both with
+  // 0.3 mm dead zones. One default per board, never both.
+  it('takes the board’s own release: 2.8 mm on an R85 HE, the actuation elsewhere', () => {
+    const r85Reset = k({ releaseMm: KB_FACTORY_RELEASE_MM });
+    expect(isFactoryDefault(r85Reset, KB_FACTORY_RELEASE_MM)).toBe(true);
+    expect(isFactoryDefault(k(), KB_FACTORY_RELEASE_MM)).toBe(false);
+    expect(isFactoryDefault(k())).toBe(true);
+    expect(isFactoryDefault(r85Reset)).toBe(false);
+  });
+
+  it('rejects an empty top dead zone, which Driver v4’s reset fills with 0.3 mm', () => {
+    expect(isFactoryDefault(k({ deadZoneMm: 0 }))).toBe(false);
   });
 
   it('accepts a key whose dead-zone or release pages were not reported', () => {

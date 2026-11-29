@@ -3,7 +3,8 @@ import { InfoLabel } from '../../components/InfoLabel';
 import { Gated } from '../../components/Gated';
 import { type TabProps, sd, useDeviceData, useAutoWrite, ReadFailed, Loading } from '../common';
 import { useT } from '../../state/i18n';
-import { travelRangesFor } from '@shared/keyboard-travel';
+import { withDefault } from './defaultTip';
+import { releaseDefaultFor, travelRangesFor } from '@shared/keyboard-travel';
 import type { MagneticKeySettings } from '@shared/types/keyboard-settings';
 
 /**
@@ -71,7 +72,10 @@ export function WholeBoardActuation({ device }: TabProps) {
         <div onBlur={flush}>
           <Row
             label={
-              <InfoLabel label={t('act.travel.actuation')} text={t('act.travel.actuation.tip')} />
+              <InfoLabel
+                label={t('act.travel.actuation')}
+                text={withDefault(t, t('act.travel.actuation.tip'), R.travel.default)}
+              />
             }
           >
             <EditableNumber
@@ -85,7 +89,16 @@ export function WholeBoardActuation({ device }: TabProps) {
             />
           </Row>
           <Row
-            label={<InfoLabel label={t('act.travel.release')} text={t('act.travel.release.tip')} />}
+            label={
+              <InfoLabel
+                label={t('act.travel.release')}
+                text={withDefault(
+                  t,
+                  t('act.travel.release.tip'),
+                  releaseDefaultFor(device.ui.magnetic),
+                )}
+              />
+            }
           >
             <EditableNumber
               value={release ?? actuation}
@@ -104,7 +117,14 @@ export function WholeBoardActuation({ device }: TabProps) {
             >
               <Toggle on={!!rt} onChange={(v) => set({ rapidTrigger: v })} />
             </Row>
-            <Row label={<InfoLabel label={t('act.rt.press')} text={t('act.rt.press.tip')} />}>
+            <Row
+              label={
+                <InfoLabel
+                  label={t('act.rt.press')}
+                  text={withDefault(t, t('act.rt.press.tip'), R.rt.default)}
+                />
+              }
+            >
               <EditableNumber
                 value={rtPress ?? R.rt.default}
                 min={R.rt.min}
@@ -115,7 +135,14 @@ export function WholeBoardActuation({ device }: TabProps) {
                 onCommit={(v) => set({ rtPressMm: v })}
               />
             </Row>
-            <Row label={<InfoLabel label={t('act.rt.release')} text={t('act.rt.release.tip')} />}>
+            <Row
+              label={
+                <InfoLabel
+                  label={t('act.rt.release')}
+                  text={withDefault(t, t('act.rt.release.tip'), R.rt.default)}
+                />
+              }
+            >
               <EditableNumber
                 value={rtRelease ?? R.rt.default}
                 min={R.rt.min}
@@ -127,7 +154,14 @@ export function WholeBoardActuation({ device }: TabProps) {
               />
             </Row>
           </Gated>
-          <Row label={<InfoLabel label={t('act.dz.bottom')} text={t('act.dz.bottom.tip')} />}>
+          <Row
+            label={
+              <InfoLabel
+                label={t('act.dz.bottom')}
+                text={withDefault(t, t('act.dz.bottom.tip'), R.deadzone.default)}
+              />
+            }
+          >
             <EditableNumber
               value={dzBottom ?? R.deadzone.default}
               min={R.deadzone.min}
@@ -139,7 +173,14 @@ export function WholeBoardActuation({ device }: TabProps) {
             />
           </Row>
           <Gated id="act.deadZoneTop" device={device}>
-            <Row label={<InfoLabel label={t('act.dz.top')} text={t('act.dz.top.tip')} />}>
+            <Row
+              label={
+                <InfoLabel
+                  label={t('act.dz.top')}
+                  text={withDefault(t, t('act.dz.top.tip'), R.deadzone.default)}
+                />
+              }
+            >
               <EditableNumber
                 value={dzTop ?? R.deadzone.default}
                 min={R.deadzone.min}

@@ -171,6 +171,40 @@ export function configCollections(
 }
 
 /**
+ * Another collection of the SAME unit as `vc` (its settings collection) —
+ * where it announces things, say. ~100 boards share 3151:5029, and the first
+ * match among all of them could be another board's: an R85 HE beside an R98
+ * HE listened for its pushed travel on the R98 HE's (2026-11-29). Matched by
+ * serial where the unit has one; else by product name, and only when one unit
+ * answers to it — two identical boards with no serial cannot be told apart,
+ * and a wrong pairing is worse than none (`ambiguous`).
+ */
+export function unitCollection(
+  all: HidCandidate[],
+  vc: HidCandidate,
+  usagePage: number,
+  usage: number,
+): { found: HidCandidate | null; ambiguous: boolean } {
+  const same = sameUnit(all, vc).filter((x) => x.usagePage === usagePage && x.usage === usage);
+  return same.length === 1
+    ? { found: same[0]!, ambiguous: false }
+    : { found: null, ambiguous: same.length > 1 };
+}
+
+/** The collections enumerated beside `vc` that look like the same unit's (see unitCollection). */
+export function sameUnit(all: HidCandidate[], vc: HidCandidate): HidCandidate[] {
+  return all.filter(
+    (x) =>
+      x.vendorId === vc.vendorId &&
+      x.productId === vc.productId &&
+      !!x.path &&
+      (vc.serialNumber
+        ? x.serialNumber === vc.serialNumber
+        : (x.product ?? '') === (vc.product ?? '')),
+  );
+}
+
+/**
  * A thin, self-healing wrapper around one open HID collection, driven entirely
  * through node-hid's async `HIDAsync` API so a read/write never blocks the
  * main process event loop — a blocked loop is what froze frameless-window
@@ -226,6 +260,8 @@ export class HidWedgedError extends Error {
 const OP_TIMEOUT_MS = 1500;
 /** Added on top of a caller's own read timeout when that is the larger of the two. */
 const OP_TIMEOUT_SLACK_MS = 500;
+/** How long one `listen` read waits before checking it should go on. */
+const LISTEN_READ_MS = 100;
 
 /**
  * Reads per attempt in `request()` once pacing is on (feature-report mode).
@@ -272,8 +308,12 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 export class HidChannel {
   private dev: HID.HIDAsync | null = null;
-  /** The announcement collection's handle (`opts.events`), opened on the first `readEvent`. */
+  /** The announcement collection's handle (`opts.events`), opened on the first `readEvent` or `listen`. */
   private evDev: HID.HIDAsync | null = null;
+  /** Its open on the way, shared by everyone who asks meanwhile. */
+  private evOpening: Promise<HID.HIDAsync | null> | null = null;
+  /** Where the unit announces things unasked: `opts.events`, or `useEvents` once it is identified. */
+  private events: HidCandidate | undefined;
   /** The last trouble with it, logged once rather than on every pass. */
   private evTrouble: string | null = null;
   private opening: Promise<HID.HIDAsync> | null = null;
@@ -328,10 +368,36 @@ export class HidChannel {
     } = {},
   ) {
     this.key = candidate.serialNumber || candidate.path;
+    this.events = opts.events;
   }
 
   get deviceKey(): string {
     return this.key;
+  }
+
+  /** The collection this channel drives: its unit's settings collection. */
+  get collection(): HidCandidate {
+    return this.candidate;
+  }
+
+  /**
+   * Where the unit announces things, once it is known which device it is. A
+   * keyboard is identified on a channel made before its model was known, and
+   * the model is what says where it pushes its travel. Null forgets it; a
+   * handle open on the old collection is let go.
+   */
+  useEvents(c: HidCandidate | null): void {
+    if ((c?.path ?? null) === (this.events?.path ?? null)) return;
+    const ev = this.evDev;
+    this.evDev = null;
+    this.evOpening = null;
+    this.evTrouble = null;
+    this.events = c ?? undefined;
+    try {
+      void ev?.close().catch(() => undefined);
+    } catch {
+      /* already closed */
+    }
   }
 
   /**
@@ -503,31 +569,8 @@ export class HidChannel {
    */
   readEvent(timeoutMs = 0): Promise<Uint8Array | null> {
     return this.run(async () => {
-      const where = this.opts.events;
-      if (!where || this.disposed) return null;
-      // Whatever goes wrong here goes in the device's log (a device that never
-      // announces anything looked the same as one whose announcements could
-      // not be opened: the X8 PRO's cable, issue #1).
-      const trouble = (what: string, err: unknown) => {
-        const line = `announcements: ${what} (${String((err as Error)?.message ?? err)})`;
-        if (line !== this.evTrouble) this.log?.('rx', this.key, '', line);
-        this.evTrouble = line;
-      };
-      if (!this.evDev) {
-        try {
-          this.evDev = await HID.HIDAsync.open(where.path, { nonExclusive: true });
-          this.log?.(
-            'rx',
-            this.key,
-            '',
-            `announcements: listening on ${(where.usagePage ?? 0).toString(16).padStart(4, '0')}:${(where.usage ?? 0).toString(16).padStart(4, '0')}`,
-          );
-        } catch (err) {
-          trouble('could not open', err);
-          return null;
-        }
-      }
-      const ev = this.evDev;
+      const ev = await this.openEvents();
+      if (!ev) return null;
       try {
         const data = await this.bounded('read', this.readDeadline(timeoutMs), () =>
           ev.read(timeoutMs),
@@ -538,10 +581,104 @@ export class HidChannel {
         return buf;
       } catch (err) {
         if (err instanceof HidWedgedError) throw err;
-        trouble('read failed', err);
+        this.eventTrouble('read failed', err);
         return null;
       }
     });
+  }
+
+  /**
+   * Every report the announcement collection sends, handed to `onReport` as
+   * it arrives, until `stop()`. Null on a channel without that collection.
+   *
+   * Read beside this channel's chain, not on it: a magnetic keyboard pushes a
+   * key's travel up to every millisecond while it moves (`05 1b …`), and
+   * queued behind paced settings reads those would arrive in bursts, or hold
+   * the reads up. The system keeps only a few dozen reports for a reader that
+   * is late, so this one is always asking while it runs. Nothing is written,
+   * and nothing goes in the frame log per report — at that rate it would
+   * bury everything else in it.
+   */
+  listen(onReport: (report: Uint8Array) => void): { stop(): Promise<void> } | null {
+    if (!this.events || this.disposed) return null;
+    let running = true;
+    const loop = (async () => {
+      const ev = await this.openEvents();
+      if (!ev) return;
+      while (running && !this.disposed) {
+        let data: ArrayLike<number> | undefined;
+        try {
+          data = await this.bounded('read', this.readDeadline(LISTEN_READ_MS), () =>
+            ev.read(LISTEN_READ_MS),
+          );
+        } catch (err) {
+          // A closed channel ends the loop quietly; anything else is worth a line.
+          if (!this.disposed && !(err instanceof HidWedgedError))
+            this.eventTrouble('read failed', err);
+          return;
+        }
+        if (!data || data.length === 0) continue;
+        try {
+          onReport(Uint8Array.from(data));
+        } catch {
+          /* a listener's own trouble must not end the loop */
+        }
+      }
+    })();
+    return {
+      stop: async () => {
+        running = false;
+        await loop;
+      },
+    };
+  }
+
+  /** The announcement collection's handle, opened once; null without one or when it will not open. */
+  private openEvents(): Promise<HID.HIDAsync | null> {
+    const where = this.events;
+    if (!where || this.disposed) return Promise.resolve(null);
+    if (this.evDev) return Promise.resolve(this.evDev);
+    if (!this.evOpening) {
+      const hex4 = (n: number | undefined) => (n ?? 0).toString(16).padStart(4, '0');
+      this.evOpening = HID.HIDAsync.open(where.path, { nonExclusive: true }).then(
+        (dev) => {
+          // Closed while it opened, or pointed elsewhere (useEvents): nothing
+          // may hold this handle now.
+          if (this.disposed || this.events?.path !== where.path) {
+            void dev.close().catch(() => undefined);
+            return null;
+          }
+          this.evOpening = null;
+          this.evDev = dev;
+          this.log?.(
+            'rx',
+            this.key,
+            '',
+            `announcements: listening on ${hex4(where.usagePage)}:${hex4(where.usage)}`,
+          );
+          return dev;
+        },
+        (err: unknown) => {
+          if (this.events?.path === where.path) {
+            this.evOpening = null;
+            this.eventTrouble('could not open', err);
+          }
+          return null;
+        },
+      );
+    }
+    return this.evOpening;
+  }
+
+  /**
+   * Trouble with the announcement collection, in the device's log once per
+   * kind: a device that never announces anything looked the same as one
+   * whose announcements could not be opened (the X8 PRO's cable, issue #1).
+   */
+  private eventTrouble(what: string, err: unknown): void {
+    const line = `announcements: ${what} (${String((err as Error)?.message ?? err)})`;
+    if (line !== this.evTrouble) this.log?.('rx', this.key, '', line);
+    this.evTrouble = line;
   }
 
   /** Runs `fn` as the next link in this channel's serialization chain. A

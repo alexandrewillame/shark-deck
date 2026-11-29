@@ -20,6 +20,7 @@ import { useAnchoredPosition } from './components/usePortalPosition';
 import { moveFocusInList, usePopoverFocus } from './components/usePopoverFocus';
 import { requestArtRemeasure } from './components/ArtAnchor';
 import { useTabShortcuts } from './state/shortcuts';
+import { rememberTabs, restoreTabs } from './state/session';
 import { confirmLeave, installLeaveGuardHost } from './state/leaveGuard';
 import { Icon, type IconName } from './components/icons';
 import { LOCALES, localeMeta, type TFunc } from '@shared/i18n';
@@ -80,8 +81,14 @@ export function App() {
   // Quitting (desktop) and closing the page (browser) ask too.
   useEffect(() => installLeaveGuardHost(), []);
 
+  // The open tabs survive the window being let go in the tray (state/session.ts).
+  useEffect(() => rememberTabs(), []);
+
   useEffect(() => {
-    sd.listDevices().then(setDevices);
+    sd.listDevices().then((devices) => {
+      setDevices(devices);
+      restoreTabs(devices);
+    });
     sd.getScanDiagnostic().then(setScanDiag);
     sd.getSwitcherState().then(setSwitcher);
     sd.getSettings().then((s) => {

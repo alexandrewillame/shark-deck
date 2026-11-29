@@ -8,6 +8,7 @@ import {
 } from '../../components/tooltipMedia';
 import { InfoLabel } from '../../components/InfoLabel';
 import { useT } from '../../state/i18n';
+import { withDefault } from './defaultTip';
 import { SwitchCrossSection } from './SwitchCrossSection';
 import { STAGE_H, TOTAL_MM, mmToPx, travelColumnLayout } from './switchGeometry';
 import { KB_TRAVEL_RANGE } from '@shared/keyboard-travel';
@@ -183,6 +184,7 @@ export function SwitchTravelStage({
   deadZoneMm,
   deadZoneBottomMm,
   liveMm,
+  down,
   mixed,
   distinct,
   onActuationChange,
@@ -192,11 +194,14 @@ export function SwitchTravelStage({
   onRtPressChange,
   onRtReleaseChange,
   ranges = KB_TRAVEL_RANGE,
+  releaseDefault,
   showTopDeadZone = true,
   showRtTracks = true,
 }: {
   /** this board's own limits (`travelRangesFor(device.ui.magnetic)`) */
   ranges?: typeof KB_TRAVEL_RANGE;
+  /** this board's default release (`releaseDefaultFor`), for its tooltip */
+  releaseDefault?: number;
   /** the top dead zone (page 251) exists on this board */
   showTopDeadZone?: boolean;
   /** Draw the rapid-trigger tracks; off where the panel has them as rows. */
@@ -215,6 +220,8 @@ export function SwitchTravelStage({
   deadZoneMm?: number;
   deadZoneBottomMm?: number;
   liveMm?: number | null;
+  /** The key counts as pressed (`judgeKey`); null with no live reading. */
+  down?: boolean | null;
   /** Which settings differ across a multi-key selection — see TravelSlider's
    *  own `mixed`. */
   mixed?: Partial<Record<MixedField, boolean>>;
@@ -266,6 +273,7 @@ export function SwitchTravelStage({
         deadZoneMm={deadZoneMm}
         deadZoneBottomMm={deadZoneBottomMm}
         liveMm={liveMm}
+        down={down}
         mixed={mixed}
       />
       <div className="switch-stage-cols">
@@ -275,7 +283,7 @@ export function SwitchTravelStage({
               <InfoLabel
                 stack
                 label={t('act.travel.actuation')}
-                text={t('act.travel.actuation.tip')}
+                text={withDefault(t, t('act.travel.actuation.tip'), T.travel.default)}
                 media={<ActuationPointMedia />}
               />
             }
@@ -301,7 +309,11 @@ export function SwitchTravelStage({
                 <InfoLabel
                   stack
                   label={t('act.travel.release')}
-                  text={t('act.travel.release.tip')}
+                  text={withDefault(
+                    t,
+                    t('act.travel.release.tip'),
+                    releaseDefault ?? T.travel.default,
+                  )}
                   media={<ActuationPointMedia />}
                 />
               }
@@ -326,7 +338,7 @@ export function SwitchTravelStage({
                 <InfoLabel
                   stack
                   label={t('act.dz.top')}
-                  text={t('act.dz.top.tip')}
+                  text={withDefault(t, t('act.dz.top.tip'), T.deadzone.default)}
                   media={<TopDeadZoneMedia />}
                 />
               }
@@ -347,7 +359,7 @@ export function SwitchTravelStage({
               <InfoLabel
                 stack
                 label={t('act.dz.bottom')}
-                text={t('act.dz.bottom.tip')}
+                text={withDefault(t, t('act.dz.bottom.tip'), T.deadzone.default)}
                 media={<BottomDeadZoneMedia />}
               />
             }
@@ -372,7 +384,7 @@ export function SwitchTravelStage({
           <Col>
             {rtTrack(
               t('act.rt.sensitivity'),
-              t('act.rt.sensitivity.tip'),
+              withDefault(t, t('act.rt.sensitivity.tip'), T.rt.default),
               rtPressMm ?? T.rt.default,
               'rtPressMm',
               // Linked: ONE call, which the owner turns into a single patch
@@ -390,7 +402,7 @@ export function SwitchTravelStage({
             <Col>
               {rtTrack(
                 t('act.rt.press'),
-                t('act.rt.press.tip'),
+                withDefault(t, t('act.rt.press.tip'), T.rt.default),
                 rtPressMm ?? T.rt.default,
                 'rtPressMm',
                 onRtPressChange,
@@ -399,7 +411,7 @@ export function SwitchTravelStage({
             <Col>
               {rtTrack(
                 t('act.rt.release'),
-                t('act.rt.release.tip'),
+                withDefault(t, t('act.rt.release.tip'), T.rt.default),
                 rtReleaseMm ?? T.rt.default,
                 'rtReleaseMm',
                 onRtReleaseChange,

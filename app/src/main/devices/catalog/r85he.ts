@@ -1,5 +1,6 @@
 import type { DeviceDescriptor } from '@shared/types/device';
 import { SWITCH_CHOICES_DEFAULT } from '@shared/keyboard-switches';
+import { KB_FACTORY_RELEASE_MM, KB_TRAVEL_PUSH_COLLECTION } from '@shared/keyboard-travel';
 import { ANSI_79_SG9047 } from '../layouts';
 
 /**
@@ -41,6 +42,8 @@ export const ATTACK_SHARK_R85HE: DeviceDescriptor = {
   // against the real device (GET_MACRO round-trips only with the right checksum).
   transport: 'feature-report',
   checksum: 'compx-fea',
+  // Its live key travel, pushed while a key moves (verified 2026-11-29).
+  events: KB_TRAVEL_PUSH_COLLECTION,
   driver: 'compx-he-keyboard',
   provenance: 'ported-from-vendor',
   art: null,
@@ -131,5 +134,9 @@ export const ATTACK_SHARK_R85HE: DeviceDescriptor = {
     // types that fit the same housing. See SWITCH_CHOICES_DEFAULT.
     supportedSwitches: SWITCH_CHOICES_DEFAULT,
     lighting: { zones: ['per-key', 'side'], perKey: true },
+    // Driver v4's reset writes this release, not the actuation point: read
+    // back after a reset on two profiles (2026-11-27), and what the board
+    // leaves the factory with. Reset writes it, and it is the "default".
+    magnetic: { releaseDefault: KB_FACTORY_RELEASE_MM },
   },
 };

@@ -258,6 +258,27 @@ const TRAVEL_PAGE_CHUNKS = 4;
 /** How many leading slots to echo into the developer frame log's `raw` hex. */
 const TRAVEL_RAW_SLOTS = 16;
 
+/** The input report a pushed travel reading arrives as (KB_TRAVEL_PUSH_COLLECTION). */
+const TRAVEL_PUSH_REPORT_ID = 0x05;
+/**
+ * How often a board that pushes its travel is sampled for the screen: about
+ * one frame. A sample sends nothing — the pushes are already here — so this
+ * is set by what the eye follows, not by what the endpoint can take.
+ */
+const TRAVEL_PUSH_SAMPLE_MS = 16;
+/**
+ * After this long with no push, one page read checks what was pushed.
+ *
+ * Pushes come only while a key moves. One the system dropped — it keeps a
+ * few dozen for a reader that is late — would leave its key drawn where it
+ * last was until it moved again, and a release is the push that matters most.
+ * The board is still by then, so the page cannot race a moving key.
+ * `provenance: inferred`.
+ */
+const TRAVEL_CHECK_MS = 1000;
+/** A key the check finds this far from its pushed depth: pushes are being lost. */
+const TRAVEL_CHECK_TOLERANCE_MM = 0.2;
+
 /** A result with earlier frames (a zone write's) in front of its own. */
 function withFrames(before: string[] | undefined, r: WriteResult): WriteResult {
   return before?.length ? { ...r, frames: [...before, ...(r.frames ?? [])] } : r;
@@ -309,6 +330,18 @@ export class CompxHeKeyboard extends CompxKeyboard {
   private _magKeys: MagKey[] | null = null;
   /** Off-layout travel slots already written to the frame log this session. */
   private readonly _travelNoted = new Set<number>();
+  /** Listening to the board's pushed travel while the stream runs. */
+  private travelListener: { stop(): Promise<void> } | null = null;
+  /** A stop still on its way, which a start waits out. */
+  private travelStopping: Promise<void> | null = null;
+  /** Each key's last pushed (or checked) depth, in raw units, and when it was pushed. */
+  private readonly travelBySlot = new Map<number, { raw: number; at: number }>();
+  /** When the last push arrived; 0 = none this stream, so pages are read. */
+  private travelPushedAt = 0;
+  /** When the pushed depths were last checked against a page. */
+  private travelCheckedAt = 0;
+  /** The last push itself, the frame log's `raw` for a pushed sample. */
+  private travelLastPush: Uint8Array | null = null;
 
   /**
    * Travel step multiplier — vendor `get磁轴行程步进倍数()`: keyed on the raw
@@ -1437,17 +1470,27 @@ export class CompxHeKeyboard extends CompxKeyboard {
 
   // -- live per-key travel --------------------------------------------------
   /**
-   * Arm the firmware's travel reporting. qmk.top's `switchTravelSimulation`
-   * sends exactly `[SET_MAGNETISM_REPORT, enable]` and then sleeps before
-   * doing anything else, so settle afterwards rather than reading straight
-   * into the enable.
+   * Arm the firmware's travel reporting, and listen to what it pushes.
+   *
+   * qmk.top's `switchTravelSimulation` sends exactly `[SET_MAGNETISM_REPORT,
+   * enable]` and then sleeps before doing anything else, so settle afterwards
+   * rather than reading straight into the enable. What the enable turns on is
+   * a push: while a key moves, the board sends its depth on interface 1
+   * (`KB_TRAVEL_PUSH_COLLECTION`), which is what Driver v4's own live view
+   * draws from — see readTravel.
    */
   override async startTravelStream(): Promise<TravelStreamResult> {
     // The stream is pushed input reports, which a receiver does not carry.
     if (this.relayed) return { ok: false, unsupported: true, error: 'needs the cable' };
+    // A stop still on its way goes first: its disarm must not land after this arm.
+    await this.travelStopping;
     try {
       await this.ch.write(this.frame(KB_CMD.SET_MAGNETISM_REPORT, [1]));
       if (this.settleMs) await delay(this.settleMs);
+      this.resetTravel();
+      // None on a board without the collection (pages are read instead), nor
+      // on a test's channel.
+      this.travelListener ??= this.ch.listen?.((r) => this.onTravelPush(r)) ?? null;
       return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e) };
@@ -1455,23 +1498,80 @@ export class CompxHeKeyboard extends CompxKeyboard {
   }
 
   override async stopTravelStream(): Promise<void> {
-    try {
-      await this.ch.write(this.frame(KB_CMD.SET_MAGNETISM_REPORT, [0]));
-    } catch {
-      /* ignore */
-    }
+    const listener = this.travelListener;
+    this.travelListener = null;
+    this.resetTravel();
+    const stopping = (async () => {
+      await Promise.all([
+        listener?.stop(),
+        (async () => {
+          try {
+            await this.ch.write(this.frame(KB_CMD.SET_MAGNETISM_REPORT, [0]));
+          } catch {
+            /* ignore */
+          }
+        })(),
+      ]);
+    })();
+    this.travelStopping = stopping;
+    await stopping;
+    if (this.travelStopping === stopping) this.travelStopping = null;
+  }
+
+  /** Sampled at screen rate once the board is pushing: a sample sends nothing. */
+  override travelCadenceMs(): number | null {
+    return this.travelPushedAt ? TRAVEL_PUSH_SAMPLE_MS : null;
   }
 
   /**
-   * One sample of live per-key travel, read as magnetism page 254 (see
-   * TRAVEL_PAGE) and mm-scaled server-side with this board's own
-   * `travelMultiplier()` — slot-indexed like every other per-key wire
-   * operation, so the renderer never has to guess at a layout.
+   * One pushed reading: `05 1b <travel u16 LE> <slot>` — input report 5,
+   * tagged with SET_MAGNETISM_REPORT's own command byte, in the same units
+   * as page 254. A key coming back up is pushed down to 0. Anything else on
+   * the collection is not ours. `provenance: verified-capture` (see
+   * KB_TRAVEL_PUSH_COLLECTION).
+   */
+  private onTravelPush(r: Uint8Array): void {
+    if (r.length < 5 || r[0] !== TRAVEL_PUSH_REPORT_ID || r[1] !== KB_CMD.SET_MAGNETISM_REPORT)
+      return;
+    const at = Date.now();
+    if (!this.travelPushedAt) {
+      frameLog.push({
+        deviceId: this.d.model,
+        dir: 'rx',
+        hex: toHex(r.slice(0, 6)),
+        note: 'readTravel: the board pushes its travel — sampled without reading pages while it does.',
+      });
+    }
+    this.travelBySlot.set(r[4]!, { raw: r[2]! | (r[3]! << 8), at });
+    this.travelPushedAt = at;
+    this.travelLastPush = r.slice(0, 6);
+  }
+
+  private resetTravel(): void {
+    this.travelBySlot.clear();
+    this.travelPushedAt = 0;
+    this.travelCheckedAt = 0;
+    this.travelLastPush = null;
+  }
+
+  /**
+   * One sample of live per-key travel, mm-scaled server-side with this
+   * board's own `travelMultiplier()` and slot-indexed like every other
+   * per-key wire operation, so the renderer never has to guess at a layout.
    *
-   * This replaces an input-report `readStream()` poll whose byte layout was
-   * never captured and which, on a feature-report-only vendor collection like
-   * the R85HE's MI_02, only ever returned stale endpoint bytes — the reported
-   * "live monitor does nothing". The frame shape here is `verified-capture`;
+   * Two sources. Once the board has pushed something this stream, the sample
+   * is what it pushed (`onTravelPush`) and nothing is sent — up to sixty
+   * samples a second where a page allowed seven, which is the stutter owners
+   * saw beside Driver v4 (11-29). Until then, and on a board that never
+   * pushes, it is magnetism page 254 (TRAVEL_PAGE). A page also checks the
+   * pushes once the board has been quiet for TRAVEL_CHECK_MS: a key found
+   * elsewhere than its last push left it means pushes are being lost, and
+   * pages are read again until the next one arrives.
+   *
+   * The page replaced an input-report `readStream()` poll on the settings
+   * collection (the R85HE's MI_02), which only ever returned stale endpoint
+   * bytes — the reported "live monitor does nothing": the pushes arrive on
+   * interface 1, not there. The page's frame shape is `verified-capture`;
    * the rest-threshold is `inferred`, and the sanity gate still discards an
    * implausible sample rather than painting garbage on the board.
    *
@@ -1486,9 +1586,33 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * and silently kill the stream.
    */
   override async readTravel(): Promise<TravelSample | null> {
+    const asked = Date.now();
+    const pushing = this.travelPushedAt > 0;
+    if (
+      pushing &&
+      (asked - this.travelPushedAt < TRAVEL_CHECK_MS ||
+        asked - this.travelCheckedAt < TRAVEL_CHECK_MS)
+    )
+      return this.pushedSample();
     const units = await this.readMagnetismPage(TRAVEL_PAGE, TRAVEL_PAGE_CHUNKS);
-    if (!units) return null;
+    if (!units) return pushing ? this.pushedSample() : null;
     const mult = await this.travelMultiplier();
+    if (this.travelListener) {
+      const lost = this.adoptPage(units, mult, asked);
+      if (pushing) {
+        this.travelCheckedAt = Date.now();
+        if (lost) {
+          this.travelPushedAt = 0;
+          frameLog.push({
+            deviceId: this.d.model,
+            dir: 'rx',
+            hex: '',
+            note: `readTravel: slot ${lost} is not where its last push left it — reading pages until the next push.`,
+          });
+        }
+        return this.pushedSample();
+      }
+    }
     const keySlots = this.keySlots();
     const keys: { slot: number; mm: number }[] = [];
     for (let slot = 0; slot < units.length; slot++) {
@@ -1520,6 +1644,53 @@ export class CompxHeKeyboard extends CompxKeyboard {
     const implausible =
       keys.some((k) => k.mm > TRAVEL_MAX_MM) || keys.length > TRAVEL_MAX_ACTIVE_KEYS;
     return implausible ? { raw, keys: [], complete: false } : { raw, keys, complete: true };
+  }
+
+  /**
+   * A page's depths into the pushed ones, for every key the board has not
+   * pushed since `asked` (those are newer than the page). Before the first
+   * push this is what keeps a key already held when pushing starts; after it,
+   * the check. Returns a key the page found away from its push, or null.
+   */
+  private adoptPage(units: number[], mult: number, asked: number): number | null {
+    const keySlots = this.keySlots();
+    let lost: number | null = null;
+    for (let slot = 0; slot < units.length; slot++) {
+      const raw = units[slot] ?? 0;
+      if (raw === 0xffff || raw / mult > TRAVEL_MAX_MM) continue;
+      if (keySlots && !keySlots.has(slot)) continue;
+      const pushed = this.travelBySlot.get(slot);
+      if (pushed && pushed.at >= asked) continue;
+      if (lost === null && Math.abs(raw - (pushed?.raw ?? 0)) / mult > TRAVEL_CHECK_TOLERANCE_MM)
+        lost = slot;
+      if (pushed || raw) this.travelBySlot.set(slot, { raw, at: pushed?.at ?? 0 });
+    }
+    return lost;
+  }
+
+  /**
+   * What the board pushed, as a sample. One implausible reading costs only
+   * its own key here — each push is a key of its own, not an offset into a
+   * page that a wrong stride would shift for every key.
+   */
+  private async pushedSample(): Promise<TravelSample> {
+    const mult = await this.travelMultiplier();
+    const keySlots = this.keySlots();
+    const keys: { slot: number; mm: number }[] = [];
+    for (const [slot, { raw }] of this.travelBySlot) {
+      const mm = raw / mult;
+      if (mm <= TRAVEL_REST_MM || mm > TRAVEL_MAX_MM) continue;
+      if (keySlots && !keySlots.has(slot)) {
+        this.noteOffLayoutTravel(slot, raw);
+        continue;
+      }
+      keys.push({ slot, mm });
+    }
+    keys.sort((a, b) => a.slot - b.slot);
+    const raw = this.travelLastPush ?? new Uint8Array(0);
+    return keys.length > TRAVEL_MAX_ACTIVE_KEYS
+      ? { raw, keys: [], complete: false }
+      : { raw, keys, complete: true };
   }
 
   /**

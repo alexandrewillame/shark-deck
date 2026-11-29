@@ -6,7 +6,9 @@
      size is its content's width, so a wide mono table or long string in the
      active tab used to be able to force this whole grid (and .content along
      with it) wider than the window, showing a horizontal scrollbar. */
-  grid-template-columns: 200px minmax(0, 1fr);
+  /* As wide as the longest label needs (`--rail-open`, measured in
+     DeviceConfig), not a fixed 200 px of mostly empty rail. */
+  grid-template-columns: var(--rail-open, 200px) minmax(0, 1fr);
   gap: 20px;
   height: 100%;
   transition: grid-template-columns var(--dur-med) var(--ease-out);
@@ -50,34 +52,6 @@
   border-right: 1px solid var(--line);
   padding-right: 12px;
   overflow: hidden;
-}
-/* Matches .tabrail-nav button's own metrics exactly (padding/gap/radius/
- * width) so it reads as one more item in the list rather than a smaller,
- * differently-aligned control once the rail collapses to icons. */
-.tabrail-collapse {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  padding: 9px 12px;
-  margin-top: 4px;
-  border-radius: 8px;
-  color: var(--text-mut);
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-.tabrail-collapse:hover {
-  background: var(--bg-2);
-  color: var(--text);
-}
-.tabrail-collapse svg {
-  flex: none;
-  transition: transform var(--dur-med) var(--ease-out);
-}
-.config.rail-collapsed .tabrail-collapse svg {
-  transform: rotate(180deg);
 }
 .tabrail-nav {
   position: relative;
@@ -223,4 +197,93 @@
  * everything else instead of tracking the real scrollport. */
 .pane {
   padding-right: 6px;
+}
+
+/* The rail and the pane in their own cells, placed rather than flowed: the
+   rail's edge below shares the rail's cell, and auto-placement would push the
+   rail into the pane's column to make room for it. */
+.config > .tabrail {
+  grid-column: 1;
+  grid-row: 1;
+}
+.config > .config-content {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* ---- the rail's edge: collapse / expand ---------------------------------
+ * A strip over the rail's right border, the height of the rail: a click
+ * anywhere along it folds or unfolds the rail. The old collapse button sat at
+ * the bottom of the rail, far from what it folds, and went unnoticed (the
+ * owner's report, 2026-11-29). Placed in the rail's own grid cell, against
+ * its end, so it moves with the rail's width as that animates. */
+.tabrail-edge {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: 16px;
+  height: calc(100vh - var(--topbar-h) - 48px);
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* The rail's border, lit while the edge is pointed at. */
+.tabrail-edge-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+/* The arrow, at the pointer's height: which way a click folds the rail. */
+.tabrail-edge-handle {
+  position: absolute;
+  left: 50%;
+  top: var(--edge-y, 48px);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: var(--bg-3);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+/* Pointing left while open (folds it away), right while folded. */
+.tabrail-edge-handle svg {
+  transform: rotate(180deg);
+  transition: transform var(--dur-med) var(--ease-out);
+}
+.config.rail-collapsed .tabrail-edge-handle svg {
+  transform: none;
+}
+.tabrail-edge:hover .tabrail-edge-line,
+.tabrail-edge:focus-visible .tabrail-edge-line {
+  background: var(--accent);
+}
+.tabrail-edge:hover .tabrail-edge-handle,
+.tabrail-edge:focus-visible .tabrail-edge-handle {
+  opacity: 1;
+  transform: scale(1);
+}
+.tabrail-edge:focus-visible {
+  outline: none;
 }

@@ -833,17 +833,16 @@ export const ja: Partial<Messages> = {
   'remap.resetAll.tip': 'このレイヤーでリマップしたすべてのキーを工場出荷時の配列に戻します。',
   'light.perkey.help':
     'キーをクリックまたはドラッグして、ブラシの色で塗ります。「キーボードに適用」を押すまでキーボードには何も送信されません。キーボードはこのレイアウトと全体エフェクトのどちらか一方だけを表示します。',
-  'light.perkey.pick.tip':
-    'キーボードから色を採取してブラシに設定します。ショートカット: {key}。Esc で解除。',
+  'light.perkey.pick.tip': 'キーボードから色を採取してブラシに設定します。Esc で解除。',
   'light.perkey.box.tip':
-    'キーボード上で範囲をドラッグし、触れたすべてのキーをブラシの色で塗ります。ショートカット: {key}、または塗っている間に Shift か Ctrl を押しながらドラッグ。Esc で解除。',
+    'キーボード上で範囲をドラッグし、触れたすべてのキーをブラシの色で塗ります。または塗っている間に Shift か Ctrl を押しながらドラッグ。Esc で解除。',
   'light.perkey.clearAll': 'すべてクリア',
   'light.perkey.cancel.tip':
     'キーボードを最後に読み込んだか適用して以降の変更をすべて破棄します。「元に戻す」で復元できます。',
   'common.undo': '元に戻す',
-  'common.undo.tip': '最後の変更を元に戻します。ショートカット: {keys}',
+  'common.undo.tip': '最後の変更を元に戻します。',
   'common.redo': 'やり直す',
-  'common.redo.tip': '元に戻した変更をやり直します。ショートカット: {keys}',
+  'common.redo.tip': '元に戻した変更をやり直します。',
   'saved.defaultName': 'レイアウト {n}',
   'saved.name': 'レイアウト名',
   'saved.save.tip': '現在のキーボードを「{name}」として保存します。',
@@ -1265,7 +1264,7 @@ export const ja: Partial<Messages> = {
   'remap.pick.hint.mac':
     '下からキーを選んでください。修飾キーを加えると組み合わせを送信できます（例: 右 Option + 8）。「適用」でキーボードに書き込みます。',
   'light.perkey.box.tip.mac':
-    'キーボード上で範囲をドラッグし、触れたすべてのキーをブラシの色で塗ります。ショートカット: {key}、または塗っている間に Shift か ⌘ を押しながらドラッグ。Esc で解除。',
+    'キーボード上で範囲をドラッグし、触れたすべてのキーをブラシの色で塗ります。または塗っている間に Shift か ⌘ を押しながらドラッグ。Esc で解除。',
   'as.scan.steam': 'Steam のライブラリをスキャン',
   'set.mouse.openFailed':
     'このデスクトップのマウス設定が見つかりませんでした。システムの設定から開いてください。',
@@ -1598,4 +1597,20 @@ export const ja: Partial<Messages> = {
   'light.swatch.periwinkle': 'ペリウィンクル',
   'light.swatch.lavender': 'ラベンダー',
   'light.swatch.orchid': 'オーキッド',
+  'act.default': '既定値: {value}',
+  'profile.compare.copying': '{what} を {to} にコピーしています…',
+  'profile.compare.checking': 'コピーを確認するため両方のプロファイルを読み直しています…',
+  'profile.compare.copiedTo': '{what} を {to} にコピーしました。両方が同じになりました。',
+  'profile.compare.copyFailed': '{what} を {to} にコピーできませんでした。',
+  'profile.compare.copied': 'コピー済み',
+  'profile.compare.keyDefault': 'デフォルト',
+  'profile.compare.keyModified': '変更あり',
+  'profile.compare.nowSame': '両方が同じになりました',
+  'profile.compare.copyAllKeysTo': '全キーの {field} を {from} から {to} にコピー',
+  'profile.compare.confirmKeysBody':
+    '異なる {n} 個すべてのキーの {field} が {to} で置き換えられます。1 つのキーだけをコピーするには、その行の矢印を使ってください。',
+  'profile.compare.confirmKeysOk': '{n} 個すべてのキーをコピー',
+  'profile.compare.everything': 'すべて',
+  'act.marker.pressed': '押下中',
+  'act.legend': '凡例',
 };

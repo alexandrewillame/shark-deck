@@ -20,6 +20,8 @@ import {
   HidChannel,
   lastHidError,
   configCollections,
+  sameUnit,
+  unitCollection,
 } from '../hid/transport';
 import type { HidCandidate } from '../hid/transport';
 import type { DpiStage } from '@shared/types/mouse-settings';
@@ -829,7 +831,14 @@ export class DeviceManager extends Emitter {
       const vc = findVendorCollection(all, next.vid, next.pid, next.usagePage, next.usage);
       if (!vc) return;
       await e.channel.close();
-      e.channel = this.newChannel(prev.id, vc, next, this.eventsOf(all, next, prev.id));
+      e.channel = this.newChannel(prev.id, vc, next, this.eventsOf(all, next, prev.id, vc));
+    } else if (!readOnly && !next.relay && next.events) {
+      // Identified on the channel it was found on, which was made before its
+      // model was known — and the model is what says where it announces
+      // things: a magnetic board's pushed travel (2026-11-29, the R85 HE's
+      // live view stayed on page reads because nobody told the channel).
+      const all = await enumerate(next.vid, next.pid);
+      e.channel.useEvents(this.eventsOf(all, next, prev.id, e.channel.collection));
     }
     e.descriptor = next;
     e.driver = createDriver({
@@ -1085,22 +1094,31 @@ export class DeviceManager extends Emitter {
    * are, so a report shows it: the X8 PRO's cable listened nowhere, silently,
    * through three versions (its owner's log, 2026-11-25).
    */
-  private eventsOf(all: HidCandidate[], d: DeviceDescriptor, id: string): HidCandidate | null {
+  private eventsOf(
+    all: HidCandidate[],
+    d: DeviceDescriptor,
+    id: string,
+    vc: HidCandidate,
+  ): HidCandidate | null {
     if (!d.events) return null;
-    const mine = all.filter((x) => x.vendorId === d.vid && x.productId === d.pid && !!x.path);
     const { usagePage, usage } = d.events;
-    const c = mine.find((x) => x.usagePage === usagePage && x.usage === usage);
-    if (!c) {
+    // This unit's own, never another board's on the same VID/PID.
+    const { found, ambiguous } = unitCollection(all, vc, usagePage, usage);
+    if (!found) {
       const hex4 = (n: number | undefined) => (n ?? 0).toString(16).padStart(4, '0');
-      const has = mine.map((x) => `${hex4(x.usagePage)}:${hex4(x.usage)}`).join(', ');
+      const has = sameUnit(all, vc)
+        .map((x) => `${hex4(x.usagePage)}:${hex4(x.usage)}`)
+        .join(', ');
       frameLog.push({
         deviceId: id,
         dir: 'rx',
         hex: '',
-        note: `announcements: no ${hex4(usagePage)}:${hex4(usage)} collection (it has ${has || 'none'})`,
+        note: ambiguous
+          ? `announcements: ${hex4(usagePage)}:${hex4(usage)} on more than one ${vc.product || 'unit'} with no serial — not used, as there is no telling whose`
+          : `announcements: no ${hex4(usagePage)}:${hex4(usage)} collection (it has ${has || 'none'})`,
       });
     }
-    return c ?? null;
+    return found;
   }
 
   /**
@@ -1253,7 +1271,7 @@ export class DeviceManager extends Emitter {
           id,
           vc,
           descriptor,
-          this.eventsOf(allCollections, descriptor, id),
+          this.eventsOf(allCollections, descriptor, id, vc),
         );
         changed = true;
       } else if (existing && DeviceManager.prefersEndpoint(existing.descriptor, descriptor)) {
@@ -1264,7 +1282,7 @@ export class DeviceManager extends Emitter {
           id,
           vc,
           descriptor,
-          this.eventsOf(allCollections, descriptor, id),
+          this.eventsOf(allCollections, descriptor, id, vc),
         );
         changed = true;
       } else if (!existing) {
@@ -1272,7 +1290,7 @@ export class DeviceManager extends Emitter {
           id,
           vc,
           descriptor,
-          this.eventsOf(allCollections, descriptor, id),
+          this.eventsOf(allCollections, descriptor, id, vc),
         );
         const driver = createDriver({
           descriptor,
@@ -1744,6 +1762,10 @@ export class DeviceManager extends Emitter {
    * cadence while calibration is open costs nothing that matters.
    */
   private travelRate(deviceId: string): number {
+    // A board pushing its travel sends nothing per sample, so there is no
+    // load for a slower request to take off it: it is sampled at its own rate.
+    const pushed = this.entries.get(deviceId)?.driver.travelCadenceMs();
+    if (pushed) return pushed;
     const rates = this.travelRates.get(deviceId);
     return rates?.length ? Math.max(...rates) : TRAVEL_POLL_MS;
   }

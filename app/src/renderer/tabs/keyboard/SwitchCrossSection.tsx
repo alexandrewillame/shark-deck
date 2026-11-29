@@ -1,4 +1,5 @@
 import { useT } from '../../state/i18n';
+import { Tooltip } from '../../components/common';
 import {
   ASSEMBLY,
   AXIS_TOP,
@@ -86,6 +87,7 @@ export function SwitchCrossSection({
   deadZoneMm,
   deadZoneBottomMm,
   liveMm,
+  down,
   mixed,
 }: {
   actuationMm: number;
@@ -101,6 +103,13 @@ export function SwitchCrossSection({
   deadZoneMm?: number;
   deadZoneBottomMm?: number;
   liveMm?: number | null;
+  /**
+   * Whether the key counts as pressed (`judgeKey`), drawn on the keycap: lit,
+   * and saying so. Without it, whether a press registered had to be worked
+   * out from where "Now" sat against "Actuate" — and with rapid trigger or a
+   * release point, not even that answered it. Null with no live reading.
+   */
+  down?: boolean | null;
   /** Settings the current multi-key selection disagrees on. */
   mixed?: { actuationMm?: boolean; releaseMm?: boolean };
 }) {
@@ -294,119 +303,149 @@ export function SwitchCrossSection({
     endX: endXs[i]!,
   }));
 
+  /**
+   * The settings the drawing shows as areas, as hover areas over it: each
+   * lights up and says what it is (the owner's request, 11-29). Only what the
+   * owner sets has one — the magnet, the sensor, the spring and the housing
+   * are drawing, and stay quiet (their call, the same day).
+   */
+  const zones: Array<{ id: string; x: number; y: number; w: number; h: number; text: string }> = [];
+  if (deadZoneMm)
+    zones.push({
+      id: 'dz-top',
+      x: hx,
+      y: AXIS_TOP,
+      w: axisX - hx + 6,
+      h: Math.max(6, spanPx(0, deadZoneMm)),
+      text: `${t('act.dz.top')} · ${deadZoneMm.toFixed(2)} mm\n${t('act.dz.top.tip')}`,
+    });
+  if (deadZoneBottomMm)
+    zones.push({
+      id: 'dz-bottom',
+      x: hx,
+      y: mmToPx(TOTAL_MM - deadZoneBottomMm),
+      w: axisX - hx + 6,
+      h: Math.max(6, spanPx(TOTAL_MM - deadZoneBottomMm, TOTAL_MM)),
+      text: `${t('act.dz.bottom')} · ${deadZoneBottomMm.toFixed(2)} mm\n${t('act.dz.bottom.tip')}`,
+    });
+
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      width={W}
-      height={H}
-      role="img"
-      aria-label={t('act.switch.aria')}
-      className="switch-cross"
-    >
-      <defs>
-        <clipPath id="switch-housing-clip">
-          <rect x={hx} y={housingTop} width={hw} height={AXIS_BOTTOM - housingTop} rx={8} />
-        </clipPath>
-        {/* Dead travel: barred out rather than labelled. A flat wash reads as
+    // The whole drawing lit while the key counts as pressed: a press used to
+    // be shown on the keycap alone, which moves with the key — too quick to
+    // follow, and too small to see from the corner of the eye (11-29).
+    <div className={`switch-cross-wrap${down ? ' is-down' : ''}`} style={{ width: W, height: H }}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width={W}
+        height={H}
+        role="img"
+        aria-label={t('act.switch.aria')}
+        className="switch-cross"
+      >
+        <defs>
+          <clipPath id="switch-housing-clip">
+            <rect x={hx} y={housingTop} width={hw} height={AXIS_BOTTOM - housingTop} rx={8} />
+          </clipPath>
+          {/* Dead travel: barred out rather than labelled. A flat wash reads as
             "highlighted"; diagonal bars are the long-standing convention for
             "this region does not count", which is exactly what a dead zone
             is. Same pattern is used on the dead-zone slider tracks beside
             this SVG (see .switch-stage-col-track.dz), so the band and the
             control that sets it are visibly the same object. */}
-        <pattern
-          id="switch-deadzone-hatch"
-          width={6}
-          height={6}
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(45)"
-        >
-          <rect width={6} height={6} fill="var(--text-mut)" fillOpacity={0.14} />
-          <line x1={0} y1={0} x2={0} y2={6} stroke="var(--text-mut)" strokeWidth={2.4} />
-        </pattern>
-      </defs>
+          <pattern
+            id="switch-deadzone-hatch"
+            width={6}
+            height={6}
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width={6} height={6} fill="var(--text-mut)" fillOpacity={0.14} />
+            <line x1={0} y1={0} x2={0} y2={6} stroke="var(--text-mut)" strokeWidth={2.4} />
+          </pattern>
+        </defs>
 
-      {/* housing shell */}
-      <rect
-        x={hx}
-        y={housingTop}
-        width={hw}
-        height={AXIS_BOTTOM - housingTop}
-        rx={8}
-        fill="var(--bg-1)"
-        stroke="var(--line)"
-      />
-      <rect
-        x={hx}
-        y={housingTop}
-        width={hw}
-        height={16}
-        rx={8}
-        fill="var(--bg-2)"
-        stroke="var(--line)"
-      />
+        {/* housing shell */}
+        <rect
+          x={hx}
+          y={housingTop}
+          width={hw}
+          height={AXIS_BOTTOM - housingTop}
+          rx={8}
+          fill="var(--bg-1)"
+          stroke="var(--line)"
+        />
+        <rect
+          x={hx}
+          y={housingTop}
+          width={hw}
+          height={16}
+          rx={8}
+          fill="var(--bg-2)"
+          stroke="var(--line)"
+        />
 
-      {/* Dead travel, top and bottom: barred out across the housing AND the
+        {/* Dead travel, top and bottom: barred out across the housing AND the
           axis, so the remaining clear span between them reads as the part of
           the stroke that actually counts. */}
-      {deadZoneMm ? (
-        <rect
-          x={hx}
-          y={AXIS_TOP}
-          width={axisX - hx + 6}
-          height={spanPx(0, deadZoneMm)}
-          fill="url(#switch-deadzone-hatch)"
-        />
-      ) : null}
-      {deadZoneBottomMm ? (
-        <rect
-          x={hx}
-          y={mmToPx(TOTAL_MM - deadZoneBottomMm)}
-          width={axisX - hx + 6}
-          height={spanPx(TOTAL_MM - deadZoneBottomMm, TOTAL_MM)}
-          fill="url(#switch-deadzone-hatch)"
-        />
-      ) : null}
+        {deadZoneMm ? (
+          <rect
+            x={hx}
+            y={AXIS_TOP}
+            width={axisX - hx + 6}
+            height={spanPx(0, deadZoneMm)}
+            fill="url(#switch-deadzone-hatch)"
+          />
+        ) : null}
+        {deadZoneBottomMm ? (
+          <rect
+            x={hx}
+            y={mmToPx(TOTAL_MM - deadZoneBottomMm)}
+            width={axisX - hx + 6}
+            height={spanPx(TOTAL_MM - deadZoneBottomMm, TOTAL_MM)}
+            fill="url(#switch-deadzone-hatch)"
+          />
+        ) : null}
 
-      {/* The rapid-trigger band: the span between the key and whichever
+        {/* The rapid-trigger band: the span between the key and whichever
           threshold is currently live, so it visibly shrinks and grows with the
           stroke instead of sitting at a fixed depth. */}
-      {rapidTrigger && rtLive && (
-        <rect
-          x={hx}
-          y={Math.min(mmToPx(depthMm), mmToPx(rtReleaseAtMm ?? rtPressAtMm ?? depthMm))}
-          width={hw}
-          height={Math.max(
-            2,
-            Math.abs(mmToPx(rtReleaseAtMm ?? rtPressAtMm ?? depthMm) - mmToPx(depthMm)),
-          )}
-          fill="var(--violet)"
-          fillOpacity={0.22}
-        />
-      )}
-
-      {/* Spring and magnet, clipped to the housing they sit inside. */}
-      <g clipPath="url(#switch-housing-clip)">
-        <path
-          d={springPath(hx + 20, housingTop + 14, magnetTop + dy)}
-          fill="none"
-          stroke="var(--text-mut)"
-          strokeWidth={1.2}
-        />
-        <g transform={`translate(0, ${dy})`}>
-          {/* The magnet. Its BOTTOM edge is the datum: at depth d it sits on
-              exactly mmToPx(d), which is the row every marker is drawn at. */}
+        {rapidTrigger && rtLive && (
           <rect
-            x={hx + 28}
-            y={magnetTop}
-            width={34}
-            height={ASSEMBLY.magnetH}
-            rx={2}
+            x={hx}
+            y={Math.min(mmToPx(depthMm), mmToPx(rtReleaseAtMm ?? rtPressAtMm ?? depthMm))}
+            width={hw}
+            height={Math.max(
+              2,
+              Math.abs(mmToPx(rtReleaseAtMm ?? rtPressAtMm ?? depthMm) - mmToPx(depthMm)),
+            )}
             fill="var(--violet)"
+            fillOpacity={0.22}
           />
-        </g>
-      </g>
+        )}
 
-      {/* The stem, drawn UNCLIPPED and all the way up to the keycap.
+        {/* Spring and magnet, clipped to the housing they sit inside. */}
+        <g clipPath="url(#switch-housing-clip)">
+          <path
+            d={springPath(hx + 20, housingTop + 14, magnetTop + dy)}
+            fill="none"
+            stroke="var(--text-mut)"
+            strokeWidth={1.2}
+          />
+          <g transform={`translate(0, ${dy})`}>
+            {/* The magnet. Its BOTTOM edge is the datum: at depth d it sits on
+              exactly mmToPx(d), which is the row every marker is drawn at. */}
+            <rect
+              x={hx + 28}
+              y={magnetTop}
+              width={34}
+              height={ASSEMBLY.magnetH}
+              rx={2}
+              fill="var(--violet)"
+            />
+          </g>
+        </g>
+
+        {/* The stem, drawn UNCLIPPED and all the way up to the keycap.
           Two bugs in one shape: it was inside the housing clip, whose top edge
           is 6px below the datum, so at rest — and at any depth shallower than
           that — its upper 20px was simply cut off and the cap appeared to float
@@ -415,98 +454,101 @@ export function SwitchCrossSection({
           is supposed to join. It now spans cap underside -> datum in one piece.
           This is a section view, so a stem crossing the housing's top lip reads
           correctly rather than needing to be hidden behind it. */}
-      <g transform={`translate(0, ${dy})`}>
-        <rect
-          x={hx + 38}
-          y={capBottom}
-          width={14}
-          /* Cap underside down to the magnet's top face — the magnet finishes
+        <g transform={`translate(0, ${dy})`}>
+          <rect
+            x={hx + 38}
+            y={capBottom}
+            width={14}
+            /* Cap underside down to the magnet's top face — the magnet finishes
              the stack, and running the stem the extra 10px to the datum would
              paint this grey shaft straight over the middle of it (the stem is
              drawn after the clipped group, so it would win). */
-          height={ASSEMBLY.capGap + ASSEMBLY.stemH}
-          fill="var(--bg-3)"
-          stroke="var(--line)"
-        />
-      </g>
+            height={ASSEMBLY.capGap + ASSEMBLY.stemH}
+            fill="var(--bg-3)"
+            stroke="var(--line)"
+          />
+        </g>
 
-      {/* Keycap — drawn outside the clip so it travels down OVER the housing,
+        {/* Keycap — drawn outside the clip so it travels down OVER the housing,
           the way a real cap does (it is wider than the switch body). */}
-      <g transform={`translate(0, ${dy})`}>
-        <path
-          d={`M ${hx - 5} ${capTop} L ${hx + hw + 5} ${capTop} L ${hx + hw - 4} ${capBottom} L ${hx + 4} ${capBottom} Z`}
-          fill="var(--bg-3)"
+        {/* Not lit when pressed: the drawing's box is (see the wrap below) —
+            a cap of its own colour as well was one green thing too many (the
+            owner's call, 11-29). */}
+        <g transform={`translate(0, ${dy})`} className="switch-cap">
+          <path
+            d={`M ${hx - 5} ${capTop} L ${hx + hw + 5} ${capTop} L ${hx + hw - 4} ${capBottom} L ${hx + 4} ${capBottom} Z`}
+            fill="var(--bg-3)"
+            stroke="var(--line)"
+            strokeWidth={1.2}
+          />
+        </g>
+
+        {/* PCB + Hall sensor */}
+        <line
+          x1={hx}
+          x2={hx + hw}
+          y1={AXIS_BOTTOM}
+          y2={AXIS_BOTTOM}
           stroke="var(--line)"
-          strokeWidth={1.2}
+          strokeWidth={2}
         />
-      </g>
+        <rect
+          x={hx + hw / 2 - 12}
+          y={AXIS_BOTTOM - 4}
+          width={24}
+          height={8}
+          rx={2}
+          fill="var(--accent)"
+          fillOpacity={0.35}
+        />
 
-      {/* PCB + Hall sensor */}
-      <line
-        x1={hx}
-        x2={hx + hw}
-        y1={AXIS_BOTTOM}
-        y2={AXIS_BOTTOM}
-        stroke="var(--line)"
-        strokeWidth={2}
-      />
-      <rect
-        x={hx + hw / 2 - 12}
-        y={AXIS_BOTTOM - 4}
-        width={24}
-        height={8}
-        rx={2}
-        fill="var(--accent)"
-        fillOpacity={0.35}
-      />
-
-      {/* Travel axis, ticked at three scales.
+        {/* Travel axis, ticked at three scales.
           Whole millimetres alone gave nothing to judge a 1.45 mm actuation
           point against — the axis spans 4 mm in 240 px, so a 0.1 mm tick is a
           perfectly readable 6 px apart, and the halves get a label since 8
           extra numbers at 30 px spacing still do not crowd. */}
-      <line x1={axisX} x2={axisX} y1={AXIS_TOP} y2={AXIS_BOTTOM} stroke="var(--line)" />
-      {Array.from({ length: TOTAL_MM * 10 + 1 }, (_, i) => {
-        const mm = i / 10;
-        const whole = i % 10 === 0;
-        const half = i % 5 === 0;
-        const len = whole ? 4 : half ? 3 : 1.5;
-        return (
-          <g key={i} opacity={whole ? 1 : half ? 0.8 : 0.45}>
-            <line
-              x1={axisX - len}
-              x2={axisX + len}
-              y1={mmToPx(mm)}
-              y2={mmToPx(mm)}
-              stroke="var(--line)"
-            />
-            {half && (
-              <text
-                x={axisX - 8}
-                y={mmToPx(mm) + 3}
-                fontSize={whole ? 9 : 7.5}
-                fill="var(--text-mut)"
-                textAnchor="end"
-              >
-                {whole ? mm : mm.toFixed(1)}
-              </text>
-            )}
-          </g>
-        );
-      })}
-      <text x={hx - 6} y={AXIS_TOP + 4} fontSize={10} fill="var(--text-mut)" textAnchor="end">
-        {t('act.marker.top')}
-      </text>
-      <text x={hx - 6} y={AXIS_BOTTOM + 4} fontSize={10} fill="var(--text-mut)" textAnchor="end">
-        {t('act.marker.bottom')}
-      </text>
+        <line x1={axisX} x2={axisX} y1={AXIS_TOP} y2={AXIS_BOTTOM} stroke="var(--line)" />
+        {Array.from({ length: TOTAL_MM * 10 + 1 }, (_, i) => {
+          const mm = i / 10;
+          const whole = i % 10 === 0;
+          const half = i % 5 === 0;
+          const len = whole ? 4 : half ? 3 : 1.5;
+          return (
+            <g key={i} opacity={whole ? 1 : half ? 0.8 : 0.45}>
+              <line
+                x1={axisX - len}
+                x2={axisX + len}
+                y1={mmToPx(mm)}
+                y2={mmToPx(mm)}
+                stroke="var(--line)"
+              />
+              {half && (
+                <text
+                  x={axisX - 8}
+                  y={mmToPx(mm) + 3}
+                  fontSize={whole ? 9 : 7.5}
+                  fill="var(--text-mut)"
+                  textAnchor="end"
+                >
+                  {whole ? mm : mm.toFixed(1)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        <text x={hx - 6} y={AXIS_TOP + 4} fontSize={10} fill="var(--text-mut)" textAnchor="end">
+          {t('act.marker.top')}
+        </text>
+        <text x={hx - 6} y={AXIS_BOTTOM + 4} fontSize={10} fill="var(--text-mut)" textAnchor="end">
+          {t('act.marker.bottom')}
+        </text>
 
-      {laid.map((m) => (
-        <g
-          key={`${m.label}-${m.mm}`}
-          className={`switch-marker${m.faint || m.mixed ? ' is-faint' : ''}`}
-        >
-          {/* Hit areas. A callout could previously only be picked up by landing
+        {laid.map((m) => (
+          <g
+            key={`${m.label}-${m.mm}`}
+            className={`switch-marker${m.faint || m.mixed ? ' is-faint' : ''}`}
+          >
+            {/* Hit areas. A callout could previously only be picked up by landing
               on a 1.5px line, which is why "Actuate" would not light at rest.
               Two SMALL rects rather than one spanning both rows: a joined rect
               covers most of the diagram whenever the label is dodged far from
@@ -516,74 +558,92 @@ export function SwitchCrossSection({
 
               The label row is the reliable one: labels are dodged at least
               LABEL_MIN_GAP apart, so these never overlap each other. */}
-          <rect
-            className="switch-marker-hit"
-            x={labelX - 14}
-            y={m.labelY - 7}
-            width={W - labelX + 14}
-            height={14}
-          />
-          <rect
-            className="switch-marker-hit"
-            x={hx + hw}
-            y={m.y - 4}
-            width={Math.max(0, m.endX - hx - hw)}
-            height={8}
-          />
-          <line
-            // The live marker runs the full width of the housing so it visibly
-            // meets the magnet it is reporting on; the setting markers start at
-            // the housing's right edge and leave the illustration clear.
-            x1={m.live ? hx : hx + hw}
-            x2={m.endX}
-            y1={m.y}
-            y2={m.y}
-            stroke={m.color}
-            strokeWidth={m.live ? 2 : 1.5}
-            strokeDasharray={m.dashed ? '4 3' : undefined}
-          />
-          {/* The row itself, so a marker whose line is hidden under three
-              others is still readable as a position. */}
-          <circle cx={m.endX} cy={m.y} r={m.live ? 3 : 2.2} fill={m.color} />
-          {m.live && (
-            <path
-              d={`M ${axisX - 5} ${m.y - 5} L ${axisX + 5} ${m.y} L ${axisX - 5} ${m.y + 5} Z`}
-              fill={m.color}
+            <rect
+              className="switch-marker-hit"
+              x={labelX - 14}
+              y={m.labelY - 7}
+              width={W - labelX + 14}
+              height={14}
             />
-          )}
-          {/* Elbow, not a single long diagonal: the run out of the marker and
+            <rect
+              className="switch-marker-hit"
+              x={hx + hw}
+              y={m.y - 4}
+              width={Math.max(0, m.endX - hx - hw)}
+              height={8}
+            />
+            <line
+              // The live marker runs the full width of the housing so it visibly
+              // meets the magnet it is reporting on; the setting markers start at
+              // the housing's right edge and leave the illustration clear.
+              x1={m.live ? hx : hx + hw}
+              x2={m.endX}
+              y1={m.y}
+              y2={m.y}
+              stroke={m.color}
+              strokeWidth={m.live ? 2 : 1.5}
+              strokeDasharray={m.dashed ? '4 3' : undefined}
+            />
+            {/* The row itself, so a marker whose line is hidden under three
+              others is still readable as a position. */}
+            <circle cx={m.endX} cy={m.y} r={m.live ? 3 : 2.2} fill={m.color} />
+            {m.live && (
+              <path
+                d={`M ${axisX - 5} ${m.y - 5} L ${axisX + 5} ${m.y} L ${axisX - 5} ${m.y + 5} Z`}
+                fill={m.color}
+              />
+            )}
+            {/* Elbow, not a single long diagonal: the run out of the marker and
               the run into the label are both horizontal, with one short slope
               between them, which is the ordinary callout shape and far easier
               to trace back when four of them overlap. */}
-          {
-            <path
-              d={`M ${m.endX} ${m.y} H ${labelX - 14} L ${labelX - 5} ${m.labelY} H ${labelX - 2}`}
-              fill="none"
-              stroke={m.color}
-              strokeWidth={0.9}
-              opacity={0.75}
-            />
-          }
-          <text
-            x={labelX}
-            y={m.labelY + 4}
-            fontSize={11}
-            fill={m.color}
-            className="mono"
-            fontWeight={m.live ? 700 : undefined}
-            // Halo: the stroke is painted *under* the fill, so a label stays
-            // legible where it crosses a marker line or a shaded band.
-            stroke="var(--bg-1)"
-            strokeWidth={3}
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          >
-            {m.label}
-            {m.mixed ? '' : ` ${(m.valueMm ?? m.mm).toFixed(2)}`}
-          </text>
-        </g>
+            {
+              <path
+                d={`M ${m.endX} ${m.y} H ${labelX - 14} L ${labelX - 5} ${m.labelY} H ${labelX - 2}`}
+                fill="none"
+                stroke={m.color}
+                strokeWidth={0.9}
+                opacity={0.75}
+              />
+            }
+            <text
+              x={labelX}
+              y={m.labelY + 4}
+              fontSize={11}
+              fill={m.color}
+              className="mono"
+              fontWeight={m.live ? 700 : undefined}
+              // Halo: the stroke is painted *under* the fill, so a label stays
+              // legible where it crosses a marker line or a shaded band.
+              stroke="var(--bg-1)"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            >
+              {m.label}
+              {m.mixed ? '' : ` ${(m.valueMm ?? m.mm).toFixed(2)}`}
+            </text>
+          </g>
+        ))}
+      </svg>
+      {zones.map((z) => (
+        <Tooltip
+          key={z.id}
+          text={z.text}
+          wrapClassName="switch-zone"
+          wrapStyle={{ left: z.x, top: z.y, width: z.w, height: z.h }}
+        >
+          <span className="switch-zone-fill" />
+        </Tooltip>
       ))}
-    </svg>
+      {/* "Pressed", in the lit box itself, in a corner the drawing leaves
+          free while the key is down (it has moved down from there). Always
+          drawn, and shown by the box's own state, so it fades out with the
+          light instead of vanishing before a quick tap can be read. */}
+      <span className="switch-cross-badge" aria-hidden={!down}>
+        {t('act.marker.pressed')}
+      </span>
+    </div>
   );
 }
 

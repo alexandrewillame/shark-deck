@@ -829,16 +829,16 @@ export const fr: Partial<Messages> = {
   'light.perkey.help':
     'Cliquez ou faites glisser sur les touches pour les peindre avec la couleur du pinceau. Rien n’est envoyé au clavier avant d’appuyer sur Appliquer au clavier. Le clavier affiche soit cette configuration, soit un effet Global, jamais les deux.',
   'light.perkey.pick.tip':
-    'Prélève une couleur sur le clavier pour le pinceau. Raccourci : {key}. Échap pour le reposer.',
+    'Prélève une couleur sur le clavier pour le pinceau. Échap pour le reposer.',
   'light.perkey.box.tip':
-    'Tracez un cadre sur le clavier pour peindre chaque touche qu’il touche avec la couleur du pinceau. Raccourci : {key}, ou maintenez Maj ou Ctrl et faites glisser en peignant. Échap pour le reposer.',
+    'Tracez un cadre sur le clavier pour peindre chaque touche qu’il touche avec la couleur du pinceau. Ou maintenez Maj ou Ctrl et faites glisser en peignant. Échap pour le reposer.',
   'light.perkey.clearAll': 'Tout effacer',
   'light.perkey.cancel.tip':
     'Abandonne toutes les modifications depuis la dernière lecture ou application. Annuler permet de les récupérer.',
   'common.undo': 'Annuler',
-  'common.undo.tip': 'Annule la dernière modification. Raccourci : {keys}',
+  'common.undo.tip': 'Annule la dernière modification.',
   'common.redo': 'Rétablir',
-  'common.redo.tip': 'Rétablit la modification annulée. Raccourci : {keys}',
+  'common.redo.tip': 'Rétablit la modification annulée.',
   'saved.defaultName': 'Configuration {n}',
   'saved.name': 'Nom de la configuration',
   'saved.save.tip': 'Enregistre le clavier actuel sous « {name} ».',
@@ -1266,7 +1266,7 @@ export const fr: Partial<Messages> = {
   'remap.pick.hint.mac':
     'Choisissez une touche ci-dessous. Ajoutez un modificateur pour envoyer une combinaison — Option droite + 8, par exemple. Appliquer l’écrit sur le clavier.',
   'light.perkey.box.tip.mac':
-    'Tracez un cadre sur le clavier pour peindre chaque touche qu’il touche avec la couleur du pinceau. Raccourci : {key}, ou maintenez Maj ou ⌘ et faites glisser en peignant. Échap pour le reposer.',
+    'Tracez un cadre sur le clavier pour peindre chaque touche qu’il touche avec la couleur du pinceau. Ou maintenez Maj ou ⌘ et faites glisser en peignant. Échap pour le reposer.',
   'as.scan.steam': 'Analyser la bibliothèque Steam',
   'set.mouse.openFailed':
     'Réglages de la souris introuvables pour ce bureau. Ouvrez-les plutôt depuis les paramètres du système.',
@@ -1598,4 +1598,20 @@ export const fr: Partial<Messages> = {
   'light.swatch.periwinkle': 'Pervenche',
   'light.swatch.lavender': 'Lavande',
   'light.swatch.orchid': 'Orchidée',
+  'act.default': 'Par défaut : {value}',
+  'profile.compare.copying': 'Copie de {what} vers {to}…',
+  'profile.compare.checking': 'Relecture des deux profils pour vérifier la copie…',
+  'profile.compare.copiedTo': '{what} copié vers {to} : désormais identique des deux côtés.',
+  'profile.compare.copyFailed': '{what} n’a pas été copié vers {to}.',
+  'profile.compare.copied': 'Copié',
+  'profile.compare.keyDefault': 'Par défaut',
+  'profile.compare.keyModified': 'Modifié',
+  'profile.compare.nowSame': 'Désormais identique des deux côtés',
+  'profile.compare.copyAllKeysTo': 'Copier {field} de chaque touche de {from} vers {to}',
+  'profile.compare.confirmKeysBody':
+    'Le réglage {field} des {n} touches qui diffèrent est remplacé sur {to}. Pour copier une seule touche, utilisez les flèches de sa propre ligne.',
+  'profile.compare.confirmKeysOk': 'Copier les {n} touches',
+  'profile.compare.everything': 'Tout',
+  'act.marker.pressed': 'Appuyée',
+  'act.legend': 'Légende',
 };

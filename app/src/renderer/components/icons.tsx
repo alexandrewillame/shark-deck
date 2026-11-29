@@ -34,6 +34,8 @@ export type IconName =
   | 'copy'
   | 'copyRight'
   | 'copyLeft'
+  | 'copyAllRight'
+  | 'copyAllLeft'
   | 'compare'
   | 'check'
   | 'batteryCharging'
@@ -253,6 +255,24 @@ const PATHS: Record<IconName, JSX.Element> = {
       <rect x="4.25" y="5.25" width="7" height="8.25" rx="1.25" />
       <path d="M8.75 5.25V3.5a1.25 1.25 0 0 0-1.25-1.25H3A1.25 1.25 0 0 0 1.75 3.5v5.75A1.25 1.25 0 0 0 3 10.5h1.25" />
       <path d="M11.9 9.4h3M13.4 7.8l1.6 1.6-1.6 1.6" />
+    </g>
+  ),
+  /* A whole section's copy: the same sheets, with a DOUBLE chevron — "all of
+     it", where the single one beside each key is that key alone. The
+     comparator draws the two one above the other, and they read as one
+     button (the owner's report, 11-27). */
+  copyAllRight: (
+    <>
+      <rect x="3.25" y="5.25" width="6.5" height="8.25" rx="1.25" />
+      <path d="M7.25 5.25V3.5A1.25 1.25 0 0 0 6 2.25H2A1.25 1.25 0 0 0 .75 3.5v5.75A1.25 1.25 0 0 0 2 10.5h1.25" />
+      <path d="M10.9 7.6l1.8 1.8-1.8 1.8M13.4 7.6l1.8 1.8-1.8 1.8" />
+    </>
+  ),
+  copyAllLeft: (
+    <g transform="matrix(-1 0 0 1 16 0)">
+      <rect x="3.25" y="5.25" width="6.5" height="8.25" rx="1.25" />
+      <path d="M7.25 5.25V3.5A1.25 1.25 0 0 0 6 2.25H2A1.25 1.25 0 0 0 .75 3.5v5.75A1.25 1.25 0 0 0 2 10.5h1.25" />
+      <path d="M10.9 7.6l1.8 1.8-1.8 1.8M13.4 7.6l1.8 1.8-1.8 1.8" />
     </g>
   ),
   /* Two columns side by side with a divider: the profile-compare table, which

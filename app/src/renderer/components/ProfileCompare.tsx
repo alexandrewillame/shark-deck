@@ -7,16 +7,21 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import type { LiveDevice } from '@shared/types/live';
+import type { LiveDevice, WriteResult } from '@shared/types/live';
 import type { ProfileField, ProfileSnapshots } from '@shared/types/profiles';
+import type { MagneticKeySettings } from '@shared/types/keyboard-settings';
 import type { MessageKey, TFunc } from '@shared/i18n';
+import { releaseDefaultFor } from '@shared/keyboard-travel';
 import { ConfirmDialog } from './common';
 import { Icon } from './icons';
 import {
+  blockNow,
   diffField,
+  inBoardOrder,
   keyBlocks,
   keyNames,
   planKeyCopy,
+  type BoardDefaults,
   type DiffRow,
   type FieldDiff,
   type KeyCopyField,
@@ -27,6 +32,7 @@ import { dropDeviceCache, sd, useDeviceBusy, useWrite } from '../tabs/common';
 import { useT } from '../state/i18n';
 import { useStore } from '../state/store';
 import { slotLabel } from '../state/ui';
+import { isFactoryDefault } from '../tabs/keyboard/magneticSelection';
 
 /** Up to this many keys differ in their actuation, each opens on its
  *  settings; past it, the section opens as the list of keys, each a click
@@ -41,6 +47,27 @@ interface KeyRef {
   index: number;
   name: string;
   field: KeyCopyField;
+}
+
+/** A key copied since the dialog opened, and the pair it was copied between. */
+interface CopiedKey {
+  field: KeyCopyField;
+  index: number;
+  /** The settings that differed when it was copied (an actuation key's). */
+  props: string[];
+  pair: [number, number];
+}
+
+/** A key's block, and whether it is shown because it was just copied. */
+type ShownBlock = KeyDiffBlock & { copied?: boolean };
+
+/** A copy under way: what, into which profile, and where it is at. */
+interface Working {
+  what: string;
+  to: number;
+  phase: 'write' | 'read';
+  /** The one key being copied, whose arrows give way to a spinner. */
+  key?: { field: ProfileField; index: number };
 }
 
 type Confirm =
@@ -117,10 +144,44 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
   const [keysOpen, setKeysOpen] = useState<boolean | null>(null);
   const [keysToggled, setKeysToggled] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  /**
+   * The copy under way, and the last one's outcome, on a line of the dialog's
+   * own. A copy is a write and then a whole re-read of every profile — seconds
+   * — and the dialog showed nothing for it: the owner copied Esc and "it was
+   * like nothing was happening" (11-27).
+   */
+  const [working, setWorking] = useState<Working | null>(null);
+  const [outcome, setOutcome] = useState<{ what: string; to: number; ok: boolean } | null>(null);
+  /**
+   * Keys copied since the dialog opened. A copied key no longer differs, so it
+   * left the table — and the copy looked like it had removed the key rather
+   * than matched it. It stays, marked, with both profiles' values (now the
+   * same), until the dialog closes.
+   */
+  const [copied, setCopied] = useState<CopiedKey[]>([]);
+  /** What "default" is on this board: its release differs (`releaseDefaultFor`). */
+  const board: BoardDefaults = useMemo(
+    () => ({ releaseMm: releaseDefaultFor(device.ui.magnetic) }),
+    [device.ui.magnetic],
+  );
 
   const count = device.ui.profileCount || 4;
   const [left, setLeft] = useState(device.activeProfile ?? 1);
   const [right, setRight] = useState(((device.activeProfile ?? 1) % count) + 1);
+  /**
+   * Picking, in one column, the profile the other one shows swaps the two:
+   * from "2 with 1", choosing 1 on the left means "1 with 2" — the other way
+   * round. Comparing a profile with itself, and being told they are the same,
+   * is never what was meant (the owner's report, 2026-11-29).
+   */
+  const pickLeft = (n: number) => {
+    if (n === right) setRight(left);
+    setLeft(n);
+  };
+  const pickRight = (n: number) => {
+    if (n === left) setLeft(right);
+    setRight(n);
+  };
 
   // The sweep is one long call, so its only sign of life is this. Subscribed
   // before it starts, and filtered by device: two config windows can be open.
@@ -159,18 +220,43 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
     return () => document.removeEventListener('keydown', onKey);
   }, [confirm]);
 
+  /**
+   * One copy, start to end: the write, then the re-read the table is redrawn
+   * from — each shown on the status line — then its outcome. True when the
+   * write went through.
+   */
+  const copying = async (
+    what: string,
+    to: number,
+    write: () => Promise<WriteResult>,
+    key?: Working['key'],
+  ): Promise<boolean> => {
+    setOutcome(null);
+    setWorking({ what, to, phase: 'write', key });
+    let ok = false;
+    try {
+      const r = await whileBusy(t('profile.compare.writing'), () =>
+        run(`${what} → ${slotLabel(device, to, t)}`, write),
+      );
+      ok = !!r?.ok;
+      if (to === device.activeProfile) touchedActive.current = true;
+      // Re-read rather than patching the table: a copy can partly fail (a
+      // field with no single-shot writer is reported, not written), so the
+      // only honest "what is on the board now" is another look at the board.
+      setWorking({ what, to, phase: 'read', key });
+      await load();
+    } finally {
+      setWorking(null);
+    }
+    setOutcome({ what, to, ok });
+    return ok;
+  };
+
   const doCopy = async (from: number, to: number, field?: ProfileField) => {
     setConfirm(null);
-    await whileBusy(t('profile.compare.writing'), () =>
-      run(slotLabel(device, to, t), () =>
-        sd.copyProfile(device.id, from, to, field ? [field] : undefined),
-      ),
+    await copying(field ? fieldName(field) : t('profile.compare.everything'), to, () =>
+      sd.copyProfile(device.id, from, to, field ? [field] : undefined),
     );
-    if (to === device.activeProfile) touchedActive.current = true;
-    // Re-read rather than patching the table: a copy can partly fail (a field
-    // with no single-shot writer is reported, not written), so the only honest
-    // "what is on the board now" is another look at the board.
-    await load();
   };
 
   const layout = device.ui.keyMatrix?.layout;
@@ -197,19 +283,34 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
       return;
     }
     setConfirm(null);
-    await whileBusy(t('profile.compare.writing'), () =>
-      run(`${key.name} → ${slotLabel(device, to, t)}`, () =>
-        sd.copyProfileKeys(device.id, from, to, plan.copy),
-      ),
+    // What each key copied differed in, taken before the table is redrawn
+    // without it: the kept row shows those settings, now equal.
+    const before = blocksOf.get(key.field) ?? [];
+    const kept: CopiedKey[] = plan.keys.map((index) => ({
+      field: key.field,
+      index,
+      props: (before.find((b) => b.index === index)?.rows ?? [])
+        .map((r) => r.prop)
+        .filter((p): p is string => !!p),
+      pair: [left, right],
+    }));
+    const ok = await copying(
+      `${key.name} · ${fieldName(key.field)}`,
+      to,
+      () => sd.copyProfileKeys(device.id, from, to, plan.copy),
+      { field: key.field, index: key.index },
     );
-    if (to === device.activeProfile) touchedActive.current = true;
-    await load();
+    if (ok)
+      setCopied((c) => [
+        ...c.filter((x) => !kept.some((k) => k.field === x.field && k.index === x.index)),
+        ...kept,
+      ]);
   };
 
   const names = useMemo(() => keyNames(layout), [layout]);
   const diffs = useMemo(
-    () => (snap ? diffPair(snap, left, right, names, t) : []),
-    [snap, left, right, names, t],
+    () => (snap ? diffPair(snap, left, right, names, t, board) : []),
+    [snap, left, right, names, t, board],
   );
   const fieldName = (f: ProfileField) => t(`pf.${f}` as MessageKey);
 
@@ -223,6 +324,35 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diffs, layout]);
   const actuationKeys = blocksOf.get('magnetic')?.length ?? 0;
+
+  const samePair = (c: CopiedKey) =>
+    (c.pair[0] === left && c.pair[1] === right) || (c.pair[0] === right && c.pair[1] === left);
+  const hasCopied = (f: ProfileField) => copied.some((c) => c.field === f && samePair(c));
+  /** A section's keys: those that differ, and those copied (now the same). */
+  const shownBlocks = (field: ProfileField): ShownBlock[] => {
+    const live: ShownBlock[] = blocksOf.get(field) ?? [];
+    if (!isKeyCopy(field) || !snap) return live;
+    const extra: ShownBlock[] = [];
+    for (const c of copied) {
+      if (c.field !== field || !samePair(c) || live.some((b) => b.index === c.index)) continue;
+      const b = blockNow(snap, layout, c.index, left, right, field, c.props, names, t, board);
+      if (b?.rows.length) extra.push({ ...b, copied: true });
+    }
+    return extra.length ? inBoardOrder([...live, ...extra], layout) : live;
+  };
+  /** The sections drawn: what differs, and what a copy has just made the same. */
+  const sections = diffs.filter((d) => (!d.same && !d.unread) || hasCopied(d.field));
+  /**
+   * Whether a key is at this board's defaults on a profile — on its line, so
+   * which side was changed shows without opening it. Null for no record.
+   */
+  const keyStateOf = (slot: number, index: number): 'default' | 'modified' | null => {
+    const e = layout?.[index];
+    const list = snap?.slots.find((s) => s.slot === slot)?.values.magnetic as
+      MagneticKeySettings[] | null | undefined;
+    const k = e ? list?.find((x) => x.row === e.row && x.col === e.col) : undefined;
+    return k ? (isFactoryDefault(k, board.releaseMm) ? 'default' : 'modified') : null;
+  };
 
   // Whether keys open on their settings is settled by the first comparison
   // drawn, and then kept: a copy that brings the count under the line must not
@@ -302,48 +432,83 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
   /**
    * The gutter between the two profiles: the arrow on each side copies INTO
    * that side's profile — left into the left one, right into the right.
+   *
+   * A section's arrows copy all of it, a key's only that key, and the two sat
+   * one above the other drawn alike (the owner's report, 11-27): a section's
+   * are filled in the accent with a double arrow, a key's stay plain.
+   * `keys`: a section of keys, whose arrows say "every key's".
    */
-  const arrows = (what: string, toLeft: () => void, toRight: () => void) => {
-    const intoLeft = t('profile.compare.copyFieldTo', {
-      field: what,
-      from: rightName,
-      to: leftName,
-    });
-    const intoRight = t('profile.compare.copyFieldTo', {
-      field: what,
-      from: leftName,
-      to: rightName,
-    });
+  const arrows = (
+    what: string,
+    toLeft: () => void,
+    toRight: () => void,
+    section?: { keys: boolean },
+  ) => {
+    const say = section?.keys ? 'profile.compare.copyAllKeysTo' : 'profile.compare.copyFieldTo';
+    const intoLeft = t(say, { field: what, from: rightName, to: leftName });
+    const intoRight = t(say, { field: what, from: leftName, to: rightName });
+    const cls = section ? 'btn-icon cmp-copy-all' : 'btn-icon';
     return (
       <>
         <button
           type="button"
-          className="btn-icon"
+          className={cls}
           title={intoLeft}
           aria-label={intoLeft}
+          disabled={!!working}
           onClick={toLeft}
         >
-          <Icon name="copyLeft" size={14} />
+          <Icon name={section ? 'copyAllLeft' : 'copyLeft'} size={14} />
         </button>
         <button
           type="button"
-          className="btn-icon"
+          className={cls}
           title={intoRight}
           aria-label={intoRight}
+          disabled={!!working}
           onClick={toRight}
         >
-          <Icon name="copyRight" size={14} />
+          <Icon name={section ? 'copyAllRight' : 'copyRight'} size={14} />
         </button>
       </>
     );
   };
-  /** A key's arrows, for one setting: "Esc · Actuation". */
-  const keyArrows = (key: KeyRef) =>
-    arrows(
-      `${key.name} · ${fieldName(key.field)}`,
-      () => void copyKey(key, right, left),
-      () => void copyKey(key, left, right),
+  /**
+   * A key's arrows, for one setting: "Esc · Actuation". While that key is
+   * being copied, a spinner; once copied, a check — there is nothing left to
+   * copy between the two.
+   */
+  const keyArrows = (key: KeyRef, done?: boolean) =>
+    working?.key?.field === key.field && working.key.index === key.index ? (
+      <span
+        className="spinner cmp-copy-spin"
+        role="status"
+        aria-label={t('profile.compare.writing')}
+      />
+    ) : done ? (
+      <span className="cmp-copied">
+        <Icon name="check" size={11} />
+        {t('profile.compare.copied')}
+      </span>
+    ) : (
+      arrows(
+        `${key.name} · ${fieldName(key.field)}`,
+        () => void copyKey(key, right, left),
+        () => void copyKey(key, left, right),
+      )
     );
+
+  /**
+   * How many keys a section's copy replaces, when it is a section of keys —
+   * said in its confirmation, and on its button, because the section's arrows
+   * sit right above a key's and copying all of them for one would be easy to
+   * do by mistake (the owner's request, 11-27). 0 for anything else.
+   */
+  const confirmKeys = (c: Confirm): number => {
+    const n = c.kind === 'field' ? (blocksOf.get(c.field)?.length ?? 0) : 0;
+    // One key: the section's copy is that key's, and the plain question says it.
+    return n > 1 ? n : 0;
+  };
 
   const confirmTitle = (c: Confirm): string => {
     const to = slotLabel(device, c.to, t);
@@ -384,53 +549,66 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
   );
 
   /** A section's own line: its name, how much differs, its arrows. */
-  const sectionHead = (d: FieldDiff, canOpen: boolean, open: boolean) => (
-    <tr
-      className={canOpen ? 'cmp-row cmp-toggle' : 'cmp-row'}
-      onClick={canOpen ? toggleRow(() => toggleField(d.field)) : undefined}
-    >
-      <th scope="row">
-        {canOpen ? (
-          <button
-            type="button"
-            className="cmp-disclose"
-            aria-expanded={open}
-            aria-label={open ? t('profile.compare.collapse') : t('profile.compare.expand')}
-            onClick={() => toggleField(d.field)}
-          >
-            {/* One glyph, rotated — a disclosure triangle that turns is the
+  const sectionHead = (d: FieldDiff, canOpen: boolean, open: boolean) => {
+    const differs = !d.same && !d.unread;
+    return (
+      <tr
+        className={canOpen ? 'cmp-row cmp-toggle' : 'cmp-row'}
+        onClick={canOpen ? toggleRow(() => toggleField(d.field)) : undefined}
+      >
+        <th scope="row">
+          {canOpen ? (
+            <button
+              type="button"
+              className="cmp-disclose"
+              aria-expanded={open}
+              aria-label={open ? t('profile.compare.collapse') : t('profile.compare.expand')}
+              onClick={() => toggleField(d.field)}
+            >
+              {/* One glyph, rotated — a disclosure triangle that turns is the
                 convention, and it keeps the two states from drifting into two
                 drawings. */}
-            <span className={`cmp-caret ${open ? 'is-open' : ''}`}>
-              <Icon name="chevronRight" size={11} />
-            </span>
-            {fieldName(d.field)}
-          </button>
-        ) : (
-          <span className="cmp-nodisclose">{fieldName(d.field)}</span>
-        )}
-      </th>
-      {/* A scalar puts its two values under the two profile columns, where
+              <span className={`cmp-caret ${open ? 'is-open' : ''}`}>
+                <Icon name="chevronRight" size={11} />
+              </span>
+              {fieldName(d.field)}
+            </button>
+          ) : (
+            <span className="cmp-nodisclose">{fieldName(d.field)}</span>
+          )}
+        </th>
+        {/* A scalar puts its two values under the two profile columns, where
           they line up with the headers. Anything with lines under it has no
           single value, so its summary sits in the first. */}
-      <td className="cmp-v cmp-a">
-        {d.unit === 'value' ? d.a : <span className="cmp-headline">{headline(d)}</span>}
-      </td>
-      <td className="cmp-copy">
-        {arrows(
-          fieldName(d.field),
-          () => setConfirm({ kind: 'field', from: right, to: left, field: d.field }),
-          () => setConfirm({ kind: 'field', from: left, to: right, field: d.field }),
-        )}
-      </td>
-      <td className="cmp-v cmp-b">{d.unit === 'value' ? d.b : null}</td>
-    </tr>
-  );
+        <td className="cmp-v cmp-a">
+          {!differs ? (
+            // Only copied keys left in it: the copy made the two the same.
+            <span className="cmp-headline">{t('profile.compare.nowSame')}</span>
+          ) : d.unit === 'value' ? (
+            d.a
+          ) : (
+            <span className="cmp-headline">{headline(d)}</span>
+          )}
+        </td>
+        <td className="cmp-copy">
+          {differs &&
+            arrows(
+              fieldName(d.field),
+              () => setConfirm({ kind: 'field', from: right, to: left, field: d.field }),
+              () => setConfirm({ kind: 'field', from: left, to: right, field: d.field }),
+              { keys: d.unit === 'key' },
+            )}
+        </td>
+        <td className="cmp-v cmp-b">{differs && d.unit === 'value' ? d.b : null}</td>
+      </tr>
+    );
+  };
 
   /** One section, as the run of `<tbody>`s it draws. */
   const section = (d: FieldDiff) => {
     const open = !collapsed.has(d.field);
-    const blocks = blocksOf.get(d.field);
+    const blocks: ShownBlock[] | undefined =
+      d.unit === 'key' || hasCopied(d.field) ? shownBlocks(d.field) : undefined;
     if (!blocks) {
       // Per setting: a line per difference under the section's own.
       return (
@@ -451,7 +629,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
             blocks.map((b) => {
               const r = b.rows[0]!;
               return (
-                <tr key={b.index} className="cmp-keyline">
+                <tr key={b.index} className={b.copied ? 'cmp-keyline is-copied' : 'cmp-keyline'}>
                   <th scope="row">
                     <span className="cmp-keycap">{b.name}</span>
                   </th>
@@ -459,7 +637,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                     <Val text={r.a} color={r.aColor} isDefault={r.aDefault} t={t} />
                   </td>
                   <td className="cmp-copy">
-                    {field && keyArrows({ index: b.index, name: b.name, field })}
+                    {field && keyArrows({ index: b.index, name: b.name, field }, b.copied)}
                   </td>
                   <td className="cmp-b">
                     <Val text={r.b} color={r.bColor} isDefault={r.bDefault} t={t} />
@@ -481,7 +659,9 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
             return (
               <tbody
                 key={`${d.field}-${b.index}`}
-                className={n % 2 ? 'cmp-keyblock is-banded' : 'cmp-keyblock'}
+                className={['cmp-keyblock', n % 2 ? 'is-banded' : '', b.copied ? 'is-copied' : '']
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 <tr
                   className="cmp-keyhead cmp-toggle"
@@ -498,18 +678,27 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                         <Icon name="chevronRight" size={11} />
                       </span>
                       <span className="cmp-keycap">{b.name}</span>
-                      <span className="cmp-count">
-                        {b.rows.length === 1
-                          ? t('profile.compare.diffOne')
-                          : t('profile.compare.diffSettings', { n: b.rows.length })}
-                      </span>
+                      {!b.copied && (
+                        <span className="cmp-count">
+                          {b.rows.length === 1
+                            ? t('profile.compare.diffOne')
+                            : t('profile.compare.diffSettings', { n: b.rows.length })}
+                        </span>
+                      )}
                     </button>
                   </th>
-                  <td className="cmp-a" />
-                  <td className="cmp-copy">
-                    {keyArrows({ index: b.index, name: b.name, field: 'magnetic' })}
+                  {/* Whether the key is at the defaults on each profile, on its
+                      own line: which side was changed shows without opening
+                      it (the owner's request, 11-27). */}
+                  <td className="cmp-a">
+                    <KeyState state={keyStateOf(left, b.index)} t={t} />
                   </td>
-                  <td className="cmp-b" />
+                  <td className="cmp-copy">
+                    {keyArrows({ index: b.index, name: b.name, field: 'magnetic' }, b.copied)}
+                  </td>
+                  <td className="cmp-b">
+                    <KeyState state={keyStateOf(right, b.index)} t={t} />
+                  </td>
                 </tr>
                 {kOpen &&
                   b.rows.map((r, i) =>
@@ -552,7 +741,21 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
       }}
     >
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-        <h4>{t('profile.compare')}</h4>
+        {/* Closed by the cross at the top right, as a window is — a "Done"
+            at the bottom of a long table was below the fold (the owner's
+            request, 11-27). */}
+        <div className="modal-head">
+          <h4>{t('profile.compare')}</h4>
+          <button
+            type="button"
+            className="btn icon-only modal-close"
+            aria-label={t('win.close')}
+            title={t('win.close')}
+            onClick={close}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
 
         {/* Which two, always visible — it is the thing every row below is
             relative to, and what makes a copy direction unambiguous. */}
@@ -563,7 +766,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
             value={left}
             disabled={!snap}
             aria-label={t('profile.compare.between')}
-            onChange={(e) => setLeft(Number(e.target.value))}
+            onChange={(e) => pickLeft(Number(e.target.value))}
           >
             {optionsAgainst(right).map((o) => (
               <option key={o.value} value={o.value}>
@@ -577,7 +780,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
             value={right}
             disabled={!snap}
             aria-label={t('profile.compare.with')}
-            onChange={(e) => setRight(Number(e.target.value))}
+            onChange={(e) => pickRight(Number(e.target.value))}
           >
             {optionsAgainst(left).map((o) => (
               <option key={o.value} value={o.value}>
@@ -626,7 +829,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
               <p className="cmp-summary">
                 {changed.length ? summary : t('profile.compare.allSame')}
               </p>
-              {actuationKeys > 1 && !collapsed.has('magnetic') && (
+              {actuationKeys > 1 && !collapsed.has('magnetic') && !working && (
                 <button
                   type="button"
                   className="btn-link"
@@ -641,13 +844,41 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                 </button>
               )}
             </div>
+            {/* A copy under way, then its outcome, until the next or the
+                dialog closes. The copied keys stay in the table, marked. */}
+            {(working || outcome) && (
+              <p
+                className={`cmp-status ${working ? '' : outcome!.ok ? 'is-ok' : 'is-failed'}`}
+                role="status"
+                aria-live="polite"
+              >
+                {working ? (
+                  <span className="spinner" aria-hidden="true" />
+                ) : (
+                  <Icon name={outcome!.ok ? 'check' : 'warning'} size={13} />
+                )}
+                <span>
+                  {working
+                    ? working.phase === 'write'
+                      ? t('profile.compare.copying', {
+                          what: working.what,
+                          to: slotLabel(device, working.to, t),
+                        })
+                      : t('profile.compare.checking')
+                    : t(outcome!.ok ? 'profile.compare.copiedTo' : 'profile.compare.copyFailed', {
+                        what: outcome!.what,
+                        to: slotLabel(device, outcome!.to, t),
+                      })}
+                </span>
+              </p>
+            )}
             {/* The SCROLLPORT is this wrapper, not the table. Putting
                 `overflow` on the table itself needs `display: block` on it and
                 `display: table` back on thead/tbody, which stops it being a
                 table for sizing and lets the notes below overlap it.
                 Not drawn at all when nothing differs: a header with no rows
                 under it read as a table that failed to load. */}
-            <div className="cmp-scroll" hidden={!changed.length}>
+            <div className="cmp-scroll" hidden={!sections.length}>
               <table className="cmp-table has-copy">
                 <colgroup>
                   <col className="cmp-c-setting" />
@@ -663,7 +894,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                     <th className="cmp-b">{rightName}</th>
                   </tr>
                 </thead>
-                {changed.map(section)}
+                {sections.map(section)}
                 {/* "Copy all", under the column it copies TO — like the
                     per-key arrows, each points outward at its own side. In
                     the table's own footer, so it shares the columns exactly.
@@ -678,6 +909,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                       <td className="cmp-a">
                         <button
                           className="btn"
+                          disabled={!!working}
                           onClick={() => setConfirm({ kind: 'all', from: right, to: left })}
                           title={t('profile.compare.copyAllTo', { from: rightName, to: leftName })}
                         >
@@ -689,6 +921,7 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                       <td className="cmp-b">
                         <button
                           className="btn"
+                          disabled={!!working}
                           onClick={() => setConfirm({ kind: 'all', from: left, to: right })}
                           title={t('profile.compare.copyAllTo', { from: leftName, to: rightName })}
                         >
@@ -703,12 +936,6 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
             </div>
           </>
         )}
-
-        <div className="modal-actions">
-          <button className="btn" onClick={close}>
-            {t('common.done')}
-          </button>
-        </div>
       </div>
 
       {confirm && (
@@ -721,6 +948,17 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
                   partners: confirm.partners.join(', '),
                   from: slotLabel(device, confirm.from, t),
                 })
+              : confirmKeys(confirm)
+                ? t('profile.compare.confirmKeysBody', {
+                    field: fieldName((confirm as { field: ProfileField }).field),
+                    n: confirmKeys(confirm),
+                    to: slotLabel(device, confirm.to, t),
+                  })
+                : undefined
+          }
+          confirmLabel={
+            confirmKeys(confirm)
+              ? t('profile.compare.confirmKeysOk', { n: confirmKeys(confirm) })
               : undefined
           }
           onResolve={(ok) => {
@@ -748,10 +986,13 @@ function diffPair(
   b: number,
   names: KeyNames,
   t?: TFunc,
+  board?: BoardDefaults,
 ): FieldDiff[] {
   const x = snap.slots.find((s) => s.slot === a);
   const y = snap.slots.find((s) => s.slot === b);
-  return snap.fields.map((f) => diffField(f, x?.values[f] ?? null, y?.values[f] ?? null, names, t));
+  return snap.fields.map((f) =>
+    diffField(f, x?.values[f] ?? null, y?.values[f] ?? null, names, t, board),
+  );
 }
 
 /**
@@ -775,6 +1016,23 @@ function distance(snap: ProfileSnapshots, a: number, b: number, names: KeyNames)
     }
   }
   return { keys: keys.size, keyTotal: keys.size ? keyTotal : 0, settings };
+}
+
+/** A key at the defaults on a profile, or changed from them — on the key's
+ *  line, so it reads with the line closed. */
+function KeyState({
+  state,
+  t,
+}: {
+  state: 'default' | 'modified' | null;
+  t: ReturnType<typeof useT>;
+}) {
+  if (!state) return null;
+  return (
+    <span className={`cmp-state is-${state}`}>
+      {t(state === 'default' ? 'profile.compare.keyDefault' : 'profile.compare.keyModified')}
+    </span>
+  );
 }
 
 /** A detail value: a swatch when it is a colour, and a note when it is still

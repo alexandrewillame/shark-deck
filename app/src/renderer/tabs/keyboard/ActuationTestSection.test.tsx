@@ -61,3 +61,30 @@ describe('the Test view, when the stream does not run', () => {
     expect(sdMock.stopTravelStream).toHaveBeenCalledWith('kb', expect.any(Number));
   });
 });
+
+describe('the Test view, judging a press', () => {
+  it('holds a key whose release point is deeper than its actuation (the R85 HE default)', async () => {
+    sdMock.startTravelStream.mockResolvedValue({ ok: true });
+    const settings = new Map([
+      [
+        9,
+        { row: 0, col: 0, actuationMm: 2.0, releaseMm: 2.8, rapidTrigger: false, mode: 'normal' },
+      ],
+    ]) as never;
+    render(<ActuationTestSection device={device} settings={settings} />);
+    await waitFor(() => expect(travel()).toBeTruthy());
+    const sample = (mm: number) =>
+      act(() => travel()!({ id: 'kb', raw: '', keys: [{ slot: 9, mm }], complete: true }));
+    sample(2.1);
+    sample(2.5);
+    // Still held between the two points: it counts as actuated.
+    await screen.findByText(/Actuated:\s*A/);
+    sample(1.5);
+    // Up past both: no key named, and the pill hidden — kept in its place so
+    // the heading does not change height (the owner's report, 11-29).
+    await waitFor(() => expect(screen.queryByText(/Actuated:\s*A/)).toBeNull());
+    expect(document.querySelector('.act-test-status .pill')?.classList.contains('is-idle')).toBe(
+      true,
+    );
+  });
+});
