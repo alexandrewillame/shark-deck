@@ -183,8 +183,12 @@ describe.skipIf(process.platform === 'win32')('running the script', () => {
     featureIds: [],
   };
 
+  /** One fake /sys for every test that reads it: its links cannot be made twice. */
+  let fakeSys: string | undefined;
+  const sys = () => (fakeSys ??= sysfs());
+
   it('reports a Linux device from /sys, without its serial number or another brand', () => {
-    const report = run({ SHARKDECK_SYS: sysfs(), SHARKDECK_OS: 'Linux' });
+    const report = run({ SHARKDECK_SYS: sys(), SHARKDECK_OS: 'Linux' });
     expect(report).not.toContain('SECRET-123');
     expect(report).not.toContain('046D');
     expect(report).toContain('reports a serial number: yes');
@@ -200,6 +204,56 @@ describe.skipIf(process.platform === 'win32')('running the script', () => {
     });
     expect(r.devices[0]!.interfaces).toEqual([{ interface: 2, ...expected }]);
     expect(r.recording).toBeUndefined();
+    // Nothing passed: no answer to write, and none made up.
+    expect(r.devices[0]!.identify).toBeNull();
+  });
+
+  /**
+   * This script cannot ask a device its model; the app hands it the answer
+   * the device gave Shark Deck (issue #4: an R11 ULTRA's report came with
+   * none, the one thing it was for).
+   */
+  it('writes in what the named device answered Shark Deck', () => {
+    sh(['--device', '1d57:fa65', '--no-record', '--hub-model', '124,13,5'], {
+      SHARKDECK_SYS: sys(),
+      SHARKDECK_OS: 'Linux',
+    });
+    const report = readFileSync(join(out, 'SharkDeck-device-report-1D57-FA65.txt'), 'utf8');
+    expect(report).toContain('what it answered Shark Deck: cid 124, mid 13, link 5');
+    expect(parseDeviceReport(report).devices[0]!.identify).toEqual({
+      asked: true,
+      by: 'Shark Deck',
+      cid: 124,
+      mid: 13,
+      link: 5,
+    });
+    sh(['--device', '1D57:FA65', '--no-record', '--model-id', '3123'], {
+      SHARKDECK_SYS: sys(),
+      SHARKDECK_OS: 'Linux',
+    });
+    const board = readFileSync(join(out, 'SharkDeck-device-report-1D57-FA65.txt'), 'utf8');
+    expect(parseDeviceReport(board).devices[0]!.identify).toEqual({
+      asked: true,
+      by: 'Shark Deck',
+      modelId: 3123,
+    });
+  });
+
+  it('takes the answer as plain numbers only, before anything is read', () => {
+    for (const bad of [
+      ['--model-id', '12a'],
+      ['--model-id', '70000'],
+      ['--model-id', '0123'],
+      ['--hub-model', '124,13'],
+      ['--hub-model', '124,13,5,1'],
+      ['--hub-model', '1,2,300'],
+      ['--hub-model', '1,"x",3'],
+    ]) {
+      expect(
+        () => sh(bad, { SHARKDECK_SYS: sys(), SHARKDECK_OS: 'Linux' }),
+        bad.join(' '),
+      ).toThrow();
+    }
   });
 
   it('reports a macOS device from ioreg, its own properties only', () => {

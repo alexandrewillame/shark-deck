@@ -42,6 +42,10 @@ export interface ReportDevice {
   interfaces: ReportInterface[];
   identify: {
     asked: boolean;
+    /** Who asked, when not the tool itself: "Shark Deck", which hands the
+     *  Linux / macOS tool what the device answered it (`--model-id`,
+     *  `--hub-model`). That tool cannot ask a device. */
+    by?: string;
     reply?: string | null;
     why?: string;
     modelId?: number;
@@ -192,9 +196,10 @@ export function triageDevice(dev: ReportDevice, recorded = false): string[] {
     ];
   }
   const answer =
-    ask?.modelId !== undefined
+    (ask?.modelId !== undefined
       ? `model id ${ask.modelId}${ask.firmware ? `, firmware ${ask.firmware}` : ''}`
-      : `cid ${ask?.cid}, mid ${ask?.mid}, link ${ask?.link}`;
+      : `cid ${ask?.cid}, mid ${ask?.mid}, link ${ask?.link}`) +
+    (ask?.by ? `, as ${ask.by} read it` : '');
   // Absent on a hand-written catalogue entry, and meaning `exact` there.
   switch (d.identity ?? 'exact') {
     case 'exact':

@@ -152,3 +152,28 @@ describe('where an identified magnetic board listens for its travel', () => {
     await listening!.stop();
   });
 });
+
+/**
+ * What a device answered when it was identified, kept for the device report
+ * tool: its Linux / macOS version cannot ask a device, and a report without
+ * the answer carried nothing new (issue #4, an R11 ULTRA's).
+ */
+describe('what an identified device answered', () => {
+  beforeEach(() => {
+    bus.length = 0;
+  });
+
+  it('is kept, for the device report tool', async () => {
+    const r85 = board('R85HE', 1);
+    bus.push(r85.settings, r85.travel);
+    const m = new DeviceManager();
+    const { identify } = pendingEntry(m, r85.settings);
+    expect(m.identifiedAs('kb')).toBeNull();
+    await identify();
+    expect(m.identifiedAs('kb')).toEqual({
+      family: 'royuan',
+      modelId: ATTACK_SHARK_R85HE.modelId,
+    });
+    expect(m.identifiedAs('not-here')).toBeNull();
+  });
+});

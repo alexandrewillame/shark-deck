@@ -5,6 +5,7 @@ import { basename, delimiter, join } from 'node:path';
 import { app } from 'electron';
 import type { DeviceDescriptor, RecordingPlan } from '@shared/types/device';
 import type { ReportTarget, UsbHidDevice } from '@shared/types/diagnostics';
+import type { IdentityKey } from './devices/identity-key';
 import { deviceManager } from './devices/manager';
 import { supportPlan } from './devices/support';
 import { enumerate, type HidCandidate } from './hid/transport';
@@ -26,6 +27,20 @@ import { enumerate, type HidCandidate } from './hid/transport';
 
 export type ReportToolOs = 'win32' | 'darwin' | 'linux';
 
+/**
+ * What the device answered Shark Deck when it was identified, as the Linux
+ * and macOS tool's arguments: that tool is a shell script reading what the
+ * system knows, and cannot ask the device (the Windows one asks itself).
+ * Without it, the report for a mouse Shark Deck knows only by its sensor
+ * carried nothing new: the model number was the one thing it was for (an
+ * R11 ULTRA's, issue #4, 2026-11-30).
+ */
+export function answerArgs(key: IdentityKey | null | undefined): string[] {
+  if (key?.family === 'royuan') return ['--model-id', String(key.modelId)];
+  if (key?.family === 'compx-hub') return ['--hub-model', `${key.cid},${key.mid},${key.link}`];
+  return [];
+}
+
 const TOOL = { win32: 'SharkDeck-device-report.bat', unix: 'sharkdeck-device-report.sh' } as const;
 
 const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, '0');
@@ -40,14 +55,20 @@ function stepWords(plan: 'specific' | string[]): string {
  * The tool's arguments for a device: that device by its USB ids, and on
  * Windows and Linux what to record — everything (`--record`), only some steps
  * (`--steps deep,macro,specific`), or the report alone (`--no-record`). macOS
- * has nothing to record with: the report alone.
+ * has nothing to record with: the report alone. On Linux and macOS, what the
+ * device answered Shark Deck (`answerArgs`).
  */
 export function reportToolArgs(
   d: Pick<DeviceDescriptor, 'vid' | 'pid' | 'kind'>,
   plan: RecordingPlan,
   os: ReportToolOs,
+  answered?: IdentityKey | null,
 ): string[] {
-  const args = ['--device', `${hex4(d.vid)}:${hex4(d.pid)}`];
+  const args = [
+    '--device',
+    `${hex4(d.vid)}:${hex4(d.pid)}`,
+    ...(os === 'win32' ? [] : answerArgs(answered)),
+  ];
   if (os === 'darwin') return args;
   if (plan === 'report') return [...args, '--no-record'];
   // What it is, so the recording does not ask: Shark Deck knows.
@@ -141,7 +162,7 @@ export async function openReportTool(deviceId: string): Promise<ReportToolResult
     args = steps;
     preview = true;
   } else {
-    args = reportToolArgs(d, plan.record, os);
+    args = reportToolArgs(d, plan.record, os, deviceManager.identifiedAs(deviceId));
   }
   return launchTool(os, args, preview);
 }

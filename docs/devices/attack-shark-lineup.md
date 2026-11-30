@@ -21,13 +21,14 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 
 <!-- generated:lineup — `npm run lineup` rewrites this block -->
 
-**At a glance:** 🟢 Tested 3 · 🟡 Should work 86 · 🟠 Partial 12 · ⚪ Recognised 6
+**At a glance:** 🟢 Tested 4 · 🟡 Should work 86 · 🟠 Partial 11 · ⚪ Recognised 6
 
 ## Mice
 
 | Status | Model | Sensor | DPI | Notes |
 |---|---|---|---|---|
 | 🟢 Tested | V8 | PAW3950 | 50–42000 |  |
+| 🟢 Tested | X8 PRO | — | 50–40000 | Through its 8K receiver and on its cable. Through the receiver it cannot report its settings: Shark Deck shows what it last sent. On the cable it reads them — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | F1 AIR | PAW3955 | 50–60000 |  |
 | 🟡 Should work | R2 | PAW3950 | 50–42000 |  |
 | 🟡 Should work | R3 | PAW3395 | 50–26000 |  |
@@ -45,7 +46,6 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟠 Partial | RS6 ULTRA | PAW3955 | 50–52000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | V2 AIR | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | V5 | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
-| 🟠 Partial | X8 PRO | — | 50–40000 | Through its 8K receiver and on its cable. Through the receiver it cannot report its settings: Shark Deck shows what it last sent. On the cable it reads them — [more](../protocol/mouse-beken.md). |
 | 🟠 Partial | X8 ULTIMATE / X8 ULTRA | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
 | ⚪ Recognised | M5 ULTRA (Attack Shark or MAMBASNAKE) | — | — | Its USB ids are another brand’s too; shown until one is confirmed. |
 | ⚪ Recognised | R1 / X6 / X3 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |

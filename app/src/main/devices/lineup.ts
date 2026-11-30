@@ -32,12 +32,15 @@ const STATUS: Record<Status, { cell: string; rank: number }> = {
  * Checked on a real unit: frames confirmed, read back, written. The R98 HE is
  * its 3743: an owner's recording matched change for change, then its own
  * settings, key map, magnetism and macros written and read back on one
- * (2026-11-23). Its 3903 has not been on a desk.
+ * (2026-11-23). Its 3903 has not been on a desk. The X8 PRO: driven from its
+ * owners' recordings and logs, and its owner found it working on their unit
+ * with 0.3.11 (issue #1, 2026-11-30).
  */
 const HARDWARE_CHECKED: ReadonlySet<string> = new Set([
   'attack-shark-r85he',
   'attack-shark-r98-he-3743',
   'attack-shark-v8',
+  'attack-shark-x8-pro',
 ]);
 
 interface Row {
@@ -165,7 +168,11 @@ function mouseRows(): Row[] {
     const d = m.pids.map((pid) => bekenDescriptorFor(pid)).find((x) => x && x.driver !== 'no-io');
     if (d) {
       add(
-        d.model === 'attack-shark-x11' ? 'works' : 'partial',
+        HARDWARE_CHECKED.has(d.model)
+          ? 'tested'
+          : d.model === 'attack-shark-x11'
+            ? 'works'
+            : 'partial',
         name,
         d,
         d.model === 'attack-shark-x11'

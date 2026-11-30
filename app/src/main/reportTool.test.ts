@@ -91,6 +91,55 @@ describe('reportToolArgs', () => {
     ]);
   });
 
+  /**
+   * The Linux / macOS tool is a shell script and cannot ask a device its
+   * model: Shark Deck hands it the answer it got (issue #4, an R11 ULTRA's
+   * report with none). The Windows tool asks for itself.
+   */
+  it('hands the Linux and macOS tool what the device answered, and not the Windows one', () => {
+    const mouse = { vid: 0x3554, pid: 0xfb44, kind: 'mouse' as const };
+    const hub = { family: 'compx-hub' as const, cid: 124, mid: 13, link: 5 };
+    expect(reportToolArgs(mouse, 'report', 'linux', hub)).toEqual([
+      '--device',
+      '3554:FB44',
+      '--hub-model',
+      '124,13,5',
+      '--no-record',
+    ]);
+    expect(reportToolArgs(mouse, 'report', 'darwin', hub)).toEqual([
+      '--device',
+      '3554:FB44',
+      '--hub-model',
+      '124,13,5',
+    ]);
+    expect(reportToolArgs(mouse, 'report', 'win32', hub)).toEqual([
+      '--device',
+      '3554:FB44',
+      '--no-record',
+    ]);
+    const board = { vid: 0x3151, pid: 0x5029, kind: 'keyboard' as const };
+    expect(reportToolArgs(board, 'all', 'linux', { family: 'royuan', modelId: 3123 })).toEqual([
+      '--device',
+      '3151:5029',
+      '--model-id',
+      '3123',
+      '--record',
+      '--kind',
+      'keyboard',
+    ]);
+    // Never asked, or a family whose USB ids are its identity: nothing to hand on.
+    expect(reportToolArgs(mouse, 'report', 'linux', null)).toEqual([
+      '--device',
+      '3554:FB44',
+      '--no-record',
+    ]);
+    expect(reportToolArgs(mouse, 'report', 'linux', { family: 'beken', model: 0x55 })).toEqual([
+      '--device',
+      '3554:FB44',
+      '--no-record',
+    ]);
+  });
+
   it('passes only plain words as steps', () => {
     expect(reportToolArgs(X8_PRO, ['deep', 'x & del', 'macro'], 'win32').at(-1)).toBe('deep,macro');
     expect(reportToolArgs(X8_PRO, ['x & del'], 'linux').at(-1)).toBe('specific');

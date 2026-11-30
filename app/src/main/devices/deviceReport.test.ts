@@ -112,6 +112,25 @@ describe('triageDevice', () => {
     expect(lines.join(' ')).toMatch(/mid is not named.*NAMED\[13\]/);
   });
 
+  /**
+   * The Linux / macOS tool cannot ask a device its model, so Shark Deck hands
+   * it what the device answered (issue #4: an R11 ULTRA's report came with
+   * none, the one thing it was for).
+   */
+  it('reads the model a Linux or macOS report carries from Shark Deck, and says so', () => {
+    const lines = triageDevice(
+      device({
+        vid: '3554',
+        pid: 'FB44',
+        product: 'ATTACK SHARK Mouse',
+        family: undefined,
+        identify: { asked: true, by: 'Shark Deck', cid: 124, mid: 13, link: 5 },
+      }),
+    );
+    expect(lines[0]).toContain('cid 124, mid 13, link 5, as Shark Deck read it');
+    expect(lines.join(' ')).toMatch(/mid is not named.*NAMED\[13\]/);
+  });
+
   it('knows another brand on the same chip', () => {
     const lines = triageDevice(
       device({ vid: '3554', pid: 'F517', identify: { asked: true, cid: 7, mid: 1, link: 5 } }),

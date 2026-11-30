@@ -7,6 +7,7 @@
 #   ... --steps deep,macro,specific                   record only the steps whose ids start with
 #                                                     these words ('specific': one thing you choose)
 #   ... --kind mouse | keyboard                       what the device is (else read from how it is connected)
+#   ... --model-id 3123 | --hub-model 124,13,5        what the --device answered Shark Deck (the app passes it)
 #   sh sharkdeck-device-report.sh --preview-steps mouse   walk the recording steps; nothing is recorded
 #
 # Part of Shark Deck (GPL-3.0-or-later): https://github.com/alexandrewillame/shark-deck
@@ -14,7 +15,8 @@
 # The report: the device's USB ids, names and HID layout (its report
 # descriptors), read from what the system already knows - Linux: /sys; macOS:
 # ioreg. Nothing is sent to the device. No serial number, user or computer
-# name goes in it.
+# name goes in it. What the device answered when Shark Deck asked its model
+# goes in too when the app passes it: this script cannot ask a device.
 #
 # The recording (Linux): the official software, which runs on Windows only,
 # runs in a Windows virtual machine the device is passed through to, or with
@@ -44,6 +46,15 @@ RECORD=''
 STEPS=''
 KIND_ARG=''
 PREVIEW=''
+# What the --device answered Shark Deck (--model-id / --hub-model): JSON fields, and in words.
+ANSWER=''
+ANSWER_TEXT=''
+number() { # value, largest: a plain number in range, or nothing
+  case "$1" in
+    0 | [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9] | [1-9][0-9][0-9][0-9][0-9])
+      [ "$1" -le "$2" ] && printf '%s' "$1" ;;
+  esac
+}
 while [ $# -gt 0 ]; do
   case "$1" in
     --device) shift; WANT=$(printf '%s' "${1:-}" | tr 'a-f' 'A-F') ;;
@@ -62,7 +73,21 @@ while [ $# -gt 0 ]; do
     --preview-steps)
       case "${2:-}" in mouse | keyboard) PREVIEW=$2; shift ;; *) PREVIEW=mouse ;; esac
       ;;
-    -h | --help) sed -n '2,9p' "$0"; exit 0 ;;
+    --model-id)
+      shift; v=$(number "${1:-}" 65535)
+      [ -n "$v" ] || { printf '%s\n' '--model-id takes a number, like 3123' >&2; exit 2; }
+      ANSWER="\"modelId\":$v"; ANSWER_TEXT="model id $v"
+      ;;
+    --hub-model)
+      shift; rest="${1:-},"; ANSWER=''; ANSWER_TEXT=''
+      for k in cid mid link; do
+        v=$(number "${rest%%,*}" 255); rest=${rest#*,}
+        [ -n "$v" ] || { printf '%s\n' '--hub-model takes three numbers, like 124,13,5' >&2; exit 2; }
+        ANSWER="$ANSWER${ANSWER:+,}\"$k\":$v"; ANSWER_TEXT="$ANSWER_TEXT${ANSWER_TEXT:+, }$k $v"
+      done
+      [ -z "$rest" ] || { printf '%s\n' '--hub-model takes three numbers, like 124,13,5' >&2; exit 2; }
+      ;;
+    -h | --help) sed -n '2,11p' "$0"; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -1261,6 +1286,7 @@ OUT="$OUT_DIR/SharkDeck-device-report-$fvid-$fpid.txt"
   say "Model, as typed: ${MODEL:-(not given)}"
   cut -d'|' -f1-6 "$FOUND" | sort -u | while IFS='|' read -r vid pid release product maker serial; do
     say "Device $vid:$pid \"$product\" by \"$maker\" - release $release - reports a serial number: $([ "$serial" = 1 ] && echo yes || echo no)"
+    [ -n "$ANSWER" ] && [ "$vid:$pid" = "$WANT" ] && say "  - what it answered Shark Deck: $ANSWER_TEXT"
     grep "^$vid|$pid|" "$FOUND" | while IFS='|' read -r _ _ _ _ _ _ iface transport desc; do
       say "  - interface $iface ($transport): report descriptor of $(( ${#desc} / 2 )) bytes"
     done
@@ -1284,7 +1310,11 @@ OUT="$OUT_DIR/SharkDeck-device-report-$fvid-$fpid.txt"
       printf '%s{"interface":%s,"transport":"%s","reportDescriptor":"%s"}' "$isep" "$iface" "$transport" "$desc"
       isep=','
     done
-    printf '],"identify":null}'
+    if [ -n "$ANSWER" ] && [ "$vid:$pid" = "$WANT" ]; then
+      printf '],"identify":{"asked":true,"by":"Shark Deck",%s}}' "$ANSWER"
+    else
+      printf '],"identify":null}'
+    fi
     sep=','
   done
   printf ']'

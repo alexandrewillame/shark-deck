@@ -111,6 +111,8 @@ interface Entry {
    *  i.e. it has no cheap probe. A *later* null is a dozing device, not an
    *  unsupported driver, so only the first one latches. */
   liveUnsupported: boolean;
+  /** What the device answered when it was identified (see `identifiedAs`). */
+  identified?: IdentityKey;
 }
 
 /** node-hid surfaces hidapi's own text, not a typed error — "cannot open
@@ -803,6 +805,7 @@ export class DeviceManager extends Emitter {
    * fields with the runtime state carried across so the card does not blink.
    */
   private async applyIdentity(e: Entry, key: IdentityKey): Promise<void> {
+    e.identified = key;
     const prev = e.live;
     let next = resolveIdentity({ vid: e.descriptor.vid, pid: e.descriptor.pid }, key);
     const readOnly = isReadOnly(next);
@@ -1904,6 +1907,17 @@ export class DeviceManager extends Emitter {
       this.emit('device:travel', { id: deviceId, raw: '', keys: [], complete: false, ended: true });
     }
     if (notifyDevice) void this.entries.get(deviceId)?.driver.stopTravelStream();
+  }
+
+  /**
+   * What the device answered when it was identified: its model id, or a Hub
+   * mouse's vendor, model and link. Handed to the device report tool, whose
+   * Linux and macOS version reads only what the system knows and cannot ask
+   * (main/reportTool.ts `answerArgs`). Null for a device whose USB ids are
+   * its identity, or that has not answered.
+   */
+  identifiedAs(deviceId: string): IdentityKey | null {
+    return this.entries.get(deviceId)?.identified ?? null;
   }
 
   /**
