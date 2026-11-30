@@ -20,6 +20,7 @@ import { installCrashReporter, reportFatalBootstrap } from './crash';
 import { registerIpc, requestQuitConfirmation, wireWindowChrome } from './ipc';
 import { allowQuit, shouldAskBeforeQuit } from './quitGuard';
 import { windowRelease } from './windowRelease';
+import { quitsWhenClosed } from './closeAction';
 import { deviceManager } from './devices/manager';
 import { switcher } from './profiles/switcher';
 import { captureArmed, stopAllAmbient } from './lighting/ambient';
@@ -300,10 +301,20 @@ function createWindow(): void {
   // calls a method on a destroyed BrowserWindow (this was the crash).
   mainWindow.on('closed', () => {
     mainWindow = null;
-    // With no tray there is no way back to a closed window, so closing it is
-    // quitting — said here rather than left to `window-all-closed`, which
-    // never fires once the switch card's window exists (it is only hidden).
-    if (!trayReady && !appFlags.isQuitting) app.quit();
+    // Closed for real is quitting: with no tray there is no way back, and
+    // with "Close to tray" off nothing is meant to go on running
+    // (closeAction.ts). Said here rather than left to `window-all-closed`,
+    // which never fires once the switch card's window exists (it is only
+    // hidden). Not for a window Shark Deck let go itself (`released`).
+    if (
+      quitsWhenClosed({
+        quitting: !!appFlags.isQuitting,
+        released,
+        trayReady,
+        closeToTray: getSettingsSync().minimizeToTray,
+      })
+    )
+      app.quit();
   });
 
   // Reopened after the tray let the page go: back on the tabs it had.

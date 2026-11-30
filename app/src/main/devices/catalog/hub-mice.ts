@@ -141,8 +141,26 @@ function hubMouse(opts: {
   };
 }
 
-/** Named mids: the V8 (our capture), X11 ULTRA and F1 AIR (the vendor table). */
+/**
+ * Named mids: the V8 (our capture), X11 ULTRA and F1 AIR (the vendor table),
+ * R11 ULTRA (its owner's logs).
+ */
 const NAMED: Record<number, DeviceDescriptor> = {
+  // Its owner's logs (issue #4, 2026-11-30): cid 124, mid 3 — link 2 on its
+  // cable (3554:FB43), 5 through its 8K receiver (3554:FB44) — and DPI,
+  // polling rate, lift-off and key response checked on it, read back clean.
+  // It keeps the id it had while known by its sensor only, so what its
+  // owners already keep under it (a backup, profile names, the photo picked)
+  // stays theirs; the photos are its own.
+  3: hubMouse({
+    model: 'attack-shark-hub-m3',
+    artKey: 'attack-shark-r11-ultra',
+    name: 'Attack Shark R11 ULTRA',
+    sensor: 'paw3950',
+    maxDpi: 42000,
+    identity: 'exact',
+    provenance: 'inferred',
+  }),
   5: ATTACK_SHARK_V8,
   11: hubMouse({
     model: 'attack-shark-x11-ultra',
@@ -171,7 +189,6 @@ export const HUB_CANDIDATES: Record<string, { artKey: string; name: string }[]> 
   'paw3950-42000': [
     { artKey: 'attack-shark-x8', name: 'X8 ULTIMATE / X8 ULTRA' },
     { artKey: 'attack-shark-v5', name: 'V5' },
-    { artKey: 'attack-shark-r11-ultra', name: 'R11 ULTRA' },
   ],
   'paw3955-52000': [
     { artKey: 'attack-shark-rs3-ultra', name: 'RS3 ULTRA' },
@@ -251,6 +268,7 @@ function hubMouseOnLink(mid: number, link: number): DeviceDescriptor {
 /** Every distinct Hub descriptor, for demo mode and the menu tests. */
 export function hubMouseRoster(): DeviceDescriptor[] {
   return [
+    hubMouseFor(3, 5),
     hubMouseFor(11, 5),
     hubMouseFor(20, 5),
     hubMouseFor(1, 5),

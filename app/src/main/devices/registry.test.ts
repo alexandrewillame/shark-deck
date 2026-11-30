@@ -142,6 +142,33 @@ describe('resolveIdentity (what the firmware says)', () => {
     expect(deviceUi(d).dpiRange?.coarseAbove).toBeUndefined();
   });
 
+  /**
+   * Its owner's logs (issue #4, 2026-11-30): mid 3, on its cable (3554:FB43,
+   * link 2) and through its 8K receiver (3554:FB44, link 5).
+   */
+  it('names the R11 ULTRA by the model number it answers, on its cable and receiver', () => {
+    const wired = resolveIdentity(
+      { vid: 0x3554, pid: 0xfb43 },
+      { family: 'compx-hub', cid: 124, mid: 3, link: 2 },
+    );
+    const radio = resolveIdentity(
+      { vid: 0x3554, pid: 0xfb44 },
+      { family: 'compx-hub', cid: 124, mid: 3, link: 5 },
+    );
+    for (const d of [wired, radio]) {
+      expect(d.displayName).toBe('Attack Shark R11 ULTRA');
+      expect(d.identity).toBe('exact');
+      expect(d.spec.dpi?.codec).toBe('paw3950');
+      expect(d.spec.dpi?.max).toBe(42000);
+      // The id it had while known by its sensor only: its owners' records stay theirs.
+      expect(d.model).toBe('attack-shark-hub-m3');
+      expect(deviceUi(d).artKey).toBe('attack-shark-r11-ultra');
+    }
+    expect(wired.wired).toBe(true);
+    expect(Math.max(...wired.spec.pollRates!)).toBe(1000);
+    expect(Math.max(...radio.spec.pollRates!)).toBe(8000);
+  });
+
   it('names an Attack Shark mouse of an unnamed model by its sensor class', () => {
     const d = resolveIdentity(
       { vid: 0x3554, pid: 0xfb44 },

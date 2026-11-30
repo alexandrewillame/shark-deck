@@ -23,10 +23,10 @@ telemetry, and it works offline.
 
 **[Full list, model by model](docs/devices/attack-shark-lineup.md)**
 
-- 🟢 **Tested:** the R85 HE and R98 HE keyboards and the V8 and X8 PRO mice.
+- 🟢 **Tested:** the R85 HE and R98 HE keyboards and the V8, X8 PRO and R11 ULTRA mice.
 - 🟡 **Should work:** about 75 more keyboards, and the X11 ULTRA, original X11,
   F1 AIR, R2, R3, X3 PRO, R5 ULTRA, R6 and R8 mice.
-- 🟠 **Partly supported:** three keyboards, and the X8, V5, R11 ULTRA,
+- 🟠 **Partly supported:** three keyboards, and the X8, V5,
   RS3/RS6 ULTRA, V2 AIR, MEGA B2 and R5 TURBO mice.
 - ⚪ **Recognised only:** the X1, X8 PLUS, R1, X3 and X6.
 

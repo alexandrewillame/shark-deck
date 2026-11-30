@@ -34,9 +34,13 @@ const STATUS: Record<Status, { cell: string; rank: number }> = {
  * settings, key map, magnetism and macros written and read back on one
  * (2026-11-23). Its 3903 has not been on a desk. The X8 PRO: driven from its
  * owners' recordings and logs, and its owner found it working on their unit
- * with 0.3.11 (issue #1, 2026-11-30).
+ * with 0.3.11 (issue #1, 2026-11-30). The R11 ULTRA (mid 3): its owner's
+ * unit on cable and receiver, settings written and read back with no
+ * mismatch in its logs, DPI, polling, lift-off and key response checked
+ * (issue #4, 2026-11-30).
  */
 const HARDWARE_CHECKED: ReadonlySet<string> = new Set([
+  'attack-shark-hub-m3',
   'attack-shark-r85he',
   'attack-shark-r98-he-3743',
   'attack-shark-v8',
@@ -129,7 +133,7 @@ function mouseRows(): Row[] {
     add(HARDWARE_CHECKED.has(d.model) ? 'tested' : 'works', shortName(d), d);
 
   // Compx Hub: the models whose number (mid) is known, by name.
-  for (const mid of [5, 11, 20]) driven(hubMouseFor(mid, 5));
+  for (const mid of [3, 5, 11, 20]) driven(hubMouseFor(mid, 5));
   // …and the ones still driven by the settings their sensor class shares.
   for (const [classKey, models] of Object.entries(HUB_CANDIDATES)) {
     const mid = Object.entries(HUB_MID_CLASS).find(

@@ -21,12 +21,13 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 
 <!-- generated:lineup — `npm run lineup` rewrites this block -->
 
-**At a glance:** 🟢 Tested 4 · 🟡 Should work 86 · 🟠 Partial 11 · ⚪ Recognised 6
+**At a glance:** 🟢 Tested 5 · 🟡 Should work 86 · 🟠 Partial 10 · ⚪ Recognised 6
 
 ## Mice
 
 | Status | Model | Sensor | DPI | Notes |
 |---|---|---|---|---|
+| 🟢 Tested | R11 ULTRA | PAW3950 | 50–42000 |  |
 | 🟢 Tested | V8 | PAW3950 | 50–42000 |  |
 | 🟢 Tested | X8 PRO | — | 50–40000 | Through its 8K receiver and on its cable. Through the receiver it cannot report its settings: Shark Deck shows what it last sent. On the cable it reads them — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | F1 AIR | PAW3955 | 50–60000 |  |
@@ -40,7 +41,6 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟡 Should work | X11 ULTRA | PAW3950 | 50–42000 |  |
 | 🟡 Should work | X3 PRO | PAW3395 | 50–26000 |  |
 | 🟠 Partial | MEGA B2 | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
-| 🟠 Partial | R11 ULTRA | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | R5 TURBO | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | RS3 ULTRA | PAW3955 | 50–52000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | RS6 ULTRA | PAW3955 | 50–52000 | Its sensor’s common settings only: its model number is not known yet. |
