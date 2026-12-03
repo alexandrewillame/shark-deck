@@ -16,7 +16,7 @@ import {
   kbEffect,
 } from '@shared/lighting';
 import { DPI_LED_EFFECTS, LIGHT_MODES, LIGHT_OFF_TIMEOUTS } from '@shared/mouse-options';
-import { RX_LED_WIRE } from '@shared/mouse-wire';
+import { RX_LED_WIRE, RX_MODE_WIRE } from '@shared/mouse-wire';
 import {
   ColorField,
   Panel,
@@ -1139,6 +1139,54 @@ function ReceiverLedPane({ device }: TabProps) {
   );
 }
 
+/**
+ * A receiver whose light is one setting (`ui.receiverLedMode`, the R11
+ * ULTRA's): what it shows, from its owner's recording.
+ */
+function ReceiverModePane({ device }: TabProps) {
+  const t = useT();
+  const {
+    data: loaded,
+    firstLoad,
+    reload,
+  } = useDeviceData<ReceiverLedSettings | null>(
+    device.id,
+    sd.readReceiverLed,
+    null,
+    [],
+    'receiverLed',
+  );
+  const { commit } = useAutoWrite(250, { onSettled: () => reload(), deviceId: device.id });
+  const [l, setL] = useState<ReceiverLedSettings | null>(null);
+  useEffect(() => setL(loaded), [loaded]);
+  const unread = l?.mode === undefined;
+  const pick = (mode: number) => {
+    const next: ReceiverLedSettings = { indications: [0, 0, 0], mode, source: 'lastWrite' };
+    setL(next);
+    commit(t('rxLed.title'), () => sd.setReceiverLed(device.id, next));
+  };
+  return (
+    <Panel>
+      {firstLoad && <Loading inline />}
+      {(l?.source === 'lastWrite' || l?.source === 'cache') && !unread && (
+        <p className="hint" style={{ margin: '0 0 10px' }}>
+          {t('rxLed.fromCache')}
+        </p>
+      )}
+      <Row label={t('rxLed.mode')}>
+        <Select
+          value={unread ? -1 : l!.mode!}
+          options={[
+            ...(unread ? [{ value: -1, label: t('rxLed.unknown.opt') }] : []),
+            ...RX_MODE_WIRE.map((o) => ({ value: o.value, label: t(o.labelKey as never) })),
+          ]}
+          onChange={(v) => pick(Number(v))}
+        />
+      </Row>
+    </Panel>
+  );
+}
+
 // -------------------------------------------- mouse: body light strip (future mice)
 function BodyLightPane({ device }: TabProps) {
   const t = useT();
@@ -1240,8 +1288,12 @@ export function LightingTab({ device }: TabProps) {
       panes.push({
         id: 'rxled',
         label: t('rxLed.title'),
-        tip: t('rxLed.indication.hint'),
-        el: <ReceiverLedPane device={device} />,
+        tip: t(device.ui.receiverLedMode ? 'rxLed.mode.hint' : 'rxLed.indication.hint'),
+        el: device.ui.receiverLedMode ? (
+          <ReceiverModePane device={device} />
+        ) : (
+          <ReceiverLedPane device={device} />
+        ),
         detail: DEVICE_ART_DETAIL[device.ui.artKey]?.receiverLed,
       });
     if (gate('light.dpiLed', device))

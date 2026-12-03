@@ -25,9 +25,10 @@ exit /b %ERRORLEVEL%
 #  A device of a family Shark Deck knows is picked from what is plugged in;
 #  only one of another brand is found by unplugging it and plugging it back in.
 #
-#  Then a RECORDING: a small window walks you through the official software,
-#  one setting at a time, while USBPcap (a free USB capture driver) records
-#  what the software and the device say to each other, the device staying
+#  Then a RECORDING: a small window walks you through the official software
+#  (its app, or its web driver in Chrome or Edge), one setting at a time,
+#  while USBPcap (a free USB capture driver) records what the software and
+#  the device say to each other, the device staying
 #  plugged in where it is. Only that device's traffic is kept, and what you
 #  type on it is blanked as it is recorded, never saved. With a picture of the
 #  official software at each step, that recording is what a driver is written
@@ -1909,7 +1910,7 @@ function SaveText([string]$path, [string[]]$lines) {
 # nochange (changes nothing that would need putting back). A disruptive change
 # (a remapped key, a key mode) is put back by the very next step.
 $StepTable = @'
-start.open|both|Start|||window|Open the official software for your device and wait until it shows the device. Change nothing yet. Click once on its window, then click Done here.
+start.open|both|Start|||window|Open the official software for your device (its app, or its web driver in Chrome or Edge) and wait until it shows the device. Change nothing yet. Click once on its window, then click Done here.
 start.idle|both|Start|||auto15|Leave everything alone for 15 seconds: no clicks, no changes. This shows what the software does on its own.
 start.info|both|Start||||If the software shows the device's firmware version or other information somewhere, open that page. Never start a firmware update.
 start.tour|both|Start||||Open every page or tab of the software once, without changing anything. Then go back to the main page.
@@ -2151,7 +2152,7 @@ function WhereFor([string]$kind) {
 # A short recording of one thing the owner chooses, described in the notes:
 # a setting Shark Deck lacks, or one that does not work in it.
 $CustomStepTable = @'
-start.open|both|Start|||window|Open the official software for your device and wait until it shows the device. Click once on its window, then click Done here.
+start.open|both|Start|||window|Open the official software for your device (its app, or its web driver in Chrome or Edge) and wait until it shows the device. Click once on its window, then click Done here.
 custom.each|both|Your recording|||repeat,describe|Do one thing in the official software: the setting Shark Deck should learn, or the one that does not work in it. Write in the note what you did (and what you expected), click Save this one, then do the next thing. After the last one, click That was the last one.
 end.close|both|Finish||||Close the official software.
 '@
@@ -2239,6 +2240,9 @@ function OfferRecording($report, [string[]]$readable, [string]$reportFile, [stri
         Say '  at a time, while USBPcap (a free USB capture driver) records what goes over the cable.' White
         Say '  About 25 minutes. Only this device''s traffic is kept, never what you type on it,' White
         Say '  and nothing is sent anywhere.' DarkGray
+        Say '  The official software is its maker''s app, or its web driver (the maker''s web page that' DarkGray
+        Say '  sets the device up) in Chrome or Edge: either one. Open a web driver in a window of its' DarkGray
+        Say '  own: the pictures show that window.' DarkGray
         if ($spoken) { Say '  Shark Deck already speaks this family''s language: a recording shows what is new.' DarkGray }
         $a = Read-Host '  Record now? [Y/n]'
         if ($a -match '^\s*[nN]') { return 'declined' }
@@ -2705,7 +2709,7 @@ function RecordingPhase([string]$token) {
 
     CloseSharkDeck
     Say ''
-    Say '  Close the official software, if it is open.' White
+    Say '  Close the official software (or its web driver''s tab), if it is open.' White
     [void](Read-Host '  Press Enter once it is closed')
 
     # Where the device is plugged in, to record it right there: unplugged and

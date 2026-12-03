@@ -1496,7 +1496,7 @@ export const de: Partial<Messages> = {
   'support.failed': 'Das Gerätebericht-Tool konnte nicht gestartet werden: {error}',
   'power.deepAfter': 'Tiefschlaf nach',
   'support.linux':
-    'Unter Linux startest du die offizielle Software in einer virtuellen Windows-Maschine, an die das Gerät durchgereicht wird, oder mit Wine: Das Tool zeichnet auf, was über das USB-Kabel geht, und fragt nach deinem Passwort, um es zu lesen.',
+    'Unter Linux nutzt du den Web-Treiber der offiziellen Software in Chrome oder Edge, falls es einen gibt, oder startest ihre App in einer virtuellen Windows-Maschine, an die das Gerät durchgereicht wird, oder mit Wine: Das Tool zeichnet auf, was über das USB-Kabel geht, und fragt nach deinem Passwort, um es zu lesen.',
   'support.preview':
     'Das Gerätebericht-Tool wurde mit den Schritten geöffnet, denen ein Besitzer folgen würde. Ein Demo-Gerät hat nichts aufzuzeichnen.',
   'support.gap.mediaKeys':
@@ -1643,4 +1643,7 @@ export const de: Partial<Messages> = {
   'profile.compare.everything': 'Alles',
   'act.marker.pressed': 'Gedrückt',
   'act.legend': 'Legende',
+  'rxLed.mode': 'Seine Leuchte zeigt',
+  'rxLed.opt.lowBattery': 'Nur Warnung bei schwachem Akku',
+  'rxLed.mode.hint': 'Was die Leuchte des Empfängers anzeigt.',
 };

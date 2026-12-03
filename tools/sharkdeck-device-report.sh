@@ -18,10 +18,10 @@
 # name goes in it. What the device answered when Shark Deck asked its model
 # goes in too when the app passes it: this script cannot ask a device.
 #
-# The recording (Linux): the official software, which runs on Windows only,
-# runs in a Windows virtual machine the device is passed through to, or with
-# Wine, while the kernel's USB monitor (usbmon, read as root) records what goes
-# over the cable - one setting at a time, the steps of SharkDeck-device-report.bat.
+# The recording (Linux): the official software - its web driver in Chrome or
+# Edge, as it is, or its Windows app in a Windows virtual machine the device is
+# passed through to, or with Wine - while the kernel's USB monitor (usbmon,
+# read as root) records what goes over the cable - one setting at a time, the steps of SharkDeck-device-report.bat.
 # Only the device's own traffic is kept, what is typed on it is blanked as it
 # is recorded, and nothing is sent anywhere. Nothing is ever sent to a device.
 
@@ -158,7 +158,7 @@ fi
 # the group's earlier steps changed), nochange.
 step_table() {
   cat <<'STEPS'
-start.open|both|Start|||window|Open the official software for your device and wait until it shows the device. Change nothing yet. Click once on its window, then click Done here.
+start.open|both|Start|||window|Open the official software for your device (its app, or its web driver in Chrome or Edge) and wait until it shows the device. Change nothing yet. Click once on its window, then click Done here.
 start.idle|both|Start|||auto15|Leave everything alone for 15 seconds: no clicks, no changes. This shows what the software does on its own.
 start.info|both|Start||||If the software shows the device's firmware version or other information somewhere, open that page. Never start a firmware update.
 start.tour|both|Start||||Open every page or tab of the software once, without changing anything. Then go back to the main page.
@@ -388,7 +388,7 @@ WHERE
 
 custom_table() {
   cat <<'CUSTOM'
-start.open|both|Start|||window|Open the official software for your device and wait until it shows the device. Click once on its window, then click Done here.
+start.open|both|Start|||window|Open the official software for your device (its app, or its web driver in Chrome or Edge) and wait until it shows the device. Click once on its window, then click Done here.
 custom.each|both|Your recording|||repeat,describe|Do one thing in the official software: the setting Shark Deck should learn, or the one that does not work in it. Write in the note what you did (and what you expected), click Save this one, then do the next thing. After the last one, click That was the last one.
 end.close|both|Finish||||Close the official software.
 CUSTOM
@@ -1003,7 +1003,7 @@ record() {
   say ''
   say "  ${CYAN}Shark Deck - recording${OFF}"
   say "  ${CYAN}======================${OFF}"
-  para "The official software runs on Windows. Run it here in a Windows virtual machine (VirtualBox, GNOME Boxes, virt-manager, VMware) with the device passed through to it (the machine's USB menu), or with Wine. This tool records what goes over the USB cable on this computer, which is what reaches the device either way."
+  para "The official software is its maker's app, or its web driver: the maker's web page that sets the device up. A web driver runs here as it is, in Chrome, Chromium or Edge (if the browser lists the device but cannot open it, it needs the udev rule Shark Deck installs). The app runs on Windows only: run it in a Windows virtual machine (VirtualBox, GNOME Boxes, virt-manager, VMware) with the device passed through to it (the machine's USB menu), or with Wine. This tool records what goes over the USB cable on this computer, which is what reaches the device every way."
   # Known already: from Shark Deck (--kind), else from how it is connected.
   # Asked only when neither tells.
   KIND=${KIND_ARG:-$(kind_of)}
@@ -1026,7 +1026,7 @@ record() {
     ask '  1 or 2 [1] ' || return 1
     case "$REPLY" in *2*) words=specific ;; esac
   fi
-  ask '  The official software, and how it runs here (its name and version; virtual machine or Wine): ' || return 1
+  ask '  The official software, and how it runs here (its name and version, and virtual machine or Wine; or the address of its web driver, and the browser): ' || return 1
   SOFTWARE=$(printf '%s' "$REPLY" | tr -d '\r')
 
   if [ -z "$USBMON_FILE" ]; then
@@ -1089,7 +1089,7 @@ record() {
   walk "$WORK/steps" "$KIND" record
   ENDED=$(now_iso)
   [ "$LIVE" = 1 ] && [ "$(kept_count)" = "$K0" ] &&
-    say "  ${YELLOW}Nothing was recorded from the $DEVICE_NAME: was it passed to the virtual machine, and did the software show it?${OFF}"
+    say "  ${YELLOW}Nothing was recorded from the $DEVICE_NAME: did the software show it (and in a virtual machine, was the device passed to it)?${OFF}"
 
   say ''
   say "  ${CYAN}Recording stopped. Keeping only your device's part of it...${OFF}"

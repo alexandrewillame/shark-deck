@@ -99,6 +99,8 @@ function hubMouse(opts: {
   identity: 'exact' | 'class';
   provenance: DeviceDescriptor['provenance'];
   artKey?: string;
+  /** Its receiver's light is one setting (DeviceSpec.receiverLedMode). */
+  receiverLedMode?: boolean;
 }): DeviceDescriptor {
   return {
     model: opts.model,
@@ -137,6 +139,8 @@ function hubMouse(opts: {
         zones: opts.extra?.includes('receiverLed') ? ['dpi-led', 'receiver-led'] : ['dpi-led'],
       },
       lodOptions: opts.sensor === 'paw3955' ? LOD_OPTIONS_3955 : LOD_OPTIONS,
+      ...(opts.extra?.includes('sensorMode') ? { sensorModes: true } : {}),
+      ...(opts.receiverLedMode ? { receiverLedMode: true } : {}),
     },
   };
 }
@@ -151,13 +155,18 @@ const NAMED: Record<number, DeviceDescriptor> = {
   // polling rate, lift-off and key response checked on it, read back clean.
   // It keeps the id it had while known by its sensor only, so what its
   // owners already keep under it (a backup, profile names, the photo picked)
-  // stays theirs; the photos are its own.
+  // stays theirs; the photos are its own. Its recording of the official
+  // software (2026-12-02) adds the LP/HP sensor mode and long-distance mode —
+  // the very bytes Shark Deck sends the V8 — and its receiver's light, one
+  // setting on commands of its own (V8_CMD.RX_MODE_SET).
   3: hubMouse({
     model: 'attack-shark-hub-m3',
     artKey: 'attack-shark-r11-ultra',
     name: 'Attack Shark R11 ULTRA',
     sensor: 'paw3950',
     maxDpi: 42000,
+    extra: ['sensorMode', 'longDistanceMode', 'receiverLed'],
+    receiverLedMode: true,
     identity: 'exact',
     provenance: 'inferred',
   }),

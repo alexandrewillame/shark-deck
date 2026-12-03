@@ -15,7 +15,8 @@ body:
         the internet: **More info → Run anyway**. It finds your device (one of a
         brand it does not know, you unplug and plug back in), then records the
         official software talking to it, one setting at a time: that recording is
-        what a driver is written from. It needs
+        what a driver is written from. The official software is the maker's app,
+        or its web driver in Chrome or Edge where it has one. It needs
         [USBPcap](https://github.com/desowin/usbpcap/releases), a free USB capture
         driver the tool offers to install for you (it needs one restart), and
         about 25 minutes. It changes nothing on the device, sends nothing
@@ -25,9 +26,10 @@ body:
         **On Linux:** run
         [`sharkdeck-device-report.sh`](https://github.com/alexandrewillame/shark-deck/blob/main/tools/sharkdeck-device-report.sh)
         in a terminal (`sh sharkdeck-device-report.sh`). It makes the same
-        report, then the same recording, with the official software in a Windows
-        virtual machine the device is passed through to (or with Wine) while the
-        kernel's USB monitor records the cable (it asks for your password), and
+        report, then the same recording, with the official software's web driver
+        in Chrome or Edge, or its app in a Windows virtual machine the device is
+        passed through to (or with Wine), while the kernel's USB monitor records
+        the cable (it asks for your password), and
         saves a .tar.gz on your Desktop. **On macOS** it saves the report alone.
 
         Is your device already in the

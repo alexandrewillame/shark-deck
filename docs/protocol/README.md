@@ -116,8 +116,21 @@ replies included — `session-v8.jsonl`).
 - `08 09 00 00 00 00 …` — **restore factory defaults**. **verified** (sent once,
   only on Restore Defaults). The current driver's `CMD.WRITE_BLOCK = 0x09` is a
   bug — that frame factory-resets the mouse.
-- `08 16 …` — long-distance mode (`CS_UsbFinder_SetLongRangeMode`), `0|1`.
-  **verified.** A dedicated command, not a `SENSOR_FLAGS` bit.
+- `08 16 00 00 00 0a <0|1>` — long-distance mode (`CS_UsbFinder_SetLongRangeMode`),
+  SET. **verified** (the V8's capture; the R11 ULTRA owner's recording sends the
+  same bytes). A dedicated command, not a `SENSOR_FLAGS` bit. A write only:
+  `08 16 00 00 00 0a` with nothing after it *is* the "off" frame, so Shark Deck
+  never sends it to read.
+- `08 17 00 00 00 00` → `08 17 00 00 00 0a <0|1>` — long-distance mode, GET.
+  **inferred**: the Hub reads it once as it opens a mouse (answered `0` with the
+  mode off on the R11 ULTRA), and the Hub's commands go in SET/GET pairs
+  (`0x14`/`0x15`, `0x2C`/`0x2D`). Any other reply shape is taken as no answer.
+- `08 14 00 00 00 0a <mode> 00 ff 00 ff ff 00 ff 00 00` /
+  `08 15 00 00 00 00` — the R11 ULTRA's **receiver light**, one setting (SET /
+  GET; the SET echoes itself). Modes `1` low-battery warning only, `2` polling
+  rate, `3` battery level. **verified** from its owner's recording (every mode
+  set). The bytes after the mode read as three colours (green, yellow, red) and
+  stayed the same throughout; Shark Deck sends them back as read.
 - `08 2C 00 00 00 0a <led1> <led2> <led3>` — **receiver LED indication** (SET),
   ONE frame for all three physical LEDs. **verified** the command; the per-value
   meanings still need the hardware checklist (three vendor tables + the capture
@@ -161,10 +174,13 @@ replies included — `session-v8.jsonl`).
   Hub's model table). Shark Deck sends it before anything else to every
   `3554` endpoint and drives only cid 124 — `3554:F517` is also another
   brand's mouse (`catalog/hub-mice.ts`, `identity.ts`).
-- `08 15` / `08 17` / `08 19` — config reads whose meaning is still open
-  (`0x14`/`0x15` are the DPI-stage colour table; `0x19`'s payload is at byte
-  2). `0x2D` used to be listed here; it is the receiver-LED GET above, and
-  `0x12` is the firmware version above.
+- `08 19` — a config read whose meaning is still open (its payload is at
+  byte 2; `01` on the V8 and on the R11 ULTRA). `0x15` and `0x17` used to be
+  listed here: they are the receiver light's and long-distance mode's GETs
+  above. The V8's `0x14`/`0x15` answers have the same shape as the R11's
+  (a byte, then three colours) — read earlier as a DPI-stage colour table —
+  and are not used for the V8. `0x2D` is the receiver-LED GET above, and
+  `0x12` the firmware version.
 
 ### Region-A block map (per-profile, `0x0000`–`0x00D8`) — **verified 2026-08-30**
 

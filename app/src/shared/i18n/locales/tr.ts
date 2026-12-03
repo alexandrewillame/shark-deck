@@ -1473,7 +1473,7 @@ export const tr: Partial<Messages> = {
   'support.failed': 'Cihaz raporu aracı başlatılamadı: {error}',
   'power.deepAfter': 'Derin uyku süresi',
   'support.linux':
-    "Linux'ta resmî yazılımı, cihazın aktarıldığı bir Windows sanal makinesinde ya da Wine ile çalıştır: araç USB kablosundan geçenleri kaydeder ve bunları okumak için parolanı ister.",
+    'Linux’ta resmî yazılımın web sürücüsü varsa onu Chrome ya da Edge’de kullan, yoksa uygulamasını cihazın aktarıldığı bir Windows sanal makinesinde ya da Wine ile çalıştır: araç USB kablosundan geçenleri kaydeder ve bunları okumak için parolanı ister.',
   'support.preview':
     'Cihaz raporu aracı, bir sahibin izleyeceği adımlarla açıldı. Bir demo cihazın kaydedecek bir şeyi yok.',
   'support.gap.mediaKeys':
@@ -1620,4 +1620,7 @@ export const tr: Partial<Messages> = {
   'profile.compare.everything': 'Tümü',
   'act.marker.pressed': 'Basılı',
   'act.legend': 'Açıklamalar',
+  'rxLed.mode': 'Işığı gösterir',
+  'rxLed.opt.lowBattery': 'Yalnızca düşük pil uyarısı',
+  'rxLed.mode.hint': 'Alıcının ışığının gösterdiği.',
 };

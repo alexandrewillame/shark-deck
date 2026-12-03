@@ -389,7 +389,11 @@ export class VirtualDriver extends Driver {
         : null,
       perKey: keys.map((k, i) => ({ index: k.slot, color: HUES[i % HUES.length]! })),
       receiverLed: this.has('receiverLed')
-        ? { indications: [1, 2, 3], source: 'device' as const }
+        ? {
+            indications: [1, 2, 3],
+            ...(this.d.spec.receiverLedMode ? { mode: 3 } : {}),
+            source: 'device' as const,
+          }
         : null,
       dpiLed: this.has('dpiIndicatorLed')
         ? { effect: 1, brightness: 100, speed: 50, flagRaw: 1 }

@@ -18,7 +18,8 @@ import { enumerate, type HidCandidate } from './hid/transport';
  * `SharkDeck-device-report.bat`, on macOS and Linux
  * `sharkdeck-device-report.sh`. Both record the official software where they
  * can — Windows with USBPcap, Linux with the kernel's USB monitor, the
- * software then in a Windows virtual machine or Wine — and macOS makes the
+ * software then its web driver in a browser, or its app in a Windows virtual
+ * machine or Wine — and macOS makes the
  * report alone. A demo device opens the tool on the steps the real device's
  * owner would walk, recording nothing. The command line comes from the
  * catalogue — the device's USB ids and what it still lacks — never from the

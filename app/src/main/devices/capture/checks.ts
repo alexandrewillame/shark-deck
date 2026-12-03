@@ -22,7 +22,9 @@
  * A difference is a command Shark Deck shapes otherwise (the R98 HE's one-key
  * Fn write and its macro frame were found this way).
  *
- * ROYUAN keyboards for now: the family whose recordings drive this check.
+ * ROYUAN keyboards, the family whose recordings drive this check; a Compx Hub
+ * mouse gets its frames named instead (capture/hubChecks.ts). The device
+ * checked is the one the official software talked to (`talkedTo`).
  */
 import type { DeviceDescriptor } from '@shared/types/device';
 import type { PerKeyColor } from '@shared/types/lighting';
@@ -41,6 +43,7 @@ import { CAPABILITY_STEPS } from '../recording-steps';
 import type { ReportDevice } from '../deviceReport';
 import type { HidMessage } from './hidMessages';
 import type { RecordingStep } from './dossier';
+import { hubMouseChecks } from './hubChecks';
 
 const hex = (b: ArrayLike<number>) =>
   Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(' ');
@@ -319,16 +322,55 @@ export interface StepMessages {
   messages: HidMessage[];
 }
 
-export async function sharkDeckChecks(args: {
+/**
+ * The device the official software talked to: the one it sent the most to.
+ * A recording keeps every device of a family Shark Deck knows, so a keyboard
+ * typing beside the recorded mouse is in it too, and may be listed first
+ * (the R11 ULTRA's recording, beside an R86 HE).
+ */
+export function talkedTo(messages: readonly HidMessage[]): [string, number][] {
+  const n = new Map<string, number>();
+  for (const m of messages) if (m.out) n.set(m.device, (n.get(m.device) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]);
+}
+
+export async function sharkDeckChecks(input: {
   messages: readonly HidMessage[];
   steps: readonly StepMessages[];
   devices: readonly ReportDevice[];
 }): Promise<string[]> {
   const out: string[] = ['## Shark Deck against this recording', ''];
+  const sent = talkedTo(input.messages);
+  const device = sent[0]?.[0] ?? null;
+  if (!device) {
+    out.push('The official software sent nothing to a device: no check made here yet.', '');
+    return out;
+  }
+  if (sent.length > 1 || input.devices.length > 1)
+    out.push(
+      `Checked: ${device}, the device the official software sent ${sent[0]![1]} frames to` +
+        (sent.length > 1
+          ? ` (${sent
+              .slice(1)
+              .map(([d, n]) => `${d}: ${n}`)
+              .join(', ')}).`
+          : '.'),
+      '',
+    );
+  const mine = (m: HidMessage) => m.device === device;
+  const args = {
+    messages: input.messages.filter(mine),
+    steps: input.steps.map((s) => ({ step: s.step, messages: s.messages.filter(mine) })),
+    devices: input.devices.filter((d) => `${d.vid}:${d.pid}`.toUpperCase() === device),
+  };
+  if (device.startsWith('3554:')) return [...out, ...hubMouseChecks(args)];
   const modelId = modelIdOf(args.messages, args.devices);
   const row = modelId === null ? undefined : KEYBOARDS_BY_ID.get(modelId);
   if (!row) {
-    out.push('Not a keyboard of the catalogue (ROYUAN family): no check made here yet.', '');
+    out.push(
+      `${device}: neither a keyboard of the catalogue (ROYUAN family) nor a Hub mouse: no check made here yet.`,
+      '',
+    );
     return out;
   }
   const answers = answersOf(args.messages);

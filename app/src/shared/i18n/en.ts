@@ -1468,7 +1468,7 @@ export const en = {
   'support.failed': 'The device report tool could not be started: {error}',
   'power.deepAfter': 'Deep sleep after',
   'support.linux':
-    'On Linux, run the official software in a Windows virtual machine the device is passed through to, or with Wine: the tool records what goes over the USB cable, and asks for your password to read it.',
+    'On Linux, use the official software’s web driver in Chrome or Edge if it has one, or run its app in a Windows virtual machine the device is passed through to, or with Wine: the tool records what goes over the USB cable, and asks for your password to read it.',
   'support.preview':
     'The device report tool opened on the steps an owner would follow. A demo device has nothing to record.',
   'support.gap.mediaKeys':
@@ -1614,6 +1614,9 @@ export const en = {
   'profile.compare.everything': 'Everything',
   'act.marker.pressed': 'Pressed',
   'act.legend': 'Legend',
+  'rxLed.mode': 'Its light shows',
+  'rxLed.opt.lowBattery': 'Low battery warning only',
+  'rxLed.mode.hint': 'What the receiver’s light shows.',
 } as const;
 
 export type MessageKey = keyof typeof en;

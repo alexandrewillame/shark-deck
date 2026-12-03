@@ -1467,7 +1467,7 @@ export const fr: Partial<Messages> = {
   'support.failed': 'Impossible de démarrer l’outil de rapport de périphérique : {error}',
   'power.deepAfter': 'Veille profonde après',
   'support.linux':
-    'Sous Linux, lancez le logiciel officiel dans une machine virtuelle Windows à laquelle le périphérique est transmis, ou avec Wine : l’outil enregistre ce qui passe par le câble USB et demande votre mot de passe pour le lire.',
+    'Sous Linux, utilisez le pilote web du logiciel officiel dans Chrome ou Edge s’il en a un, ou lancez son application dans une machine virtuelle Windows à laquelle le périphérique est transmis, ou avec Wine : l’outil enregistre ce qui passe par le câble USB et demande votre mot de passe pour le lire.',
   'support.preview':
     'L’outil de rapport de périphérique s’est ouvert sur les étapes qu’un propriétaire suivrait. Un périphérique de démonstration n’a rien à enregistrer.',
   'support.gap.mediaKeys':
@@ -1614,4 +1614,7 @@ export const fr: Partial<Messages> = {
   'profile.compare.everything': 'Tout',
   'act.marker.pressed': 'Appuyée',
   'act.legend': 'Légende',
+  'rxLed.mode': 'Sa lumière indique',
+  'rxLed.opt.lowBattery': 'Alerte de batterie faible uniquement',
+  'rxLed.mode.hint': 'Ce que la lumière du récepteur indique.',
 };

@@ -73,6 +73,46 @@ describe('sharkDeckChecks', () => {
     expect(out).toMatch(/\| Macros \(macros\) \| macro \| \*\*not asked\*\* \|/);
   });
 
+  it('checks the device the official software talked to, not the first one listed', async () => {
+    // The R11 ULTRA's recording: an R86 HE typing beside the mouse, listed first.
+    const hub = (bytes: number[]): HidMessage => ({
+      ...msg('set-output', Uint8Array.from([...bytes, ...new Array(17 - bytes.length).fill(0)])),
+      device: '3554:FB44',
+      iface: 1,
+      reportId: 8,
+    });
+    const capsLock = { ...msg('output', Uint8Array.of(2)), iface: 0 };
+    const ripple = hub([0x08, 0x07, 0, 0, 0xb1, 0x02, 0x01, 0x54]);
+    const light = hub([0x08, 0x14, 0, 0, 0, 0x0a, 0x01]);
+    const odd = hub([0x08, 0x19]);
+    const out = (
+      await sharkDeckChecks({
+        messages: [capsLock, ripple, light, odd, hub([0x08, 0x08, 0, 0, 0xb1, 0x02])],
+        steps: [
+          { ...step('custom.each', [capsLock, ripple]) },
+          {
+            step: { id: 'custom.each', attempt: 1, note: 'light | low battery', status: 'done' },
+            messages: [light],
+          } as unknown as { step: RecordingStep; messages: HidMessage[] },
+        ],
+        devices: [
+          { vid: '3151', pid: '5029' },
+          { vid: '3554', pid: 'FB44' },
+        ] as never,
+      })
+    ).join('\n');
+    expect(out).toContain(
+      'Checked: 3554:FB44, the device the official software sent 4 frames to (3151:5029: 1).',
+    );
+    expect(out).toContain('A Compx Hub mouse');
+    expect(out).toContain('Commands Shark Deck does not send: 0x19 (1×).');
+    expect(out).toContain('| custom.each |  | RIPPLE = `01 54` |');
+    expect(out).toContain(
+      '| custom.each #1 | light \\| low battery | RX_MODE_SET `00 00 00 0a 01` |',
+    );
+    expect(out).not.toContain('ROYUAN');
+  });
+
   it('says so for a recording of a device it has no check for', async () => {
     const out = await sharkDeckChecks({ messages: [], steps: [], devices: [] });
     expect(out.join('\n')).toContain('no check made here yet');

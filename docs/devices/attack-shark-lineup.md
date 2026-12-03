@@ -202,7 +202,10 @@ record; macOS makes the report alone. Or by hand:
    it out again if not), and opens again by itself after the restart USBPcap
    needs. A small window then walks you through the official software,
    one setting at a time, while USBPcap records what the software and the
-   device say to each other, the device staying plugged in where it is. Only
+   device say to each other, the device staying plugged in where it is. The
+   official software is the maker's app or, where the device has one, its
+   web driver (the maker's web page that sets it up) in Chrome or Edge: the
+   recording is the same either way. Only
    that device's traffic is kept, what you type on it is blanked as it is
    recorded (never saved), and a picture of the official software is taken at
    each step, after you have checked it is the right window. Where only you can
@@ -219,11 +222,12 @@ record; macOS makes the report alone. Or by hand:
    in a terminal (`sh sharkdeck-device-report.sh`) instead. It makes the
    report — the device's USB ids and its HID layout, reading only what the
    system already knows — then offers the same recording, the same steps
-   answered in the terminal. The official software runs on Windows only: run
-   it in a Windows virtual machine the device is passed through to
-   (VirtualBox, GNOME Boxes, virt-manager, VMware), or with Wine, while the
-   kernel's own USB monitor (usbmon, nothing to install) records the cable; it
-   asks for your password for that. It keeps the same as on Windows (that
+   answered in the terminal. A web driver runs on Linux as it is, in Chrome,
+   Chromium or Edge. The maker's app runs on Windows only: run it in a
+   Windows virtual machine the device is passed through to (VirtualBox,
+   GNOME Boxes, virt-manager, VMware), or with Wine. Either way the kernel's
+   own USB monitor (usbmon, nothing to install) records the cable; it asks
+   for your password for that. It keeps the same as on Windows (that
    device only, what you type on it blanked as it is recorded), takes no
    pictures, and saves a .tar.gz on your Desktop.
 

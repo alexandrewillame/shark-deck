@@ -387,7 +387,21 @@ export const V8_CMD = {
   RESTORE: 0x09,
   GET_PROFILE: 0x0e,
   SET_PROFILE: 0x0f,
+  /**
+   * SET long-distance mode: `08 16 00 00 00 0a <0|1>` — `verified-capture`
+   * (the V8's capture; the R11 ULTRA's recording sends these very bytes, on and
+   * off). It is a write only: `08 16 00 00 00 0a` with nothing after it is the
+   * "off" frame byte for byte, so it must never be sent to read the mode.
+   */
   LONG_RANGE: 0x16,
+  /**
+   * GET long-distance mode: `08 17 00 00 00 00` answers `08 17 00 00 00 0a
+   * <0|1>`. `inferred`: the Hub reads it once as it opens a mouse (the V8's
+   * capture, the R11 ULTRA's recording, where it answered 0 with the mode
+   * off), and its commands go in SET/GET pairs — 0x14/0x15, 0x2c/0x2d. A reply
+   * of any other shape is no answer (never a value).
+   */
+  LONG_RANGE_GET: 0x17,
   /** SET the three receiver status LEDs — `verified-capture`. */
   RX_LED: 0x2c,
   /**
@@ -411,6 +425,15 @@ export const V8_CMD = {
    * declares at least RX_LED_COUNT bytes, and holds three plausible values.
    */
   RX_LED_GET: 0x2d,
+  /**
+   * The R11 ULTRA's receiver light — ONE setting, not the V8 dock's three LEDs.
+   * GET `08 15 00 00 00 00` answers `08 15 00 00 00 0a <mode> 00 ff 00 ff ff 00
+   * ff 00 00`; SET `08 14 00 00 00 0a <mode> …` (the rest as read) echoes
+   * itself. `verified-capture`: its owner's recording of ATTACK SHARK MOUSE
+   * HUB, every mode set and read back (issue #4, 2026-12-02). See RX_MODE_WIRE.
+   */
+  RX_MODE_SET: 0x14,
+  RX_MODE_GET: 0x15,
 } as const;
 
 /**
@@ -432,6 +455,25 @@ export const RX_LED_COUNT = 3;
  *  plausibility gate on a reply from the `inferred` GET, so an unrelated
  *  command's payload can never be decoded as LED state. */
 export const RX_LED_VALUES: ReadonlySet<number> = new Set(RX_LED_WIRE.map((o) => o.value));
+
+/**
+ * What a one-setting receiver light (V8_CMD.RX_MODE_SET) can show, as its
+ * owner's recording named them: only the values it saw, so a reply holding
+ * anything else is not taken for one.
+ */
+export const RX_MODE_WIRE: { value: number; labelKey: string }[] = [
+  { value: 1, labelKey: 'rxLed.opt.lowBattery' },
+  { value: 2, labelKey: 'rxLed.opt.pollRate' },
+  { value: 3, labelKey: 'rxLed.opt.battery' },
+];
+export const RX_MODE_VALUES: ReadonlySet<number> = new Set(RX_MODE_WIRE.map((o) => o.value));
+/** The bytes after the mode, as the recording read and wrote them, unchanged
+ *  by every mode: they read as three colours (00ff00 green, ffff00 yellow,
+ *  ff0000 red — the battery levels, presumably). Sent when no read has
+ *  answered yet. */
+export const RX_MODE_TAIL: readonly number[] = [
+  0x00, 0xff, 0x00, 0xff, 0xff, 0x00, 0xff, 0x00, 0x00,
+];
 
 /** DPI-indicator LED brightness is a 0..255 wire value (UI shows 0..100). */
 export const DPI_LED_BRIGHT_MAX = 255;

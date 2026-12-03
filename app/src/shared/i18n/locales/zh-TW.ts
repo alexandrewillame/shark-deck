@@ -1384,7 +1384,7 @@ export const zhTW: Partial<Messages> = {
   'support.failed': '無法啟動裝置報告工具：{error}',
   'power.deepAfter': '深度睡眠時間',
   'support.linux':
-    '在 Linux 上，請在已接入該裝置的 Windows 虛擬機器中執行官方軟體，或使用 Wine：工具會錄製經過 USB 線的內容，並需要你的密碼來讀取。',
+    '在 Linux 上，如果官方軟體有網頁驅動程式，請在 Chrome 或 Edge 中使用它；否則請在已接入該裝置的 Windows 虛擬機器中執行其應用程式，或使用 Wine：工具會錄製經過 USB 線的內容，並需要你的密碼來讀取。',
   'support.preview': '裝置報告工具已開啟，顯示裝置擁有者要完成的步驟。示範裝置沒有可錄製的內容。',
   'support.gap.mediaKeys': '按鍵的部分媒體鍵（上一首、停止、媒體播放器、搜尋）',
   'support.body.mac':
@@ -1521,4 +1521,7 @@ export const zhTW: Partial<Messages> = {
   'profile.compare.everything': '全部',
   'act.marker.pressed': '已按下',
   'act.legend': '圖例',
+  'rxLed.mode': '指示燈顯示',
+  'rxLed.opt.lowBattery': '僅低電量警告',
+  'rxLed.mode.hint': '接收器指示燈顯示的內容。',
 };

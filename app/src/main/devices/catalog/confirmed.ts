@@ -25,6 +25,25 @@ export const CONFIRMED: Readonly<Record<string, Confirmed>> = {
   // software's (capture/checks.ts); its macros from the three the official
   // software wrote there, read back and written again byte for byte.
   'attack-shark-r98-he-3743': 'all',
+  // The R11 ULTRA (Hub mid 3). Its owner's logs (issue #4, 2026-11-30): DPI,
+  // polling rate, lift-off and key response, read back clean. Its recording
+  // (2026-12-02): ripple, angle snapping, motion sync, sensor mode, sleep,
+  // long distance and its receiver light, each frame named by Shark Deck's
+  // driver (capture/hubChecks.ts). Left: profiles, buttons, macros, deep
+  // sleep, pairing.
+  'attack-shark-hub-m3': [
+    'dpi',
+    'poll',
+    'lod',
+    'debounce',
+    'ripple',
+    'angle',
+    'motion',
+    'mode',
+    'sleep',
+    'far',
+    'rled',
+  ],
 };
 
 /**

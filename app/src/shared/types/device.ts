@@ -249,6 +249,9 @@ export interface DeviceSpec {
   buttonActions?: string[];
   /** true if the sensor exposes an LP/HP performance-mode select */
   sensorModes?: boolean;
+  /** The receiver's light is one setting (GET 0x15 / SET 0x14, the R11
+   *  ULTRA's), not the V8 dock's three LEDs (0x2D / 0x2C). */
+  receiverLedMode?: boolean;
   /** DPI dynamic-sensitivity curve modes, if the model has that pane */
   dpiDynamicModes?: { value: number; label: string }[];
   /** body-light-strip zones (future mice with `mouseLighting`) */

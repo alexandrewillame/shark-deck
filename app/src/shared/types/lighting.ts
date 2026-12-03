@@ -101,6 +101,12 @@ export interface ReceiverLedSettings {
   /** one wire value per physical LED, left to right */
   indications: [number, number, number];
   /**
+   * A receiver whose light is ONE setting (`DeviceSpec.receiverLedMode`, the
+   * R11 ULTRA's): what it shows (RX_MODE_WIRE in mouse-wire.ts).
+   * `indications` is then unused. Absent: nothing known yet.
+   */
+  mode?: number;
+  /**
    * Where these values came from, so the UI never has to guess how much to
    * trust them:
    *  - `device`    — read back off the hardware just now.

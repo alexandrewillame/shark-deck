@@ -140,6 +140,7 @@ export function deviceUi(d: DeviceDescriptor): DeviceUi {
     buttonActions: s.buttonActions,
     ...(BEKEN_BUTTONS.has(d.driver) ? { comboOneKey: true, fireWhileHeld: true } : {}),
     sensorModes: s.sensorModes,
+    receiverLedMode: s.receiverLedMode,
     dpiDynamicModes: s.dpiDynamicModes,
     bodyLightZones: s.bodyLightZones,
     bodyLight: s.bodyLight,

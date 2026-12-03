@@ -1448,7 +1448,7 @@ export const ko: Partial<Messages> = {
   'support.failed': '장치 보고 도구를 시작할 수 없습니다: {error}',
   'power.deepAfter': '딥 슬립까지',
   'support.linux':
-    'Linux에서는 장치를 넘겨준 Windows 가상 머신이나 Wine에서 공식 소프트웨어를 실행하세요. 도구는 USB 케이블로 오가는 내용을 기록하며, 이를 읽기 위해 비밀번호를 묻습니다.',
+    'Linux에서는 공식 소프트웨어에 웹 드라이버가 있다면 Chrome이나 Edge에서 사용하거나, 장치를 넘겨준 Windows 가상 머신이나 Wine에서 그 앱을 실행하세요. 도구는 USB 케이블로 오가는 내용을 기록하며, 이를 읽기 위해 비밀번호를 묻습니다.',
   'support.preview':
     '장치 보고 도구가 소유자가 따를 단계로 열렸습니다. 데모 장치에는 기록할 것이 없습니다.',
   'support.gap.mediaKeys': '버튼에 지정할 일부 미디어 키(이전 트랙, 정지, 미디어 플레이어, 검색)',
@@ -1590,4 +1590,7 @@ export const ko: Partial<Messages> = {
   'profile.compare.everything': '전체',
   'act.marker.pressed': '눌림',
   'act.legend': '범례',
+  'rxLed.mode': '표시등 표시',
+  'rxLed.opt.lowBattery': '배터리 부족 경고만',
+  'rxLed.mode.hint': '리시버 표시등이 나타내는 내용.',
 };

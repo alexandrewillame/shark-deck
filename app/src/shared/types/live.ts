@@ -189,6 +189,8 @@ export interface DeviceUi {
   fireWhileHeld?: boolean;
   /** true if the sensor exposes an LP/HP performance-mode select */
   sensorModes?: boolean;
+  /** The receiver's light is one setting, not three LEDs (DeviceSpec). */
+  receiverLedMode?: boolean;
   /** DPI dynamic-sensitivity modes, if the model has that pane */
   dpiDynamicModes?: { value: number; label: string }[];
   /** body-light-strip zones (future mice with `mouseLighting`) */

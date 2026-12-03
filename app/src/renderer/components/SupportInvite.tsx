@@ -122,8 +122,9 @@ function copyFor(plan: SupportPlan, kind: LiveDevice['kind'], t: T): Copy {
 /**
  * The invitation's buttons. On the desktop the main one starts the device
  * report tool for this device (main/reportTool.ts), set to what it lacks:
- * Windows records the official software, and so does Linux (the software in
- * a Windows virtual machine or Wine); macOS makes the report alone. Before a
+ * Windows records the official software (its app or its web driver), and so
+ * does Linux (the web driver in a browser, or the app in a Windows virtual
+ * machine or Wine); macOS makes the report alone. Before a
  * tool that talks to the device, it says that Shark Deck closes, so the
  * official software is the only one talking to it. A demo device opens the
  * tool on the steps its owner would follow, recording nothing. The browser

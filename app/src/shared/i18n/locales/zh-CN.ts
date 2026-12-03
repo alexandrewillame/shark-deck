@@ -1386,7 +1386,7 @@ export const zhCN: Partial<Messages> = {
   'support.failed': '无法启动设备报告工具：{error}',
   'power.deepAfter': '深度睡眠时间',
   'support.linux':
-    '在 Linux 上，请在已接入该设备的 Windows 虚拟机中运行官方软件，或使用 Wine：工具会录制经过 USB 线的内容，并需要你的密码来读取。',
+    '在 Linux 上，如果官方软件有网页驱动，请在 Chrome 或 Edge 中使用它；否则请在已接入该设备的 Windows 虚拟机中运行其应用，或使用 Wine：工具会录制经过 USB 线的内容，并需要你的密码来读取。',
   'support.preview': '设备报告工具已打开，显示设备主人要完成的步骤。演示设备没有可录制的内容。',
   'support.gap.mediaKeys': '按键的部分媒体键（上一曲、停止、媒体播放器、搜索）',
   'support.body.mac':
@@ -1522,4 +1522,7 @@ export const zhCN: Partial<Messages> = {
   'profile.compare.everything': '全部',
   'act.marker.pressed': '已按下',
   'act.legend': '图例',
+  'rxLed.mode': '指示灯显示',
+  'rxLed.opt.lowBattery': '仅低电量警告',
+  'rxLed.mode.hint': '接收器指示灯显示的内容。',
 };

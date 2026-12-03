@@ -1465,7 +1465,7 @@ export const ja: Partial<Messages> = {
   'support.failed': 'デバイスレポートツールを起動できませんでした: {error}',
   'power.deepAfter': 'ディープスリープまで',
   'support.linux':
-    'Linux では、デバイスを渡した Windows 仮想マシン、または Wine で公式ソフトウェアを実行してください。ツールは USB ケーブルを流れる内容を記録し、その読み取りのためにパスワードを求めます。',
+    'Linux では、公式ソフトウェアに Web ドライバーがあれば Chrome または Edge でそれを使うか、デバイスを渡した Windows 仮想マシン、または Wine でそのアプリを実行してください。ツールは USB ケーブルを流れる内容を記録し、その読み取りのためにパスワードを求めます。',
   'support.preview':
     'デバイスレポートツールが、所有者がたどる手順で開きました。デモデバイスには記録するものがありません。',
   'support.gap.mediaKeys':
@@ -1613,4 +1613,7 @@ export const ja: Partial<Messages> = {
   'profile.compare.everything': 'すべて',
   'act.marker.pressed': '押下中',
   'act.legend': '凡例',
+  'rxLed.mode': 'ライトの表示',
+  'rxLed.opt.lowBattery': 'バッテリー残量低下の警告のみ',
+  'rxLed.mode.hint': 'レシーバーのライトが表示する内容。',
 };

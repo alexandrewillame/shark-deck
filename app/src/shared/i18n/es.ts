@@ -1485,7 +1485,7 @@ export const es: Partial<Messages> = {
   'support.failed': 'No se pudo iniciar la herramienta de informe de dispositivos: {error}',
   'power.deepAfter': 'Reposo profundo tras',
   'support.linux':
-    'En Linux, ejecuta el software oficial en una máquina virtual de Windows a la que se pasa el dispositivo, o con Wine: la herramienta graba lo que pasa por el cable USB y te pide la contraseña para leerlo.',
+    'En Linux, usa el controlador web del software oficial en Chrome o Edge si lo tiene, o ejecuta su aplicación en una máquina virtual de Windows a la que se pasa el dispositivo, o con Wine: la herramienta graba lo que pasa por el cable USB y te pide la contraseña para leerlo.',
   'support.preview':
     'La herramienta de informe de dispositivos se abrió con los pasos que seguiría un propietario. Un dispositivo de demostración no tiene nada que grabar.',
   'support.gap.mediaKeys':
@@ -1632,4 +1632,7 @@ export const es: Partial<Messages> = {
   'profile.compare.everything': 'Todo',
   'act.marker.pressed': 'Pulsada',
   'act.legend': 'Leyenda',
+  'rxLed.mode': 'Su luz indica',
+  'rxLed.opt.lowBattery': 'Solo aviso de batería baja',
+  'rxLed.mode.hint': 'Lo que indica la luz del receptor.',
 };

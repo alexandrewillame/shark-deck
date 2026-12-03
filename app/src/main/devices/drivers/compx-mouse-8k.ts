@@ -37,6 +37,8 @@ import {
   V8_MACRO_STRIDE,
   RX_LED_COUNT,
   RX_LED_VALUES,
+  RX_MODE_TAIL,
+  RX_MODE_VALUES,
   dpiLedBrightToWire,
   dpiLedBrightFromWire,
   dpiLedSpeedToWire,
@@ -669,14 +671,13 @@ export class CompxMouse8K extends Driver {
       this.readScalar(V8_BLOCK.SENSOR_MODE),
       this.readScalar(V8_BLOCK.ANGLE_DEGREES),
     ]);
+    // Read with its GET (0x17): the old read, `08 16 … 0a` with no value,
+    // was the "off" write byte for byte (V8_CMD.LONG_RANGE).
     const longReply = this.has('longDistanceMode')
-      ? await this.ch.request(
-          this.frame(V8_CMD.LONG_RANGE, [0x00, 0x00, 0x00, 0x0a]),
-          V8_CMD.LONG_RANGE,
-          2,
-          6,
-        )
+      ? await this.ch.request(this.frame(V8_CMD.LONG_RANGE_GET), V8_CMD.LONG_RANGE_GET, 2, 6)
       : null;
+    const longWire =
+      longReply && longReply[2] !== 0x01 && longReply[5] === 0x0a ? longReply[6] : undefined;
     // angleMode is DERIVED, not its own bit — the vendor Hub has no toggle
     // for it, only a slider, and "off" just means 0°.
     const angleDegrees =
@@ -687,7 +688,7 @@ export class CompxMouse8K extends Driver {
       angleSnapping: only('angleSnapping', !!angleSnap),
       rippleControl: only('rippleControl', !!ripple),
       highFpsScan: only('highFpsScan', !!highFps),
-      longDistanceMode: longReply ? (longReply[6] ?? 0) > 0 : undefined,
+      longDistanceMode: longWire === 0 || longWire === 1 ? longWire === 1 : undefined,
       sensorMode: only('sensorMode', mode ?? undefined),
       lod: only('lod', lod ?? undefined),
       angleDegrees,
@@ -947,7 +948,80 @@ export class CompxMouse8K extends Driver {
     return CompxMouse8K.rxTriple(echo);
   }
 
+  /**
+   * A one-setting receiver light (`spec.receiverLedMode`, V8_CMD.RX_MODE_GET):
+   * the reply's payload, its mode first, or null for anything else — the
+   * bare acknowledgement, a short reply, a mode it was never seen to hold.
+   */
+  private static rxMode(reply: Uint8Array | null): number[] | null {
+    if (!reply || reply.length < 16) return null;
+    if ((reply[2] ?? 0) === 0x01) return null;
+    if ((reply[5] ?? 0) !== 0x0a) return null;
+    return RX_MODE_VALUES.has(reply[6] ?? 0) ? Array.from(reply.slice(6, 16)) : null;
+  }
+
+  private async rxModeRead(io?: { request: HidChannel['request'] }): Promise<number[] | null> {
+    const ch = io ?? this.ch;
+    return CompxMouse8K.rxMode(
+      await ch.request(
+        this.frame(V8_CMD.RX_MODE_GET, [0x00, 0x00, 0x00, 0x00]),
+        V8_CMD.RX_MODE_GET,
+        2,
+        6,
+      ),
+    );
+  }
+
+  /** The bytes after the mode, as this receiver last answered them. */
+  private rxModeTail: number[] | null = null;
+
+  private async readRxMode(): Promise<ReceiverLedSettings> {
+    const live = await this.rxModeRead();
+    if (live) {
+      this.rxModeTail = live.slice(1);
+      this.lastRxLed = { indications: [0, 0, 0], mode: live[0], source: 'device' };
+      return this.lastRxLed;
+    }
+    if (this.lastRxLed?.mode !== undefined) return { ...this.lastRxLed, source: 'lastWrite' };
+    const cached = (await this.state?.get('receiverLed')) as ReceiverLedSettings | undefined;
+    if (cached?.mode !== undefined && RX_MODE_VALUES.has(cached.mode)) {
+      this.lastRxLed = { indications: [0, 0, 0], mode: cached.mode, source: 'cache' };
+      return this.lastRxLed;
+    }
+    return { indications: [0, 0, 0], source: 'unreadable' };
+  }
+
+  private async setRxMode(mode: number | undefined): Promise<WriteResult> {
+    if (mode === undefined || !RX_MODE_VALUES.has(mode))
+      return { ok: false, verified: 'unverified', error: `receiver light: no mode ${mode}` };
+    // The rest of the payload as the receiver gave it — what the official
+    // software sends back with the new mode.
+    const f = this.frame(V8_CMD.RX_MODE_SET, [
+      0x00,
+      0x00,
+      0x00,
+      0x0a,
+      mode,
+      ...(this.rxModeTail ?? RX_MODE_TAIL),
+    ]);
+    try {
+      const back = await this.ch.transaction(async (io) => {
+        await io.write(f);
+        return this.rxModeRead(io);
+      });
+      this.lastRxLed = { indications: [0, 0, 0], mode, source: 'device' };
+      void this.state?.set('receiverLed', { indications: [0, 0, 0], mode });
+      const verified = back ? (back[0] === mode ? 'match' : 'mismatch') : 'unverified';
+      if (verified === 'mismatch')
+        this.warn('Receiver light: the receiver read back a different setting.');
+      return { ok: true, verified, frames: [toHex(f)] };
+    } catch (e) {
+      return { ok: false, verified: 'unverified', error: String(e), frames: [toHex(f)] };
+    }
+  }
+
   override async readReceiverLed(): Promise<ReceiverLedSettings> {
+    if (this.d.spec.receiverLedMode) return this.readRxMode();
     const live = await this.rxLedRead();
     if (live) {
       this.lastRxLed = { indications: live, source: 'device' };
@@ -972,6 +1046,7 @@ export class CompxMouse8K extends Driver {
   private lastRxLed: ReceiverLedSettings | null = null;
 
   override async setReceiverLed(l: ReceiverLedValues): Promise<WriteResult> {
+    if (this.d.spec.receiverLedMode) return this.setRxMode(l.mode);
     const [a, b, c] = l.indications;
     const want: [number, number, number] = [a & 0xff, b & 0xff, c & 0xff];
     const f = this.frame(V8_CMD.RX_LED, [0x00, 0x00, 0x00, 0x0a, ...want]);
@@ -1175,7 +1250,10 @@ export class CompxMouse8K extends Driver {
     // Store the values only — a backup replayed later must not carry a
     // provenance marker from the moment it was taken.
     if (rx.source !== 'unreadable')
-      out['receiverLed'] = JSON.stringify({ indications: rx.indications });
+      out['receiverLed'] = JSON.stringify({
+        indications: rx.indications,
+        ...(rx.mode !== undefined ? { mode: rx.mode } : {}),
+      });
     out['firmware'] = JSON.stringify(await this.getFirmware());
     return out;
   }
