@@ -20,6 +20,10 @@ export const CONFIRMED: Readonly<Record<string, Confirmed>> = {
   'attack-shark-x8-pro': 'all',
   // Its owner's recording (issue #2): all but macros, written from the X8 PRO's.
   'attack-shark-x11': { allBut: ['macro'] },
+  // Its owner's recording (issue #6, 2026-12-05): all but key response (in
+  // the vendor software, not recorded) and macros, both the X11's. Its media
+  // keys are the X8 PRO's and the X11's codes, four of them recorded on it.
+  'attack-shark-r1': { allBut: ['debounce', 'macro'] },
   // Its owner's recordings (2026-11-21, then everything on 2026-11-22), each
   // change made again by Shark Deck's driver and matched to the official
   // software's (capture/checks.ts); its macros from the three the official

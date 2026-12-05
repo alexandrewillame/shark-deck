@@ -21,7 +21,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 
 <!-- generated:lineup — `npm run lineup` rewrites this block -->
 
-**At a glance:** 🟢 Tested 5 · 🟡 Should work 86 · 🟠 Partial 10 · ⚪ Recognised 6
+**At a glance:** 🟢 Tested 5 · 🟡 Should work 87 · 🟠 Partial 10 · ⚪ Recognised 6
 
 ## Mice
 
@@ -31,6 +31,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟢 Tested | V8 | PAW3950 | 50–42000 |  |
 | 🟢 Tested | X8 PRO | — | 50–40000 | Through its 8K receiver and on its cable. Through the receiver it cannot report its settings: Shark Deck shows what it last sent. On the cable it reads them — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | F1 AIR | PAW3955 | 50–60000 |  |
+| 🟡 Should work | R1 | PAW3311 | 50–18000 | Through its receiver. On its cable it is only shown for now — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | R2 | PAW3950 | 50–42000 |  |
 | 🟡 Should work | R3 | PAW3395 | 50–26000 |  |
 | 🟡 Should work | R3 | PAW3950 | 50–42000 |  |
@@ -48,7 +49,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟠 Partial | V5 | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | X8 ULTIMATE / X8 ULTRA | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
 | ⚪ Recognised | M5 ULTRA (Attack Shark or MAMBASNAKE) | — | — | Its USB ids are another brand’s too; shown until one is confirmed. |
-| ⚪ Recognised | R1 / X6 / X3 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | R1 / X6 / X3 | — | — | Their shared cable: the settings protocol is not confirmed there yet (the R1 through its receiver: above) — [why](../protocol/mouse-beken.md). |
 | ⚪ Recognised | R2 (newer chip) | — | — | Its command set has no driver yet. |
 | ⚪ Recognised | X1 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
 | ⚪ Recognised | X8 PLUS | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
@@ -260,7 +261,7 @@ written to. Details: [`docs/protocol/README.md`](../protocol/README.md).
 | Compx "MOUSE HUB" | 3554 (receivers F517, FB44, FB35; cables F515, F516, FB43) | V8 and its successors | identify reply: cid 124 + model number (mid) + link |
 | GearHub-V5 | 3151 (cable 4026, receiver 402D) | R2, R3, X3 PRO (second revision) | device id (`0x8F`) |
 | JXC | 373E | R5 ULTRA, R6, R8 | the product id (no model read exists) |
-| Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60) | X11, X8 PRO, X8 PLUS, X1, R1 / X6 / X3 | the product id; behind the receiver FA60, which other brands use too, the model byte the mouse sends unasked — the X8 PRO and the X11 driven, the rest shown |
+| Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60; R1: receiver FA60) | X11, X8 PRO, X8 PLUS, X1, R1 / X6 / X3 | the product id; behind the receiver FA60, which other brands use too, the model byte the mouse sends unasked — the X8 PRO, the X11 and the R1 driven, the rest shown |
 
 Menus follow the model, never its name: one marketing name can cover several
 firmware ids with different hardware (three X87 ULTRA ids, one of them

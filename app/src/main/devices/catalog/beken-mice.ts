@@ -8,12 +8,12 @@ import { mouseButtonMap } from './mouse-buttons';
  * X6, X3, X3 MAX, X3 PRO (first revision), X1, X8 SE / PLUS / PRO, G3,
  * G3 PRO, V3, V3 PRO, V6.
  *
- * Two are driven, from their owners' USB recordings of the vendor software
+ * Three are driven, from their owners' USB recordings of the vendor software
  * (drivers/beken-8k-mouse.ts): the X8 PRO through its 8K receiver (FA65) and
- * on its cable (2126), and the X11 on its cable (FA55) and through its
- * receiver (FA60). On a cable, and through FA60, both are read through the
- * one-shot permission mailbox (report 0xA0); the recordings show it working
- * on Windows. The rest are shown, never driven — see
+ * on its cable (2126), the X11 on its cable (FA55) and through its receiver
+ * (FA60), and the R1 through the same receiver. On a cable, and through FA60,
+ * they are read through the one-shot permission mailbox (report 0xA0); the
+ * recordings show it working on Windows. The rest are shown, never driven — see
  * docs/protocol/mouse-beken.md. In short: Chromium cannot reach the
  * configuration collection at all; reports 0x10 (bootloader — the mouse stays
  * in it across replugs) and 0x0B (unpairs the receiver) sit next to the
@@ -25,7 +25,7 @@ import { mouseButtonMap } from './mouse-buttons';
  * supported yet. The receiver 0xFA60 is shared by several brands: it attaches
  * as "Identifying…" and is sent nothing until the mouse behind it has said
  * what it is (BekenIdentify: its model byte, which every Beken mouse sends
- * unasked); only an X11 is then driven. provenance: ported-from-vendor (community X11 tools; PIDs
+ * unasked); only an X11 or an R1 is then driven. provenance: ported-from-vendor (community X11 tools; PIDs
  * as linux-hardware and their authors report them; the FA65 protocol from the
  * owner's recording).
  */
@@ -41,17 +41,20 @@ export const X11_CABLE = 0xfa55;
 /** The receiver the X11 ships with, which other brands' mice use too ("2.4G
  *  Wireless Device" by LXDDZ): identified by listening, then driven if an X11. */
 export const BEKEN_SHARED_RECEIVER = 0xfa60;
+/** The cable the R1, X6 and X3 share: named, not driven. */
+export const BEKEN_R1_CABLE = 0xfa61;
 
 /**
  * Byte 1 of a Beken mouse's notifications (input report 3), the model: 0x55
- * from the X11's own recording, the others as the community tools list them
- * (a real X6 sent R1's 0x10, so 0x10 names both).
+ * from the X11's own recording, 0x10 from the R1's (the vendor software named
+ * it "R1 Mouse"; a real X6 was reported sending it too), the others as the
+ * community tools list them. The X11's and the R1's are driven
+ * (bekenReceiverDescriptor).
  */
 const BY_MODEL_BYTE: ReadonlyMap<number, [string, string | null]> = new Map([
   [0x55, ['Attack Shark X11', 'attack-shark-x11']],
   [0x07, ['Attack Shark X11 SE', null]],
   [0xa9, ['Attack Shark X11 PRO', null]],
-  [0x10, ['Attack Shark R1 / X6', null]],
   [0x85, ['Attack Shark X6', null]],
   [0x4d, ['Attack Shark X3', null]],
   [0x4e, ['Attack Shark X3 MAX', null]],
@@ -74,8 +77,7 @@ const BY_PID: ReadonlyMap<number, [string, string | null]> = new Map([
   [X8_PRO_8K_RECEIVER, ['Attack Shark X8 PRO', 'attack-shark-x8']],
   [0x2111, ['Attack Shark X1', 'attack-shark-x1']],
   [0x2124, ['Attack Shark X8 PLUS', 'attack-shark-x8']],
-  // the cable PID the R1, X6 and X3 share
-  [0xfa61, ['Attack Shark R1 / X6 / X3', null]],
+  [BEKEN_R1_CABLE, ['Attack Shark R1 / X6 / X3', null]],
 ]);
 
 const X8_PRO_CAPS: Capability[] = [
@@ -179,7 +181,7 @@ function x8ProCable(): DeviceDescriptor {
   };
 }
 
-/** The models named here, each with its PIDs — for the lineup doc (devices/lineup.ts). */
+/** The models named by their PID, each with its PIDs — for the lineup doc (devices/lineup.ts). */
 export function bekenRoster(): { name: string; pids: number[] }[] {
   const byName = new Map<string, number[]>();
   for (const [pid, [name]] of BY_PID) byName.set(name, [...(byName.get(name) ?? []), pid]);
@@ -265,6 +267,65 @@ function x11Receiver(): DeviceDescriptor {
 }
 
 /**
+ * The R1 through the shared receiver (FA60), once it has said it is one (model
+ * byte 0x10), from its owner's recording (2026-12-05, issue #6): the X11's
+ * blocks on the receiver's 000B:0000 collection, read a block at a time
+ * (drivers/beken-8k-mouse.ts BekenR1Mouse). 50–18000 DPI in six stages,
+ * 125–1000 Hz, angle snapping and ripple control, sleep 0.5–30 min, deep
+ * sleep 1–60, and six buttons, its DPI button among them. No light. Key
+ * response and macros are in the vendor software but not in the recording:
+ * the X11's, inferred. On its cable (FA61, which the X6 and X3 share) it is
+ * only named.
+ */
+function r1Receiver(): DeviceDescriptor {
+  const buttonMap = mouseButtonMap(6);
+  // Its DPI button sits behind the wheel, in every photo (the vendor software's "6").
+  buttonMap[5] = { ...buttonMap[5]!, x: 49, y: 37, notVisibleInPhoto: false };
+  return {
+    model: 'attack-shark-r1',
+    displayName: 'Attack Shark R1',
+    vendor: 'Attack Shark',
+    kind: 'mouse',
+    vid: BEKEN_VID,
+    pid: BEKEN_SHARED_RECEIVER,
+    connection: '2.4g',
+    // Its battery and DPI-stage announcements (000A:0000, input report 3).
+    events: { usagePage: 0x000a, usage: 0x0000 },
+    usagePage: 0x000b,
+    usage: 0x0000,
+    reportLength: 64,
+    transport: 'feature-report',
+    checksum: 'none',
+    driver: 'beken-r1-mouse',
+    provenance: 'ported-from-vendor',
+    art: null,
+    artKey: 'attack-shark-r1',
+    identity: 'exact',
+    capabilities: [
+      'dpi',
+      'pollRate',
+      'sensorTuning',
+      'angleSnapping',
+      'rippleControl',
+      'mouseDebounce',
+      'sleepTimer',
+      'buttonRemap',
+      'macros',
+    ],
+    spec: {
+      dpi: { min: 50, max: 18000, step: 50, stages: 6, colorPerStage: false, sensor: 'PAW3311' },
+      pollRates: [125, 250, 500, 1000],
+      debounceRange: { min: 4, max: 50 },
+      sleepPresets: [30, 60, 120, 300, 600, 900, 1200, 1800],
+      buttons: 6,
+      buttonMap,
+      buttonActions: BEKEN_BUTTON_ACTIONS,
+      deepSleepPresets: DEEP_SLEEP_PRESETS,
+    },
+  };
+}
+
+/**
  * The shared receiver before its mouse has said what it is: opened on its
  * notification collection (000A:0000, input report 3), where the mouse's
  * model byte arrives, and sent nothing (drivers/identify.ts BekenIdentify).
@@ -294,11 +355,12 @@ function bekenReceiverPending(): DeviceDescriptor {
 
 /**
  * What the mouse behind the shared receiver is, from its model byte: the X11
- * driven, another Beken model of Attack Shark's a named card, anything else
- * an unknown card. Nothing is written to either card.
+ * and the R1 driven, another Beken model of Attack Shark's a named card,
+ * anything else an unknown card. Nothing is written to either card.
  */
 export function bekenReceiverDescriptor(model: number): DeviceDescriptor {
   if (model === 0x55) return x11Receiver();
+  if (model === 0x10) return r1Receiver();
   const endpoint = { vid: BEKEN_VID, pid: BEKEN_SHARED_RECEIVER };
   const note = `model byte 0x${model.toString(16).padStart(2, '0')}`;
   const hit = BY_MODEL_BYTE.get(model);
@@ -312,7 +374,7 @@ export function bekenReceiverDescriptor(model: number): DeviceDescriptor {
 
 /** The driven Beken descriptors, for demo mode, the lineup and the contract tests. */
 export function bekenMouseRoster(): DeviceDescriptor[] {
-  return [x8Pro8k(), x8ProCable(), x11Cable(), x11Receiver()];
+  return [x8Pro8k(), x8ProCable(), x11Cable(), x11Receiver(), r1Receiver()];
 }
 
 /**

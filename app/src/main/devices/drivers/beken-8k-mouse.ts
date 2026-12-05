@@ -829,7 +829,7 @@ export class Beken8kMouse extends Driver {
         // Charging (state 3, on its cable), the vendor software shows that and
         // no level (the X8 PRO owner's video, 11-24); so does Shark Deck.
         const charging = a === 0x03;
-        this.heard.battery = { level: charging ? null : Math.min(100, b), charging };
+        this.heard.battery = { level: charging ? null : this.batteryPercent(b), charging };
       }
       if (what === 0x10 && a !== undefined && a >= 1 && a <= STAGES) this.heard.stage = a;
     }
@@ -837,6 +837,11 @@ export class Beken8kMouse extends Driver {
     // says it again (it only says when the DPI button moves). Nothing is sent.
     const now = this.heard.stage;
     if (now !== undefined && now !== before) await this.keepStage(now).catch(() => undefined);
+  }
+
+  /** The battery as the announcement gives it: a percentage (`0x64` full: the X8 PRO, the X11). */
+  protected batteryPercent(level: number): number {
+    return Math.min(100, level);
   }
 
   /** The kept DPI block on `stage`, without asking the mouse (the receiver's way to keep it). */
@@ -1012,22 +1017,40 @@ const CABLE_POLL_FROM = Object.fromEntries(
  * recording of 2026-11-19 (beken-8k-mouse.test.ts); not yet run on a mouse.
  */
 export class Beken8kCableMouse extends Beken8kMouse {
+  /** The blocks the mouse is asked for, each at its report length. */
+  protected get reads(): Partial<Record<BlockKey, number>> {
+    return CABLE_READS;
+  }
+
+  /** The length byte of the mouse's answer to a block asked for at `len`. */
+  protected answeredLen(len: number): number {
+    return len;
+  }
+
+  /** How long after asking for a block the mailbox is first looked at. */
+  protected readWaitMs = 50;
+
   /** One block off the mouse, its data checked against its sum; null if it did not answer. */
-  protected async readBlock(key: BlockKey): Promise<number[] | null> {
-    const len = CABLE_READS[key];
+  protected readBlock(key: BlockKey): Promise<number[] | null> {
+    return this.mailboxRead(key);
+  }
+
+  /** A block through the mailbox: `a0 <id> <len> 00 01`, `a0 01` awaited, then the block. */
+  protected async mailboxRead(key: BlockKey): Promise<number[] | null> {
+    const len = this.reads[key];
     if (len === undefined) return null;
     const id = key === 'poll' ? CABLE_POLL : CABLE[key].id;
     return this.ch.transaction(async (io) => {
       await io.write(Uint8Array.from([CABLE_READ, id, len, 0x00, 0x01, 0x00, 0x00, 0x00]));
       let ready = false;
       for (let i = 0; i < 10 && !ready; i++) {
-        await delay(i === 0 ? 50 : 100);
+        await delay(i === 0 ? this.readWaitMs : 100);
         const st = await io.readFeature(CABLE_READ, 8);
         ready = !!st && st[0] === CABLE_READ && st[1] === 0x01;
       }
       if (!ready) return null;
       const r = await io.readFeature(id, len);
-      if (!r || r[0] !== id || r[1] !== len || r[2] !== 0x01) return null;
+      if (!r || r[0] !== id || r[1] !== this.answeredLen(len) || r[2] !== 0x01) return null;
       if (key === 'poll') return (r[3] ?? 0) + (r[4] ?? 0) === 0xff ? [r[3] ?? 0] : null;
       const n = len - 3 - 2 - CABLE[key].pad;
       const data = [...r.subarray(3, 3 + n)];
@@ -1096,8 +1119,9 @@ export class Beken8kCableMouse extends Beken8kMouse {
   /** The vendor software's gap between a macro's two reports. */
   protected macroGapMs = 200;
 
-  /** Over the cable, the release is the mouse's own firmware. */
+  /** Over the cable, the release is the mouse's own firmware; through a receiver (FA60), the receiver's. */
   override async getFirmware(): Promise<FirmwareInfo> {
+    if (this.d.connection === '2.4g') return super.getFirmware();
     const release = this.ch.descriptorRelease;
     return { device: release === undefined ? null : fmtVersion(release), receiver: null };
   }
@@ -1264,6 +1288,9 @@ export class BekenX11Mouse extends Beken8kCableMouse {
   /** How long the vendor software waited before sending a change again. */
   protected resendMs = 500;
 
+  /** Why a change to the power block is turned down while the mouse has not reported it. */
+  protected powerUnread = X11_POWER_UNREAD;
+
   /**
    * Through the receiver a mouse that has just woken can drop a change: the
    * vendor software sent it again 500 ms later until the mouse took it (its
@@ -1306,7 +1333,7 @@ export class BekenX11Mouse extends Beken8kCableMouse {
     if (!Number.isInteger(effect) || effect < 0 || effect >= X11_LIGHT.EFFECTS) {
       return this.refuse(`This mouse has no light effect ${l.effect}.`);
     }
-    if (!(await this.readBlock('power'))) return this.refuse(X11_POWER_UNREAD);
+    if (!(await this.readBlock('power'))) return this.refuse(this.powerUnread);
     const p = await this.block('power');
     const speed = 5 - Math.round(within(l.speed, 0, 100) / 25);
     const bright = 1 + Math.round((within(l.brightness, 0, 100) * 7) / 100);
@@ -1330,7 +1357,7 @@ export class BekenX11Mouse extends Beken8kCableMouse {
   }
 
   /** The vendor software asked whether the read was ready 300 ms after asking for it. */
-  protected readWaitMs = 300;
+  protected override readWaitMs = 300;
 
   /**
    * Report 10, asked for as the vendor software asks: `a0 0a 80 00 01`, again
@@ -1378,12 +1405,12 @@ export class BekenX11Mouse extends Beken8kCableMouse {
   }
 
   override async setPower(pw: PowerSettings): Promise<WriteResult> {
-    if (!(await this.readBlock('power'))) return this.refuse(X11_POWER_UNREAD);
+    if (!(await this.readBlock('power'))) return this.refuse(this.powerUnread);
     return super.setPower(pw);
   }
 
   override async setDebounce(ms: number): Promise<WriteResult> {
-    if (!(await this.readBlock('power'))) return this.refuse(X11_POWER_UNREAD);
+    if (!(await this.readBlock('power'))) return this.refuse(this.powerUnread);
     return super.setDebounce(ms);
   }
 
@@ -1428,5 +1455,151 @@ export class BekenX11Mouse extends Beken8kCableMouse {
     const code = BEKEN_X11_POLL[hz];
     if (code === undefined) return this.refuse(`poll rate not offered: ${hz} Hz`);
     return this.send('poll', [code]);
+  }
+}
+
+// — the R1 (through the receiver 1D57:FA60) ---------------------------------------
+
+/** The R1's highest DPI (the vendor software's sliders). */
+const R1_MAX_DPI = 18000;
+/** Above this the R1 doubles a stage's step with its flag bits, not its high byte. */
+const R1_FLAGS_ABOVE = 12000;
+
+/**
+ * The R1's DPI (its recording): the X11's steps of 42.5 up to 12000 — 50 → 1,
+ * 400 → 9, 800 → 18, 2400 → 56, 3200 → 75, 12000 → 141 with the stage's high
+ * byte set (×2). Above 12000 the stage's bit in both flag bytes doubles the
+ * step instead, the high byte clear: 18000 → 211 (the X11 sets both for its
+ * 22000). Nothing between 12000 and 18000 was recorded: that is inferred.
+ */
+export function encodeR1Dpi(dpi: number): { raw: number; high: boolean; flags: boolean } {
+  const v = Math.max(50, Math.min(R1_MAX_DPI, Math.round(dpi)));
+  if (v > R1_FLAGS_ABOVE) return { raw: Math.floor(v / 85), high: false, flags: true };
+  const { raw, double } = encodeX11Dpi(v);
+  return { raw, high: double, flags: false };
+}
+
+/** The value a stage shows: the first multiple of 50 that encodes to it, or 18000 at the top. */
+export function decodeR1Dpi(raw: number, high: boolean, flags: boolean): number {
+  if (!flags || high) return decodeX11Dpi(raw, high, flags);
+  if (raw >= encodeR1Dpi(R1_MAX_DPI).raw) return R1_MAX_DPI;
+  return Math.max(R1_FLAGS_ABOVE + 50, Math.ceil((raw * 85) / 50) * 50);
+}
+
+/** The R1's blocks as it reported them when the vendor software opened (its recording). */
+const R1_SEEDS: Record<BlockKey, readonly number[]> = {
+  dpi: [
+    ...[0x00, 0x00, 0x3f, 0x20, 0x20, 0x12, 0x25, 0x38, 0x4b, 0x75, 0xd3, 0x00, 0x00],
+    ...new Array<number>(8).fill(0x00),
+    0x03,
+    ...COLOURS.flat(),
+    0x02,
+  ],
+  power: [0x00, 0x03, 0xa8, 0x00, 0xff, 0x00, 0x0a, 0x02],
+  poll: [0x01],
+  buttons: [
+    0x02, 0x03, 0x04, 0x0d, 0x3c, 0x0f, 0x06, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x09, 0x0a,
+  ].flatMap((a) => [a, 0x00, 0x00]),
+};
+
+const R1_POWER_UNREAD =
+  'The mouse did not report its settings. Sleep, deep sleep and key response are stored together on it, so Shark Deck leaves them alone rather than reset the others. Wake the mouse and try again.';
+
+/**
+ * The Attack Shark R1 through its receiver (1D57:FA60, model byte 0x10), from
+ * its owner's recording of the vendor software (2026-12-05, issue #6): the
+ * X11's protocol — the same feature reports, blocks, switches, polling and
+ * button codes — with its own DPI top (encodeR1Dpi), six buttons and no light.
+ * What else differs, all in the recording:
+ *
+ * - It is read a block at a time, as the X8 PRO's cable is (`a0 <id> <len>
+ *   00 01`, `a0 01`, then the block), its button block too; the vendor
+ *   software looked at the mailbox 500 ms after asking. Its answers count two
+ *   bytes more than asked for (`04 3a 01` for `a0 04 38`), the data and its
+ *   sum where the asked length puts them.
+ * - Its buttons: slot 6 is button 4 (the front side button, factory `06`
+ *   Forward), slot 7 button 5 (the rear one, `05` Backward), slot 3 (factory
+ *   `0d`, DPI cycle) the DPI button behind the wheel, which the vendor
+ *   software numbers 6 and offers to remap. Slots 4 and 5 (`3c`, `0f`) are
+ *   left as they are.
+ * - Its battery comes in tenths: `09` drew the vendor software's gauge 90 %
+ *   full, where the X8 PRO's `64` (100) fills it.
+ *
+ * provenance: ported-from-vendor — every frame reproduces the recording
+ * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: DPI between
+ * 12000 and 18000, key response (in the vendor software, not recorded), the
+ * DPI button's remap, macros (the X11's, from the X8 PRO's recordings) and
+ * the battery in tenths. A real X6 was reported sending 0x10 too.
+ */
+export class BekenR1Mouse extends BekenX11Mouse {
+  /** Left, right, middle, button 4 (slot 6: front, Forward), button 5 (slot 7:
+   *  rear, Backward), the DPI button (slot 3) — the six the vendor software numbers. */
+  protected override get slots(): readonly number[] {
+    return [0, 1, 2, 6, 7, 3];
+  }
+
+  protected override get reads(): Partial<Record<BlockKey, number>> {
+    return { ...CABLE_READS, buttons: 0x3b };
+  }
+
+  protected override answeredLen(len: number): number {
+    return len + 2;
+  }
+
+  protected override readWaitMs = 500;
+
+  protected override powerUnread = R1_POWER_UNREAD;
+
+  /** Each block's last read, which answers for the reads that come with it (a tab's). */
+  private readonly lastReads = new Map<BlockKey, { at: number; data: Promise<number[] | null> }>();
+
+  private freshRead(key: BlockKey): Promise<number[] | null> {
+    const data = this.mailboxRead(key).catch(() => null);
+    this.lastReads.set(key, { at: Date.now(), data });
+    return data;
+  }
+
+  protected override readBlock(key: BlockKey): Promise<number[] | null> {
+    const last = this.lastReads.get(key);
+    if (last && Date.now() - last.at < X11_READ_FOR_MS) return last.data;
+    return this.freshRead(key);
+  }
+
+  protected override readBack(key: BlockKey): Promise<number[] | null> {
+    return this.freshRead(key);
+  }
+
+  protected override seed(key: BlockKey): readonly number[] {
+    return R1_SEEDS[key];
+  }
+
+  protected override stageDpi(d: readonly number[], i: number): number {
+    const bit = 1 << i;
+    return decodeR1Dpi(
+      d[D.LOW + i] ?? 0,
+      (d[D.HIGH + i] ?? 0) !== 0,
+      ((d[D.DOUBLED] ?? 0) & bit) !== 0 && ((d[D.DOUBLED + 1] ?? 0) & bit) !== 0,
+    );
+  }
+
+  protected override putStageDpi(d: number[], i: number, dpi: number): void {
+    const { raw, high, flags } = encodeR1Dpi(dpi);
+    const bit = 1 << i;
+    d[D.LOW + i] = raw;
+    d[D.HIGH + i] = high ? 1 : 0;
+    for (const at of [D.DOUBLED, D.DOUBLED + 1]) {
+      d[at] = flags ? (d[at] ?? 0) | bit : (d[at] ?? 0) & ~bit;
+    }
+  }
+
+  protected override batteryPercent(level: number): number {
+    return Math.min(100, level * 10);
+  }
+
+  /** No light on the R1: what cannot be backed up is the X8 PRO's and the X11's list. */
+  override backupPolicy(): BackupPolicy {
+    const base = super.backupPolicy();
+    return { ...base, unreadable: (base.unreadable ?? []).filter((c) => c !== 'mouseLighting') };
   }
 }

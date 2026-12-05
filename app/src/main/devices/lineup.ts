@@ -5,7 +5,12 @@ import { slotLayoutFor } from './catalog/keyboard-builder';
 import { HUB_CANDIDATES, HUB_MID_CLASS, hubMouseFor } from './catalog/hub-mice';
 import { GEARHUB_MICE, GEARHUB_UNSUPPORTED } from './catalog/gearhub-mice';
 import { jxcMouseRoster, jxcUnconfirmedNames } from './catalog/jxc-mice';
-import { bekenDescriptorFor, bekenRoster } from './catalog/beken-mice';
+import {
+  BEKEN_R1_CABLE,
+  bekenDescriptorFor,
+  bekenReceiverDescriptor,
+  bekenRoster,
+} from './catalog/beken-mice';
 
 /**
  * The device tables of docs/devices/attack-shark-lineup.md, built from the
@@ -188,10 +193,20 @@ function mouseRows(): Row[] {
         'recognised',
         name,
         null,
-        'Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md).',
+        m.pids.includes(BEKEN_R1_CABLE)
+          ? 'Their shared cable: the settings protocol is not confirmed there yet (the R1 through its receiver: above) — [why](../protocol/mouse-beken.md).'
+          : 'Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md).',
       );
     }
   }
+  // Driven only through the receiver several brands share, known by its model byte.
+  const r1 = bekenReceiverDescriptor(0x10);
+  add(
+    HARDWARE_CHECKED.has(r1.model) ? 'tested' : 'works',
+    'R1',
+    r1,
+    'Through its receiver. On its cable it is only shown for now — [more](../protocol/mouse-beken.md).',
+  );
   return rows;
 }
 

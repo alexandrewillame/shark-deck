@@ -3,9 +3,9 @@
 X11, X11 SE, X11 PRO V2, R1, X6, X3, X3 MAX, X3 PRO (first revision), X1,
 X8 SE, X8 PLUS, X8 PRO, G3, G3 PRO, V3, V3 PRO, V6.
 
-**Shark Deck drives two of them: the X8 PRO through its 8K receiver
-(`1D57:FA65`) and on its cable (`2126`), and the X11 on its cable (`FA55`) and
-through its receiver (`FA60`)**,
+**Shark Deck drives three of them: the X8 PRO through its 8K receiver
+(`1D57:FA65`) and on its cable (`2126`), the X11 on its cable (`FA55`) and
+through its receiver (`FA60`), and the R1 through the same receiver**,
 `app/src/main/devices/drivers/beken-8k-mouse.ts`. The others it shows and never
 talks to (`app/src/main/devices/catalog/beken-mice.ts`): a
 card with the model's name where its PID is its own, "Not supported yet",
@@ -216,6 +216,49 @@ while the mouse reads back otherwise.
 Not driven yet: the vendor's reset (`0c 0a 01 fe 01 fe` on report 12, then
 every block), and a mouse button in a macro (its owner's macro had one, but
 it was never sent).
+
+## The R1 (receiver FA60)
+
+From an owner's recording of the same vendor software, 1.0.0.2 (52 steps,
+2026-12-05, [issue #6](https://github.com/alexandrewillame/shark-deck/issues/6)),
+through the receiver. The software calls it "R1 Mouse"; its model byte is
+`10`. `BekenR1Mouse` in `drivers/beken-8k-mouse.ts`: every frame it sends
+reproduces a recorded one byte for byte (`beken-8k-mouse.test.ts`); none has
+reached an R1 from Shark Deck yet.
+
+**The X11's protocol.** The same feature reports on `000B:0000`, the same
+blocks and lengths (DPI 52 bytes, power 13, polling 9, buttons 59), the same
+switches (angle snapping byte 0, ripple control byte 1), polling as
+1000 ÷ the rate, the same button codes, sleep in half-minutes (0.5–30 min),
+deep sleep in the high halves of power bytes 1 and 2 (1–60 min), the active
+stage in DPI byte 21 (1-based). No light: the power block's first six bytes
+stay `00 03 a8 00 ff 00` (deep sleep's halves aside).
+
+**What differs from the X11.**
+- It is read a block at a time, as the X8 PRO's cable is: `a0 <id> <len> 00
+  01` (polling `06 09`, power `05 0f`, DPI `04 38`, buttons `08 3b`), `a0 01`
+  from report 0xA0 500 ms later, then the block. Report 10 is never asked for.
+  Its answers count two bytes more than asked for (`04 3a 01 …`, `05 11 01
+  …`, `06 0b 01 …`, `08 3d 01 …`); the data and its sum (high byte first) sit
+  where the asked length puts them. The software also reads report 11 (`0b 0a
+  10 00 83 01 01`, meaning unknown).
+- DPI: 42.5 a step up to 12000, its high byte `01` doubling the step (12000 →
+  `8d`, high `01`). Above 12000 the stage's bit in bytes 3 and 4 doubles the
+  step with the high byte clear: 18000 → `d3`, both bits. 50 to 18000; nothing
+  between 12000 and 18000 was recorded. The factory stages read 800, 1600,
+  2400, 3200, 5000 and 18000.
+- Six buttons: slot 6 Forward (button 4, the front side button, factory
+  `06`), slot 7 Backward (button 5, the rear one, `05`), and slot 3 the DPI
+  button behind the wheel (factory `0d`, "DPI Cycle"), which the software
+  numbers 6 and offers to remap. Slots 4 and 5 hold `3c` and `0f`.
+- Its battery on input report 3 comes in tenths: `03 10 40 01 09` every 2 s,
+  and the software's gauge drew 90 %. `03 10 10 <stage>` when the DPI button
+  moves, `03 10 50 00 <report>` after each block written.
+
+Not in the recording: key response (the software has the setting), macros
+and the reset; Shark Deck offers the first two as the X11 has them. On its
+cable (`FA61`, which the X6 and the X3 share) the R1 is only named. A real X6
+was reported sending model byte `10` too.
 
 ## The others: why there is no driver yet
 

@@ -225,6 +225,11 @@ describe('the Beken mice', () => {
       driver: 'beken-x11-mouse',
       usagePage: 0x000b,
     });
+    expect(resolveIdentity(endpoint, { family: 'beken', model: 0x10 })).toMatchObject({
+      displayName: 'Attack Shark R1',
+      driver: 'beken-r1-mouse',
+      usagePage: 0x000b,
+    });
     // Another brand's mouse, or a model with no driver: a card, nothing written.
     expect(resolveIdentity(endpoint, { family: 'beken', model: 0x33 }).driver).toBe('no-io');
     expect(resolveIdentity(endpoint, { family: 'beken', model: 0x07 })).toMatchObject({
