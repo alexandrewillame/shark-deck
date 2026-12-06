@@ -7,7 +7,13 @@ import { BekenIdentify, HubIdentify, NoIo, RoyuanIdentify } from './identify';
 import { Yc500Keyboard } from './yc500-keyboard';
 import { GearHubMouse } from './gearhub-mouse';
 import { JxcMouse } from './jxc-mouse';
-import { Beken8kCableMouse, Beken8kMouse, BekenR1Mouse, BekenX11Mouse } from './beken-8k-mouse';
+import {
+  Beken8kCableMouse,
+  Beken8kMouse,
+  BekenR1Mouse,
+  BekenX11Mouse,
+  BekenX11SeMouse,
+} from './beken-8k-mouse';
 
 type DriverCtor = new (ctx: DriverContext) => Driver;
 
@@ -30,6 +36,8 @@ export const DRIVERS: Readonly<Record<string, DriverCtor>> = {
   'beken-x11-mouse': BekenX11Mouse,
   // The R1 through its receiver: the X11's protocol, read a block at a time.
   'beken-r1-mouse': BekenR1Mouse,
+  // The X11 SE on its cable and through the receiver: the X11's, to 24000 DPI, no light.
+  'beken-x11-se-mouse': BekenX11SeMouse,
   // A device attached before it has identified sends nothing but identify;
   // a read-only card sends nothing at all (see drivers/identify.ts).
   'royuan-identify': RoyuanIdentify,

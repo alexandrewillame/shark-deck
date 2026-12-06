@@ -3,9 +3,10 @@
 X11, X11 SE, X11 PRO V2, R1, X6, X3, X3 MAX, X3 PRO (first revision), X1,
 X8 SE, X8 PLUS, X8 PRO, G3, G3 PRO, V3, V3 PRO, V6.
 
-**Shark Deck drives three of them: the X8 PRO through its 8K receiver
+**Shark Deck drives four of them: the X8 PRO through its 8K receiver
 (`1D57:FA65`) and on its cable (`2126`), the X11 on its cable (`FA55`) and
-through its receiver (`FA60`), and the R1 through the same receiver**,
+through its receiver (`FA60`), the X11 SE on its cable (`2125`) and through
+the same receiver, and the R1 through that receiver too**,
 `app/src/main/devices/drivers/beken-8k-mouse.ts`. The others it shows and never
 talks to (`app/src/main/devices/catalog/beken-mice.ts`): a
 card with the model's name where its PID is its own, "Not supported yet",
@@ -194,16 +195,17 @@ way, when a tab opens and after each change.
 <stage>` when the DPI button moves, `50 00 <report>` after each block written.
 Shark Deck reads the battery and the stage there, sending nothing.
 
-**Macros** are the X8 PRO's (above): the same vendor software, the same
-report sizes. Its owner built one in the software's macro manager but did not
+**Macros** are the X11 SE's (below): the same vendor software, the same
+protocol. Its owner built one in the software's macro manager but did not
 put it on a button, so nothing was sent: the X11's are inferred from the
-X8 PRO's recordings.
+X11 SE's recording (before it, from the X8 PRO's two reports).
 
 **Through its receiver (FA60).** The receiver ("2.4G Wireless Device" by
 LXDDZ) is one other brands' mice use too, and it does not say what is behind
 it. The mouse does, unasked: byte 1 of its notifications on input report 3 is
 its model (`55`), and they come on a collection of their own (`000A:0000`).
-So Shark Deck opens that one first and sends nothing; only on `55` does it
+So Shark Deck opens that one first and sends nothing; only on `55` (or the
+X11 SE's `07`, the R1's `10`, below) does it
 open the settings collection (`000B:0000`) and drive the mouse — another
 model's byte gives a named card, an unknown one an "Unrecognised" card, and
 nothing is written to either. Through the receiver the vendor software read
@@ -260,6 +262,49 @@ and the reset; Shark Deck offers the first two as the X11 has them. On its
 cable (`FA61`, which the X6 and the X3 share) the R1 is only named. A real X6
 was reported sending model byte `10` too.
 
+## The X11 SE (cable 2125, receiver FA60)
+
+From an owner's recording of the same vendor software, 1.0.0.2 (104 steps,
+2026-12-06, [issue #8](https://github.com/alexandrewillame/shark-deck/issues/8)),
+through the receiver, then on the cable ("X11SE Mouse" by ATTACK SHARK,
+`1D57:2125`, release 1.10). Its model byte is `07`. `BekenX11SeMouse` in
+`drivers/beken-8k-mouse.ts`: every frame it sends reproduces a recorded one
+byte for byte (`beken-8k-mouse.test.ts`); none has reached an X11 SE from
+Shark Deck yet.
+
+**The X11's protocol.** Report 10 read the same way (the mouse turning the
+first request down at times), the same blocks and report sizes on both
+connections (the cable's DPI 52 bytes, power 13, polling 9, buttons 59), the
+same switches, polling as 1000 ÷ the rate, the same five buttons and codes
+(slot 6 Forward, button 4, the front side button; slot 7 Backward), the
+same power block, battery in percent (`03 07 40 01 64`), and the same
+factory settings: the vendor's reset wrote the X11's blocks byte for byte
+(800, 1600, 2400, 3200, 5000 and 22000, stage 2 active, sleep 30 s, deep
+sleep 10 min, key response 8 ms). The software calls the two sleeps "sleep
+level 1" (half-minutes, byte 6) and "sleep" (1–60 min, the high halves of
+bytes 1 and 2): its owner's "sleep" steps moved the second one.
+
+**What differs from the X11.**
+- DPI to 24000: 141 with the high byte and both flag bits (×4), where the
+  X11 stops at 22000. Below that, the X11's steps (50 → `01`, 400 → `09`,
+  1000 → `17`, 1200 → `1c`, 2400 → `38`, 3200 → `4b`, 12000 → `8d` high).
+  The software shows its factory `81` (×4) as 22000.
+- No light: the software has no lighting page for it. The power block's
+  bytes 0 and 3–5 change only with the vendor's reset.
+- Macros: 126 data bytes — the X8 PRO's layout with twenty zeros between the
+  repeat count (byte 4) and the event count (byte 25) — in three feature
+  reports 9, 500 ms apart: `09 40 <slot> 00 <data 60>`, `09 40 <slot> 01
+  <data 60>`, `09 0c <slot> 02 <data 6> <sum16>`; the mouse answers `03 07 50
+  00 09`. The software stored a macro for button 4 at slot `0d` and one for
+  button 5 at `11`, each button's bytes naming its slot (`12 00 0d`, `12 00
+  11`). Shark Deck keeps its one macro at `11` on whichever button it goes:
+  `inferred`. The X11 and the R1, whose recordings sent no macro, are sent
+  the same three reports: `inferred` too.
+- The software rewrites a profile of its own over the mouse's: its first
+  change sent the DPI block's unused stages 7 and 8 as `01` where the mouse
+  had reported `00`, and stage 1 active where the mouse was on stage 6.
+  Shark Deck sends the mouse's own block back, the change aside.
+
 ## The others: why there is no driver yet
 
 - **Reads need a permission mailbox.** Every read goes through feature report
@@ -295,13 +340,14 @@ was reported sending model byte `10` too.
 | `0x05` | light mode / speed / brightness / RGB, sleep (half-minutes), debounce (ms / 2) | yes |
 | `0x06` | poll rate: `06 09 01 code FF−code`, 08=125 … 01=1000 (X8 PRO differs) | yes |
 | `0x08` | 18 button slots `[action, mods, usage]` | yes, slot order caveats |
-| `0x09` | macros (the X8 PRO's two pages, above) | no |
+| `0x09` | macros (the X8 PRO's two pages, the X11 SE's three, above) | no |
 | `0x0B` | firmware version (X8 PRO) | read by the vendor software on the X8 PRO and the X11 (`0b 08 01 10`); writing it unpairs |
 | `0x10` | **bootloader — never** | — |
 | `0xA0` | read-permission mailbox | — |
 | input 3 | `03 model event p1 p2`: battery (`40`), DPI stage (`10`), write ACK (`50`), profile (`80`) | pushed |
 
-PIDs: X11 FA55 (cable) / FA60 (receiver); X8 PRO 2126 / FA65 (8K receiver);
+PIDs: X11 FA55 (cable) / FA60 (receiver); X11 SE 2125 (cable) / FA60;
+X8 PRO 2126 / FA65 (8K receiver);
 X1 2111; X8 PLUS 2124; R1, X6, X3 FA61 on their cables. Receiver model bytes
 (byte 1 of report 3): X11 55, X11 SE 07, X11 PRO A9, R1 10, X6 85 (a real one
 sent 10), X3 4D, X3 MAX 4E, X3 PRO 4F or 01, X1 B1, X8 SE 02, X8 PLUS 06,

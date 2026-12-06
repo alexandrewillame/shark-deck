@@ -21,7 +21,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 
 <!-- generated:lineup — `npm run lineup` rewrites this block -->
 
-**At a glance:** 🟢 Tested 5 · 🟡 Should work 87 · 🟠 Partial 10 · ⚪ Recognised 6
+**At a glance:** 🟢 Tested 5 · 🟡 Should work 88 · 🟠 Partial 10 · ⚪ Recognised 6
 
 ## Mice
 
@@ -39,6 +39,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟡 Should work | R6 | PAW3950 | 100–42000 |  |
 | 🟡 Should work | R8 | PAW3950 | 100–42000 |  |
 | 🟡 Should work | X11 | — | 50–22000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
+| 🟡 Should work | X11 SE | — | 50–24000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | X11 ULTRA | PAW3950 | 50–42000 |  |
 | 🟡 Should work | X3 PRO | PAW3395 | 50–26000 |  |
 | 🟠 Partial | MEGA B2 | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
@@ -159,15 +160,15 @@ plugged in. One owner's recording is how each gets added: in Shark Deck,
 | Keyboard | M36 HE | Its own (attackshark.driveall.cn), not the one the boards above share. |
 | Keyboard | AK820, AK820 PRO, AK832 | None: AJAZZ's software. |
 | Mouse | F1, X11 PRO V2 | inputdrv.com, which no mouse Shark Deck drives uses. |
-| Mouse | X11 SE, X3 MAX, X8 SE, G3 | szslxd-tech.com, the X8 PRO's and the X11's. |
+| Mouse | X3 MAX, X8 SE, G3 | szslxd-tech.com, the X8 PRO's and the X11's. |
 | Mouse | G3 PRO | controlhub.top, the V8's. |
 | Mouse | V3, V3 PRO, V6 | None: their own software only. |
 | Mouse | X3 PRO (first revision) | — |
 | Mouse | ATTACK SHARK × AJ159P | None: AJAZZ's software. |
 
 A Beken mouse on the generic receiver `1D57:FA60`, which several brands use,
-is claimed only once it says it is an X11; any other is shown as not an
-Attack Shark device.
+is claimed only once it says it is an X11, an X11 SE or an R1; any other is
+shown as not an Attack Shark device.
 
 ## Not supported
 
@@ -261,7 +262,7 @@ written to. Details: [`docs/protocol/README.md`](../protocol/README.md).
 | Compx "MOUSE HUB" | 3554 (receivers F517, FB44, FB35; cables F515, F516, FB43) | V8 and its successors | identify reply: cid 124 + model number (mid) + link |
 | GearHub-V5 | 3151 (cable 4026, receiver 402D) | R2, R3, X3 PRO (second revision) | device id (`0x8F`) |
 | JXC | 373E | R5 ULTRA, R6, R8 | the product id (no model read exists) |
-| Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60; R1: receiver FA60) | X11, X8 PRO, X8 PLUS, X1, R1 / X6 / X3 | the product id; behind the receiver FA60, which other brands use too, the model byte the mouse sends unasked — the X8 PRO, the X11 and the R1 driven, the rest shown |
+| Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60; X11 SE: cable 2125, receiver FA60; R1: receiver FA60) | X11, X11 SE, X8 PRO, X8 PLUS, X1, R1 / X6 / X3 | the product id; behind the receiver FA60, which other brands use too, the model byte the mouse sends unasked — the X8 PRO, the X11, the X11 SE and the R1 driven, the rest shown |
 
 Menus follow the model, never its name: one marketing name can cover several
 firmware ids with different hardware (three X87 ULTRA ids, one of them

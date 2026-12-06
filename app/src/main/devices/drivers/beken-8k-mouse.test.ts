@@ -12,6 +12,7 @@ const {
   Beken8kMouse,
   BekenR1Mouse,
   BekenX11Mouse,
+  BekenX11SeMouse,
   BEKEN_8K_POLL,
   bekenCableMacroFrames,
   bekenReceiverMacroFrames,
@@ -25,11 +26,15 @@ const {
   decodeBekenDpi,
   decodeR1Dpi,
   decodeX11Dpi,
+  decodeX11SeDpi,
   encodeBekenButton,
   encodeBekenDpi,
   encodeR1Dpi,
   encodeX11Dpi,
+  encodeX11SeDpi,
+  encodeX11Macro,
   parseX11Settings,
+  x11MacroFrames,
 } = await import('./beken-8k-mouse');
 const { bekenDescriptorFor, bekenMouseRoster, bekenReceiverDescriptor } =
   await import('../catalog/beken-mice');
@@ -1490,7 +1495,7 @@ describe('Beken mice: macros, deep sleep, announcements', () => {
     expect((await drv.readButtons())[3]).toMatchObject({ actionKey: 'macro', macroSlot: 0 });
   });
 
-  it('sends a macro on the X8 PRO cable and the X11 as two feature reports', async () => {
+  it('sends a macro on the X8 PRO cable as two feature reports, on the X11 and the R1 as three', async () => {
     const cable = new Beken8kCableMouse({
       descriptor: bekenMouseRoster()[1]!,
       channel: { write: async (f: Uint8Array) => void sentA.push(f) } as never,
@@ -1500,16 +1505,25 @@ describe('Beken mice: macros, deep sleep, announcements', () => {
     Object.assign(cable as unknown as Record<string, number>, { macroGapMs: 0 });
     await cable.saveMacro(ab(100, 10, 100, 1, 3));
     expect(sentA.map(hexOf)).toEqual(CABLE('03', '01 ec'));
-    const sentB: Uint8Array[] = [];
-    const x11 = new BekenX11Mouse({
-      descriptor: bekenReceiverDescriptor(0x55),
-      channel: { write: async (f: Uint8Array) => void sentB.push(f) } as never,
-      onWarning: () => undefined,
-    });
-    Object.assign(x11 as unknown as Record<string, number>, { macroGapMs: 0 });
-    await x11.saveMacro(ab(100, 10, 100, 1));
-    // Inferred: the same vendor software and report sizes as the X8 PRO's cable.
-    expect(sentB.map(hexOf)).toEqual(CABLE('01', '01 ea'));
+    // Inferred: the X11 SE's three reports (its recording), the same vendor software.
+    for (const [Drv, model] of [
+      [BekenX11Mouse, 0x55],
+      [BekenR1Mouse, 0x10],
+    ] as const) {
+      const sent: Uint8Array[] = [];
+      const drv = new Drv({
+        descriptor: bekenReceiverDescriptor(model),
+        channel: { write: async (f: Uint8Array) => void sent.push(f) } as never,
+        onWarning: () => undefined,
+      });
+      Object.assign(drv as unknown as Record<string, number>, { macroGapMs: 0 });
+      await drv.saveMacro(ab(100, 10, 100, 1));
+      expect(sent.map(hexOf)).toEqual([
+        `09 40 11 00 00 00 00 00 01${z(20)} 04 64 04 8a 04 64 05 81 05${z(26)}`,
+        `09 40 11 01${z(60)}`,
+        `09 0c 11 02${z(6)} 01 ea${z(52)}`,
+      ]);
+    }
   });
 
   it('reads and sends deep sleep: the high halves of the power block’s bytes 1 and 2', async () => {
@@ -1573,5 +1587,415 @@ describe('Beken mice: macros, deep sleep, announcements', () => {
     const kept = (await first.store.get('beken8k.dpi')) as number[];
     const again = rig(undefined, { dpi: kept });
     expect(await again.drv.readActiveDpiStage()).toBe(3);
+  });
+});
+
+describe('BekenX11SeMouse, against the X11 SE recording', () => {
+  const bytes = (hex: string) =>
+    Uint8Array.from(
+      hex
+        .trim()
+        .split(/\s+/)
+        .map((h) => parseInt(h, 16)),
+    );
+  const z = (n: number) => ' 00'.repeat(n);
+  const READY = bytes('a0 01 00 00 00 00 00 00');
+  const RGB = 'ff 00 00 00 ff 00 00 00 ff ff ff 00 00 ff ff ff 00 ff ff 40 00 ff ff ff 02';
+  const BTN_REST = `${'01 00 00 '.repeat(8)}09 00 00 0a 00 00`;
+  /** Report 10 as the mouse answered at start.open, through the receiver (its own stages, stage 6 on). */
+  const AT_START =
+    `0a 80 01 01 fe 00 00 3f 00 00 12 15 17 12 15 17${z(10)} 06 ${RGB} 00 f6 0d ` +
+    '00 03 a8 00 00 ff 02 04 b0 01 ' +
+    `02 00 00 03 00 00 04 00 00 01 00 00 01 00 00 0d 00 00 06 00 00 05 00 00 ${BTN_REST} 3e` +
+    z(8);
+  type Blocks = { poll: number[]; dpi: number[]; power: number[]; buttons: number[] };
+  const START = parseX11Settings(bytes(AT_START)) as Blocks;
+  /** The DPI block's first 22 bytes in a recorded frame: stage 1 (and its high byte, its flag bits) as given. */
+  const head = (s1: string, high1 = '00', flags = '00 00', active = '01') =>
+    `00 00 3f ${flags} ${s1} 15 17 12 15 17 01 01 ${high1}${z(7)} ${active}`;
+  /** The DPI block as the vendor software's first change left it (its own profile: stages 7–8 at 01, stage 1 on). */
+  const BEFORE: Blocks = { ...START, dpi: [...bytes(`${head('12')} ${RGB}`)] };
+  const dpi = (h: string, sum: string) => `04 38 01 ${h} ${RGB} ${sum}`;
+  const btn = (slot6: string, slot7: string, sum: string) =>
+    `08 3b 01 02 00 00 03 00 00 04 00 00 01 00 00 01 00 00 0d 00 00 ${slot6} ${slot7} ${BTN_REST} ${sum}`;
+
+  /** Report 10 from its blocks, laid out as AT_START is (the first test holds it to that). */
+  function report10(b: Blocks): Uint8Array {
+    const le = (x: number[]) => {
+      const s = x.reduce((a, v) => a + v, 0) & 0xffff;
+      return [s & 0xff, s >> 8];
+    };
+    const r = [0x0a, 0x80, 0x01, b.poll[0]!, 0xff - b.poll[0]!, ...b.dpi, 0x00, ...le(b.dpi)];
+    r.push(...b.power, ...le(b.power), ...b.buttons, ...le(b.buttons));
+    return Uint8Array.from([...r, ...new Array<number>(128 - r.length).fill(0)]);
+  }
+
+  /**
+   * An X11 SE that answers report 10 from its blocks and keeps every block it
+   * is sent (null: one that never answers); through the receiver unless
+   * `cable`, hearing `events` on its announcement collection.
+   */
+  function seRig(blocks: Blocks | null = BEFORE, { cable = false, events = [] as string[] } = {}) {
+    const sent: Uint8Array[] = [];
+    const now: Blocks | null = blocks ? { ...blocks } : null;
+    const heard = events.map(bytes);
+    const io = {
+      write: async (f: Uint8Array) => {
+        sent.push(f);
+        if (!now) return;
+        const data = (n: number) => [...f.subarray(3, 3 + n)];
+        if (f[0] === 0x04) now.dpi = data(47);
+        if (f[0] === 0x05) now.power = data(8);
+        if (f[0] === 0x06) now.poll = [f[3]!];
+        if (f[0] === 0x08) now.buttons = data(54);
+      },
+      read: async () => null,
+      readFeature: async (id: number) =>
+        id === 0xa0 ? READY : id === 0x0a && now ? report10(now) : null,
+      readInput: async () => null,
+      request: async () => null,
+    };
+    const channel = {
+      transaction: <T>(fn: (x: typeof io) => Promise<T>) => fn(io),
+      write: io.write,
+      readEvent: async () => heard.shift() ?? null,
+      descriptorRelease: 0x0110,
+    };
+    const store = new Map<string, unknown>();
+    const drv = new BekenX11SeMouse({
+      descriptor: cable ? bekenDescriptorFor(0x2125)! : bekenReceiverDescriptor(0x07),
+      channel: channel as never,
+      onWarning: () => undefined,
+      state: {
+        get: async (k: string) => store.get(k),
+        set: async (k: string, v: unknown) => void store.set(k, v),
+      },
+    });
+    Object.assign(drv as unknown as Record<string, number>, {
+      readWaitMs: 0,
+      resendMs: 0,
+      macroGapMs: 0,
+      firstBatteryWaitMs: 0,
+    });
+    const writes = () => sent.filter((f) => f[0] !== 0xa0).map(hexOf);
+    const asks = () => sent.filter((f) => f[0] === 0xa0).map(hexOf);
+    return { drv, writes, asks };
+  }
+  const withButtons = (slot6: string, slot7 = '05 00 00'): Blocks => {
+    const b = [...BEFORE.buttons];
+    b.splice(18, 6, ...bytes(`${slot6} ${slot7}`));
+    return { ...BEFORE, buttons: b };
+  };
+
+  it('is the X11 SE behind the shared receiver (model byte 0x07) and on its cable (2125)', () => {
+    const rx = bekenReceiverDescriptor(0x07);
+    const cable = bekenDescriptorFor(0x2125)!;
+    for (const d of [rx, cable]) {
+      expect(d).toMatchObject({
+        model: 'attack-shark-x11-se',
+        displayName: 'Attack Shark X11 SE',
+        driver: 'beken-x11-se-mouse',
+        usagePage: 0x000b,
+        usage: 0x0000,
+        transport: 'feature-report',
+        events: { usagePage: 0x000a, usage: 0x0000 },
+        artKey: 'attack-shark-x11-se',
+      });
+      expect(d.spec.dpi).toMatchObject({ min: 50, max: 24000, stages: 6 });
+      expect(d.spec.pollRates).toEqual([125, 250, 500, 1000]);
+      // No lighting page in the vendor software.
+      expect(d.capabilities).not.toContain('mouseLighting');
+    }
+    expect([rx.pid, rx.connection]).toEqual([0xfa60, '2.4g']);
+    expect([cable.pid, cable.connection]).toEqual([0x2125, undefined]);
+    expect(bekenMouseRoster().filter((d) => d.model === 'attack-shark-x11-se')).toHaveLength(2);
+  });
+
+  it('reads every block out of report 10, as the X11', async () => {
+    expect(hexOf(report10(START))).toBe(hexOf(bytes(AT_START)));
+    const { drv, asks } = seRig(START);
+    const stages = await drv.readDpiStages();
+    await Promise.all([drv.readSensor(), drv.readPollRate(), drv.readPower(), drv.readButtons()]);
+    expect(asks()).toEqual(['a0 0a 80 00 01 00 00 00']);
+    // Its owner's profile ("r6 800"), stage 6 on (screens/013).
+    expect(stages.map((s) => s.dpi)).toEqual([800, 900, 1000, 800, 900, 1000]);
+    expect(await drv.readActiveDpiStage()).toBe(5);
+    expect(await drv.readPollRate()).toBe(1000);
+    expect(await drv.readDebounce()).toBe(8);
+    // "Sleep level 1: 1.0 min", "sleep: 10 min" (screens/013).
+    expect(await drv.readPower()).toMatchObject({ sleepTimerSec: 60, deepSleepSec: 600 });
+    expect(await drv.readSensor()).toEqual({ angleSnapping: false, rippleControl: false });
+    const b = await drv.readButtons();
+    expect(b[3]).toMatchObject({ actionKey: 'button', param: 0x1000 }); // 4 Avanti: Forward
+    expect(b[4]).toMatchObject({ actionKey: 'button', param: 0x0800 }); // 5 Indietro: Backward
+    expect(Object.keys(b)).toHaveLength(5);
+  });
+
+  it.each([
+    [400, dpi(head('09'), '0d ea')],
+    [3200, dpi(head('4b'), '0e 2c')],
+    [50, dpi(head('01'), '0d e2')],
+    [1000, dpi(head('17'), '0d f8')],
+    [12000, dpi(head('8d', '01'), '0e 6f')],
+    [24000, dpi(head('8d', '01', '01 01'), '0e 71')],
+    [800, dpi(head('12'), '0d f3')],
+  ])('sends stage 1 at %i DPI as recorded (dpi.s1.*)', async (value, recorded) => {
+    const { drv, writes } = seRig();
+    const r = await drv.setDpiStages(withStage(await drv.readDpiStages(), 0, value));
+    expect(writes()).toEqual([recorded]);
+    expect(r).toMatchObject({ ok: true, verified: 'match' });
+    expect((await drv.readDpiStages())[0]!.dpi).toBe(value);
+  });
+
+  it('sends stage 2 and the active stage as recorded (dpi.s2.*, dpi.active.*)', async () => {
+    const on2: Blocks = { ...BEFORE, dpi: [...bytes(`${head('12', '00', '00 00', '02')} ${RGB}`)] };
+    for (const [value, recorded] of [
+      [1200, dpi('00 00 3f 00 00 12 1c 17 12 15 17 01 01' + z(8) + ' 02', '0d fb')],
+      [2400, dpi('00 00 3f 00 00 12 38 17 12 15 17 01 01' + z(8) + ' 02', '0e 17')],
+    ] as const) {
+      const { drv, writes } = seRig(on2);
+      await drv.setDpiStages(withStage(await drv.readDpiStages(), 1, value));
+      expect(writes()).toEqual([recorded]);
+    }
+    const a = seRig();
+    await a.drv.setActiveDpiStage(1);
+    await a.drv.setActiveDpiStage(0);
+    expect(a.writes()).toEqual([
+      dpi(head('12', '00', '00 00', '02'), '0d f4'),
+      dpi(head('12'), '0d f3'),
+    ]);
+  });
+
+  it('turns angle snapping and ripple control on and off as recorded', async () => {
+    const { drv, writes } = seRig();
+    await drv.setSensor({ angleSnapping: true });
+    await drv.setSensor({ angleSnapping: false });
+    await drv.setSensor({ rippleControl: true });
+    await drv.setSensor({ rippleControl: false });
+    const off = head('12');
+    expect(writes()).toEqual([
+      dpi(`01${off.slice(2)}`, '0d f4'),
+      dpi(off, '0d f3'),
+      dpi(`00 01${off.slice(5)}`, '0d f4'),
+      dpi(off, '0d f3'),
+    ]);
+  });
+
+  it('sends polling as 1000 ÷ the rate (poll.*)', async () => {
+    const { drv, writes } = seRig();
+    for (const hz of [125, 500, 250, 1000]) await drv.setPollRate(hz);
+    expect(writes()).toEqual([
+      '06 09 01 08 f7 00 00 00 00',
+      '06 09 01 02 fd 00 00 00 00',
+      '06 09 01 04 fb 00 00 00 00',
+      '06 09 01 01 fe 00 00 00 00',
+    ]);
+    expect(await drv.readPollRate()).toBe(1000);
+  });
+
+  it('sends key response and both sleeps as recorded (debounce.*, sleep.*)', async () => {
+    const { drv, writes } = seRig();
+    await drv.setDebounce(4);
+    await drv.setDebounce(50);
+    await drv.setDebounce(6);
+    await drv.setDebounce(4);
+    // The vendor software's second slider, "sleep" (1–60 min), is deep sleep;
+    // "sleep level 1" (half-minutes) stays at 1 min.
+    for (const min of [1, 60, 10, 15]) {
+      await drv.setPower({ sleepTimerSec: 60, deepSleepSec: min * 60 });
+    }
+    expect(writes()).toEqual([
+      '05 0f 01 00 03 a8 00 00 ff 02 02 01 ae',
+      '05 0f 01 00 03 a8 00 00 ff 02 19 01 c5',
+      '05 0f 01 00 03 a8 00 00 ff 02 03 01 af',
+      '05 0f 01 00 03 a8 00 00 ff 02 02 01 ae',
+      '05 0f 01 00 03 18 00 00 ff 02 02 01 1e',
+      '05 0f 01 00 33 c8 00 00 ff 02 02 01 fe',
+      '05 0f 01 00 03 a8 00 00 ff 02 02 01 ae',
+      '05 0f 01 00 03 f8 00 00 ff 02 02 01 fe',
+    ]);
+    expect(await drv.readPower()).toMatchObject({ sleepTimerSec: 60, deepSleepSec: 900 });
+    expect(await drv.readDebounce()).toBe(4);
+  });
+
+  it('leaves sleep and key response alone when the mouse does not report them', async () => {
+    const { drv, writes } = seRig(null);
+    expect((await drv.setDebounce(8)).ok).toBe(false);
+    expect((await drv.setPower({ sleepTimerSec: 60, deepSleepSec: 600 })).ok).toBe(false);
+    expect(writes()).toEqual([]);
+    // What it shows until then: the vendor software's factory settings (end.reset, screens/164).
+    expect((await drv.readDpiStages()).map((s) => s.dpi)).toEqual([
+      800, 1600, 2400, 3200, 5000, 22000,
+    ]);
+  });
+
+  // btn.b4.* and media.*: slot 6 (button 4, the front one) each time, slot 7 at Backward.
+  it.each([
+    ['Middle click', { actionKey: 'button', action: 1, param: 0x0400 }, '04 00 00', '00 3c'],
+    ['Ctrl + C', { actionKey: 'combo', action: 5, combo: [0xe0, 0x06] }, '11 01 06', '00 50'],
+    ['key A', { actionKey: 'combo', action: 5, combo: [0x04] }, '11 00 04', '00 4d'],
+    ['Volume up', { actionKey: 'multimedia', action: 4, multimedia: 0xe9 }, '1b 00 00', '00 53'],
+    ['Volume down', { actionKey: 'multimedia', action: 4, multimedia: 0xea }, '1c 00 00', '00 54'],
+    ['Play / Pause', { actionKey: 'multimedia', action: 4, multimedia: 0xcd }, '18 00 00', '00 50'],
+    ['Next track', { actionKey: 'multimedia', action: 4, multimedia: 0xb5 }, '17 00 00', '00 4f'],
+    ['Previous', { actionKey: 'multimedia', action: 4, multimedia: 0xb6 }, '16 00 00', '00 4e'],
+    ['Stop', { actionKey: 'multimedia', action: 4, multimedia: 0xb7 }, '19 00 00', '00 51'],
+    ['Mute', { actionKey: 'multimedia', action: 4, multimedia: 0xe2 }, '1a 00 00', '00 52'],
+    ['Player', { actionKey: 'multimedia', action: 4, multimedia: 0x183 }, '15 00 00', '00 4d'],
+    ['Email', { actionKey: 'multimedia', action: 4, multimedia: 0x18a }, '1e 00 00', '00 56'],
+    ['Calculator', { actionKey: 'multimedia', action: 4, multimedia: 0x192 }, '1d 00 00', '00 55'],
+    ['My Computer', { actionKey: 'multimedia', action: 4, multimedia: 0x194 }, '23 00 00', '00 5b'],
+    ['Home', { actionKey: 'multimedia', action: 4, multimedia: 0x223 }, '25 00 00', '00 5d'],
+    ['Search', { actionKey: 'multimedia', action: 4, multimedia: 0x221 }, '26 00 00', '00 5e'],
+    ['Back page', { actionKey: 'multimedia', action: 4, multimedia: 0x224 }, '21 00 00', '00 59'],
+    ['Next page', { actionKey: 'multimedia', action: 4, multimedia: 0x225 }, '20 00 00', '00 58'],
+    ['Stop page', { actionKey: 'multimedia', action: 4, multimedia: 0x226 }, '22 00 00', '00 5a'],
+    ['Refresh', { actionKey: 'multimedia', action: 4, multimedia: 0x227 }, '24 00 00', '00 5c'],
+    ['Favorites', { actionKey: 'multimedia', action: 4, multimedia: 0x22a }, '11 03 12', '00 5e'],
+    ['DPI up', { actionKey: 'dpiSwitch', action: 2, param: 0x0200 }, '0e 00 00', '00 46'],
+    ['DPI down', { actionKey: 'dpiSwitch', action: 2, param: 0x0300 }, '0f 00 00', '00 47'],
+    ['Scroll up', { actionKey: 'scrollUD', action: 3, param: 0x0100 }, '09 00 00', '00 41'],
+    ['Fire', { actionKey: 'firepower', action: 7 }, '08 00 00', '00 40'],
+    ['Disabled', { actionKey: 'disable', action: 0 }, '01 00 00', '00 39'],
+    ['Forward', { actionKey: 'button', action: 1, param: 0x1000 }, '06 00 00', '00 3e'],
+  ] as [string, ButtonMapping, string, string][])(
+    'sends button 4 as %s, as recorded',
+    async (_name, m, slot6, sum) => {
+      const { drv, writes } = seRig(withButtons('11 00 05'));
+      // The block holds key B on slot 6 first, so each change shows.
+      await drv.setButtonMapping(3, m);
+      expect(writes()).toEqual([btn(slot6, '05 00 00', sum)]);
+    },
+  );
+
+  it('sends button 5 and the middle button as recorded (btn.b5.key-b, btn.mid.key-c)', async () => {
+    const { drv, writes } = seRig();
+    await drv.setButtonMapping(4, { actionKey: 'combo', action: 5, combo: [0x05] });
+    await drv.setButtonMapping(4, { actionKey: 'button', action: 1, param: 0x0800 });
+    await drv.setButtonMapping(2, { actionKey: 'combo', action: 5, combo: [0x06] });
+    expect(writes()).toEqual([
+      btn('06 00 00', '11 00 05', '00 4f'),
+      btn('06 00 00', '05 00 00', '00 3e'),
+      `08 3b 01 02 00 00 03 00 00 11 00 06 01 00 00 01 00 00 0d 00 00 06 00 00 05 00 00 ${BTN_REST} 00 51`,
+    ]);
+  });
+
+  /** "c down, c up, d down, d up", with no wait between (the vendor's 1 ms each). */
+  const keys = (a: number, b: number, repeatCount = 1): Macro => ({
+    id: 'lib-1',
+    name: 'T2',
+    repeatCount,
+    steps: [
+      { type: 'key', action: 'down', value: a },
+      { type: 'key', action: 'up', value: a },
+      { type: 'key', action: 'down', value: b },
+      { type: 'key', action: 'up', value: b },
+    ],
+  });
+  /** A recorded macro: three feature reports 9 on slot `slot`. */
+  const MACRO = (slot: string, repeat: string, events: string, sum: string) => [
+    `09 40 ${slot} 00 00 00 00 00 ${repeat}${z(20)} 04 ${events}${z(26)}`,
+    `09 40 ${slot} 01${z(60)}`,
+    `09 0c ${slot} 02${z(6)} ${sum}${z(52)}`,
+  ];
+
+  it('lays out a macro as recorded: 126 bytes, the event count in byte 25', () => {
+    const data = encodeX11Macro(keys(0x06, 0x07)) as number[];
+    expect(data).toHaveLength(126);
+    expect([data[4], data[25], ...data.slice(26, 34)]).toEqual([
+      1, 4, 0x01, 0x06, 0x81, 0x06, 0x01, 0x07, 0x81, 0x07,
+    ]);
+    expect(x11MacroFrames(data).map(hexOf)).toEqual(
+      MACRO('11', '01', '01 06 81 06 01 07 81 07', '01 23'),
+    );
+    expect(encodeX11Macro({ ...keys(4, 5), steps: [] })).toMatch(/no key/);
+  });
+
+  it('sends a macro and puts it on button 5 as recorded (macro.second.mouse)', async () => {
+    const { drv, writes } = seRig(withButtons('12 00 0d'));
+    const r = await drv.saveMacro(keys(0x06, 0x07));
+    await drv.setButtonMapping(4, { actionKey: 'macro', action: 6, macroSlot: 0 });
+    expect(writes()).toEqual([
+      ...MACRO('11', '01', '01 06 81 06 01 07 81 07', '01 23'),
+      btn('12 00 0d', '12 00 11', '00 75'),
+    ]);
+    // The mouse answers on its announcements only (03 07 50 00 09).
+    expect(r).toMatchObject({ ok: true, verified: 'unverified' });
+    expect((await drv.readMacros()).map((m) => m.name)).toEqual(['T2']);
+    expect((await drv.readButtons())[4]).toMatchObject({ actionKey: 'macro', macroSlot: 0 });
+  });
+
+  it('keeps its one macro on slot 0x11, where the vendor gave button 4 its own (0x0d)', async () => {
+    // macro.assign.mouse and macro.repeat: the very data, on the slot Shark Deck keeps.
+    const onButton4 = (repeat: string, sum: string) =>
+      MACRO('0d', repeat, '01 04 81 04 01 05 81 05', sum).map((f) =>
+        f.replace(/^09 (40|0c) 0d/, '09 $1 11'),
+      );
+    const { drv, writes } = seRig();
+    await drv.saveMacro(keys(0x04, 0x05));
+    await drv.saveMacro(keys(0x04, 0x05, 3));
+    await drv.setButtonMapping(3, { actionKey: 'macro', action: 6, macroSlot: 0 });
+    expect(writes()).toEqual([
+      ...onButton4('01', '01 1b'),
+      ...onButton4('03', '01 1d'),
+      btn('12 00 11', '05 00 00', '00 5b'),
+    ]);
+  });
+
+  it('sends the same frames on its cable (conn.dpi.*, conn.poll.*)', async () => {
+    // Report 10 on the cable, after the vendor's reset and conn.dpi.back: 800 … 22000, stage 1 on.
+    const cableBlocks: Blocks = {
+      poll: [0x01],
+      dpi: [...bytes(`00 01 3f 20 20 12 25 38 4b 75 81 01 01 00 00 00 00 00 01 00 00 01 ${RGB}`)],
+      power: [...bytes('00 03 a8 00 ff 00 01 04')],
+      buttons: BEFORE.buttons,
+    };
+    const { drv, writes } = seRig(cableBlocks, { cable: true });
+    expect((await drv.readDpiStages()).map((s) => s.dpi)).toEqual([
+      800, 1600, 2400, 3200, 5000, 22000,
+    ]);
+    // "Sleep level 1: 0.5 min", "sleep: 10 min", key response 8 ms (screens/164).
+    expect(await drv.readPower()).toMatchObject({ sleepTimerSec: 30, deepSleepSec: 600 });
+    expect(await drv.readDebounce()).toBe(8);
+    await drv.setDpiStages(withStage(await drv.readDpiStages(), 0, 1600));
+    await drv.setDpiStages(withStage(await drv.readDpiStages(), 0, 800));
+    await drv.setPollRate(500);
+    await drv.setPollRate(1000);
+    const stages = (s1: string) =>
+      `00 01 3f 20 20 ${s1} 25 38 4b 75 81 01 01 00 00 00 00 00 01 00 00 01`;
+    expect(writes()).toEqual([
+      dpi(stages('25'), '0f 7c'),
+      dpi(stages('12'), '0f 69'),
+      '06 09 01 02 fd 00 00 00 00',
+      '06 09 01 01 fe 00 00 00 00',
+    ]);
+  });
+
+  it('reads the battery and the DPI stage from its announcements', async () => {
+    const { drv } = seRig(BEFORE, { events: ['03 07 40 01 64', '03 07 10 03 00'] });
+    expect(await drv.getBattery()).toMatchObject({ level: 100, charging: false });
+    expect(await drv.readLiveState()).toMatchObject({ activeDpiStage: 2 });
+    const cable = seRig(BEFORE, { cable: true, events: ['03 07 40 03 64'] });
+    expect(await cable.drv.getBattery()).toMatchObject({ level: null, charging: true });
+  });
+
+  it('encodes DPI as the X11 does, up to 24000', () => {
+    expect(encodeX11SeDpi(24000)).toEqual({ raw: 0x8d, double: true, quad: true });
+    expect(encodeX11SeDpi(22000)).toEqual({ raw: 0x81, double: true, quad: true });
+    expect(encodeX11SeDpi(30000)).toEqual(encodeX11SeDpi(24000));
+    expect(decodeX11SeDpi(0x81, true, true)).toBe(22000);
+    expect(decodeX11SeDpi(0x8d, true, true)).toBe(24000);
+    // Every value shows as one that encodes to the same bytes, at most one step away.
+    for (let v = 50; v <= 24000; v += 50) {
+      const e = encodeX11SeDpi(v);
+      const shown = decodeX11SeDpi(e.raw, e.double, e.quad);
+      expect(encodeX11SeDpi(shown)).toEqual(e);
+      expect(Math.abs(shown - v)).toBeLessThan(170);
+    }
+  });
+
+  it('has no light to back up', () => {
+    const { drv } = seRig();
+    expect(drv.backupPolicy().unreadable).not.toContain('mouseLighting');
   });
 });

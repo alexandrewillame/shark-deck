@@ -885,8 +885,13 @@ export class Beken8kMouse extends Driver {
     return kept && Array.isArray(kept.steps) ? [{ ...kept, id: 'onboard-0' }] : [];
   }
 
+  /** A macro as this mouse's data bytes, or why it cannot hold it. */
+  protected macroData(m: Macro): number[] | string {
+    return encodeBekenMacro(m);
+  }
+
   override async saveMacro(m: Macro): Promise<WriteResult> {
-    const data = encodeBekenMacro(m);
+    const data = this.macroData(m);
     if (typeof data === 'string') return this.refuse(data);
     const r = await this.sendMacro(data);
     if (r.ok)
@@ -1100,9 +1105,14 @@ export class Beken8kCableMouse extends Beken8kMouse {
     return this.send('poll', [((kept ?? 0x74) & 0xf0) | n]);
   }
 
+  /** The feature reports 9 that carry a macro's data. */
+  protected macroFrames(data: readonly number[]): Uint8Array[] {
+    return bekenCableMacroFrames(data);
+  }
+
   /** On the cable: the two feature reports 200 ms apart, as the vendor software sent them. */
   protected override async sendMacro(data: number[]): Promise<WriteResult> {
-    const frames = bekenCableMacroFrames(data);
+    const frames = this.macroFrames(data);
     const log = frames.map((f) => toHex(f));
     for (const [n, f] of frames.entries()) {
       if (n) await delay(this.macroGapMs);
@@ -1234,6 +1244,32 @@ export function parseX11Settings(r: ArrayLike<number>): Partial<Record<BlockKey,
   return out;
 }
 
+/** The zeros an X11-family macro carries between its repeat count and its event count. */
+const X11_MACRO_GAP = 20;
+
+/**
+ * A macro on the X11, the X11 SE and the R1, as the X11 SE's recording has it
+ * (macro.assign.mouse, macro.repeat, macro.second.mouse): the X8 PRO's data
+ * with twenty zeros after the repeat count — 126 bytes, the event count in
+ * byte 25, the events from byte 26. The X11's and the R1's recordings sent
+ * none: the same vendor software, inferred.
+ */
+export function encodeX11Macro(m: Macro): number[] | string {
+  const d = encodeBekenMacro(m);
+  if (typeof d === 'string') return d;
+  return [...d.slice(0, 5), ...new Array<number>(X11_MACRO_GAP).fill(0), ...d.slice(5)];
+}
+
+/** Three feature reports 9: `09 40 11 00 <data 60>`, `09 40 11 01 <data 60>`, `09 0c 11 02 <data 6> <sum16>`. */
+export function x11MacroFrames(data: readonly number[]): Uint8Array[] {
+  const s = sum16(data);
+  return [
+    pad64([0x09, 0x40, MACRO_SLOT, 0x00, ...data.slice(0, 60)]),
+    pad64([0x09, 0x40, MACRO_SLOT, 0x01, ...data.slice(60, 120)]),
+    pad64([0x09, 0x0c, MACRO_SLOT, 0x02, ...data.slice(120), s >> 8, s & 0xff]),
+  ];
+}
+
 const X11_POWER_UNREAD =
   'The mouse did not report its settings. Sleep, key response and lighting are stored together on it, so Shark Deck leaves them alone rather than reset the others. Reconnect the mouse and try again.';
 
@@ -1268,10 +1304,12 @@ const within = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, 
  * so it goes out only as the mouse has just reported it. The same driver
  * runs through its receiver (1D57:FA60, which other brands' mice share) once
  * the mouse has said it is an X11 (drivers/identify.ts BekenIdentify): the
- * receiver carries the very same reports. Not driven yet: its macros.
+ * receiver carries the very same reports. Its macro is the X11 SE's
+ * (x11MacroFrames): its recording sent none.
  *
  * provenance: ported-from-vendor — every frame reproduces the 1D57:FA55 /
  * 1D57:FA60 recording (beken-8k-mouse.test.ts); not yet run on a mouse.
+ * `inferred`: its macro, from the X11 SE's recording.
  */
 export class BekenX11Mouse extends Beken8kCableMouse {
   private lastRead: {
@@ -1290,6 +1328,17 @@ export class BekenX11Mouse extends Beken8kCableMouse {
 
   /** Why a change to the power block is turned down while the mouse has not reported it. */
   protected powerUnread = X11_POWER_UNREAD;
+
+  /** The vendor software's gap between a macro's reports (the X11 SE's recording). */
+  protected override macroGapMs = 500;
+
+  protected override macroData(m: Macro): number[] | string {
+    return encodeX11Macro(m);
+  }
+
+  protected override macroFrames(data: readonly number[]): Uint8Array[] {
+    return x11MacroFrames(data);
+  }
 
   /**
    * Through the receiver a mouse that has just woken can drop a change: the
@@ -1529,7 +1578,7 @@ const R1_POWER_UNREAD =
  * provenance: ported-from-vendor — every frame reproduces the recording
  * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: DPI between
  * 12000 and 18000, key response (in the vendor software, not recorded), the
- * DPI button's remap, macros (the X11's, from the X8 PRO's recordings) and
+ * DPI button's remap, macros (the X11's, from the X11 SE's recording) and
  * the battery in tenths. A real X6 was reported sending 0x10 too.
  */
 export class BekenR1Mouse extends BekenX11Mouse {
@@ -1598,6 +1647,85 @@ export class BekenR1Mouse extends BekenX11Mouse {
   }
 
   /** No light on the R1: what cannot be backed up is the X8 PRO's and the X11's list. */
+  override backupPolicy(): BackupPolicy {
+    const base = super.backupPolicy();
+    return { ...base, unreadable: (base.unreadable ?? []).filter((c) => c !== 'mouseLighting') };
+  }
+}
+
+// — the X11 SE (cable 1D57:2125, receiver FA60) ----------------------------------
+
+/** The X11 SE's highest DPI (the vendor software's sliders). */
+const X11_SE_MAX_DPI = 24000;
+
+/**
+ * The X11 SE's DPI (its recording): the X11's steps of 42.5 — 50 → 1,
+ * 400 → 9, 1000 → 23, 1200 → 28, 2400 → 56, 3200 → 75, 12000 → 141 with the
+ * stage's high byte (×2) — to a higher top: 24000 → 141 with the high byte
+ * and the stage's bit in both flag bytes (×4).
+ */
+export function encodeX11SeDpi(dpi: number): { raw: number; double: boolean; quad: boolean } {
+  const v = Math.max(50, Math.min(X11_SE_MAX_DPI, Math.round(dpi)));
+  if (v < 85 * 256) return encodeX11Dpi(v);
+  return { raw: Math.floor(v / 170), double: true, quad: true };
+}
+
+/**
+ * The value a stage shows; doubled twice, the first multiple of 100 that
+ * encodes to it, as the vendor software shows its factory 22000 (raw 129).
+ */
+export function decodeX11SeDpi(raw: number, double: boolean, quad: boolean): number {
+  if (!double || !quad) return decodeX11Dpi(raw, double, quad);
+  return Math.ceil((raw * 170) / 100) * 100;
+}
+
+const X11_SE_POWER_UNREAD =
+  'The mouse did not report its settings. Sleep, deep sleep and key response are stored together on it, so Shark Deck leaves them alone rather than reset the others. Wake or reconnect the mouse and try again.';
+
+/**
+ * The Attack Shark X11 SE on its cable (1D57:2125, "X11SE Mouse") and through
+ * the shared receiver (FA60, model byte 0x07), from its owner's recording of
+ * the vendor software (2026-12-06, issue #8), on both: the X11's protocol —
+ * report 10 read, the same blocks, switches, polling, power block, five
+ * buttons and their codes, the same factory settings (the vendor's reset) —
+ * with what differs:
+ *
+ * - DPI to 24000 (encodeX11SeDpi);
+ * - no light: the vendor software has no lighting page, so the power block's
+ *   light bytes go back as the mouse reports them.
+ *
+ * Its macro, 126 bytes in three reports 500 ms apart (x11MacroFrames), is
+ * the one the X11 and the R1 are sent too.
+ *
+ * provenance: ported-from-vendor — every frame reproduces the recording
+ * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: the one macro
+ * slot, `0x11`, on any button — the vendor software stored a macro for
+ * button 5 there and one for button 4 at `0x0d`, each button's bytes naming
+ * its slot (`12 00 11`, `12 00 0d`).
+ */
+export class BekenX11SeMouse extends BekenX11Mouse {
+  protected override powerUnread = X11_SE_POWER_UNREAD;
+
+  protected override stageDpi(d: readonly number[], i: number): number {
+    const bit = 1 << i;
+    return decodeX11SeDpi(
+      d[D.LOW + i] ?? 0,
+      (d[D.HIGH + i] ?? 0) !== 0,
+      ((d[D.DOUBLED] ?? 0) & bit) !== 0 && ((d[D.DOUBLED + 1] ?? 0) & bit) !== 0,
+    );
+  }
+
+  protected override putStageDpi(d: number[], i: number, dpi: number): void {
+    const { raw, double, quad } = encodeX11SeDpi(dpi);
+    const bit = 1 << i;
+    d[D.LOW + i] = raw;
+    d[D.HIGH + i] = double ? 1 : 0;
+    for (const at of [D.DOUBLED, D.DOUBLED + 1]) {
+      d[at] = quad ? (d[at] ?? 0) | bit : (d[at] ?? 0) & ~bit;
+    }
+  }
+
+  /** No light on the X11 SE: what cannot be backed up is the X8 PRO's and the X11's list. */
   override backupPolicy(): BackupPolicy {
     const base = super.backupPolicy();
     return { ...base, unreadable: (base.unreadable ?? []).filter((c) => c !== 'mouseLighting') };

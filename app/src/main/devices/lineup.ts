@@ -176,15 +176,13 @@ function mouseRows(): Row[] {
     const name = m.name.replace(/^Attack Shark /, '');
     const d = m.pids.map((pid) => bekenDescriptorFor(pid)).find((x) => x && x.driver !== 'no-io');
     if (d) {
+      // The X11 and the X11 SE: read on the cable and through the receiver alike.
+      const x11 = d.driver === 'beken-x11-mouse' || d.driver === 'beken-x11-se-mouse';
       add(
-        HARDWARE_CHECKED.has(d.model)
-          ? 'tested'
-          : d.model === 'attack-shark-x11'
-            ? 'works'
-            : 'partial',
+        HARDWARE_CHECKED.has(d.model) ? 'tested' : x11 ? 'works' : 'partial',
         name,
         d,
-        d.model === 'attack-shark-x11'
+        x11
           ? 'On its cable and through its receiver — [more](../protocol/mouse-beken.md).'
           : 'Through its 8K receiver and on its cable. Through the receiver it cannot report its settings: Shark Deck shows what it last sent. On the cable it reads them — [more](../protocol/mouse-beken.md).',
       );
