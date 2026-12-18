@@ -109,14 +109,20 @@ const RIPPLE = 0x01;
 const ANGLE = 0x10;
 const MOTION = 0x01;
 
+/** The X8 PRO's highest DPI in 50s: above it, the vendor software sends 100s. */
+const BEKEN_50S_TOP = 26000;
+
 /**
- * One stage: `(raw + 1) × 50`, or `× 100` with its DOUBLED bit. Recorded: 50
- * (raw 0) to 12000 (239) in 50s, and 40000 as raw 399 doubled; above 12750 a
- * stage is sent doubled, so the 50-step form never needs its high bit.
+ * One stage: `(raw + 1) × 50`, raw over two bytes (LOW and HIGH), or
+ * `(raw + 1) × 100` with its DOUBLED bit. Recorded: 50 (raw 0) to 12000
+ * (239) in 50s, and the factory 40000 as raw 399 doubled. In between, the
+ * vendor software's own split: 50s up to 26000, 100s above — so both of its
+ * programs write, as two community projects read them (LinShark from the
+ * X8 PRO's captures, attack-shark-configurator from AttackShark.exe).
  */
 export function encodeBekenDpi(dpi: number): { raw: number; doubled: boolean } {
   const v = Math.max(50, Math.min(40000, Math.round(dpi)));
-  if (v <= 12750) return { raw: Math.round(v / 50) - 1, doubled: false };
+  if (v <= BEKEN_50S_TOP) return { raw: Math.round(v / 50) - 1, doubled: false };
   return { raw: Math.round(v / 100) - 1, doubled: true };
 }
 
@@ -261,16 +267,30 @@ const ACT = { DISABLED: 0x01, FIRE: 0x08, EASY_AIM: 0x10, KEY: 0x11, MACRO: 0x12
  * their 16-bit sum. The vendor's editor shows each event with its own delay
  * ("A Pushed 100, A Release 10, B Pushed 100, B Release 1" = `64 04 8a 04 64 05
  * 81 05`). One macro: the vendor software gave its first `0x11`, and its
- * button `12 00 11`. Keyboard keys only — a mouse button's encoding is not in
- * either recording.
+ * button `12 00 11`. A mouse button goes as `f1`–`f5` (left, right, middle,
+ * back, forward) in the key's place: `inferred` — in none of our recordings,
+ * but in LinShark's capture of the X8 PRO's own software (all five), the X11
+ * community driver's and the vendor's code as attack-shark-configurator read it.
  */
 const MACRO_SLOT = 0x11;
 const MACRO_DATA = 106;
 export const BEKEN_MACRO_MAX_EVENTS = (MACRO_DATA - 6) / 2;
 const MACRO_DELAY_MAX = 0x7f;
+/** A mouse button in a macro: the editor's bit (1 left, 2 right, 4 middle, 8 back, 16 forward) -> its code. */
+const MACRO_MOUSE: ReadonlyMap<number, number> = new Map([
+  [0x01, 0xf1],
+  [0x02, 0xf2],
+  [0x04, 0xf3],
+  [0x08, 0xf4],
+  [0x10, 0xf5],
+]);
 
-/** A macro's 106 data bytes, or why this mouse cannot hold it. */
-export function encodeBekenMacro(m: Macro): number[] | string {
+/**
+ * A macro's 106 data bytes, or why this mouse cannot hold it. A delay goes in
+ * `unitMs` steps: 1 ms on the X8 PRO (its recordings: the vendor's "100" sent
+ * as `64`), 10 ms on the X11 family (`encodeX11Macro`).
+ */
+export function encodeBekenMacro(m: Macro, unitMs = 1): number[] | string {
   const events: { up: boolean; usage: number; delay: number }[] = [];
   for (const s of m.steps) {
     if (s.type === 'delay') {
@@ -278,25 +298,32 @@ export function encodeBekenMacro(m: Macro): number[] | string {
       if (last) last.delay += Math.max(0, Math.round(s.ms ?? 0));
       continue;
     }
-    if (s.type !== 'key') return 'A macro on this mouse takes keyboard keys only.';
+    if (s.type === 'mouse') {
+      const code = MACRO_MOUSE.get(Number(s.value));
+      if (code === undefined) return 'A macro on this mouse takes one mouse button at a time.';
+      events.push({ up: s.action === 'up', usage: code, delay: 0 });
+      continue;
+    }
+    if (s.type !== 'key') return 'A macro on this mouse takes keys and mouse buttons only.';
     const usage = typeof s.value === 'number' ? s.value : parseInt(String(s.value ?? ''), 16);
-    if (!Number.isInteger(usage) || usage <= 0 || usage > 0xff) {
+    if (!Number.isInteger(usage) || usage <= 0 || usage > 0xe7) {
       return `This mouse cannot send the key ${String(s.value)} in a macro.`;
     }
     events.push({ up: s.action === 'up', usage, delay: 0 });
   }
-  if (!events.length) return 'The macro has no key in it.';
+  if (!events.length) return 'The macro has no key or button in it.';
   if (events.length > BEKEN_MACRO_MAX_EVENTS) {
     return `A macro on this mouse holds ${BEKEN_MACRO_MAX_EVENTS} key events at most.`;
   }
-  if (events.some((e) => e.delay > MACRO_DELAY_MAX)) {
-    return `A delay in a macro on this mouse is ${MACRO_DELAY_MAX} ms at most.`;
+  const longest = MACRO_DELAY_MAX * unitMs;
+  if (events.some((e) => e.delay > longest)) {
+    return `A delay in a macro on this mouse is ${longest} ms at most.`;
   }
   const data = new Array<number>(MACRO_DATA).fill(0);
   data[4] = Math.max(1, Math.min(0xff, Math.round(m.repeatCount || 1)));
   data[5] = events.length;
   events.forEach((e, i) => {
-    data[6 + 2 * i] = (e.up ? 0x80 : 0) | Math.max(1, e.delay);
+    data[6 + 2 * i] = (e.up ? 0x80 : 0) | Math.max(1, Math.round(e.delay / unitMs));
     data[7 + 2 * i] = e.usage;
   });
   return data;
@@ -825,7 +852,9 @@ export class Beken8kMouse extends Driver {
       if (!r) break;
       if (r[0] !== 0x03 || r.length < 4) continue;
       const [, , what, a, b] = r;
-      if (what === 0x40 && b !== undefined) {
+      // 0x41 from the V6 (`03 24 41 01 64`, a community capture of the vendor
+      // software): the same announcement under another number.
+      if ((what === 0x40 || what === 0x41) && b !== undefined) {
         // Charging (state 3, on its cable), the vendor software shows that and
         // no level (the X8 PRO owner's video, 11-24); so does Shark Deck.
         const charging = a === 0x03;
@@ -1140,27 +1169,85 @@ export class Beken8kCableMouse extends Beken8kMouse {
 // — the X11 (1D57:FA55, on its cable) ---------------------------------------------
 
 /**
- * The X11's DPI: about 42.5 DPI a step, floored as the vendor software floors
- * it; a stage's HIGH byte set doubles the step (85), and its bit in both flag
- * bytes (D.DOUBLED and the byte after it) doubles it again (170), up to 22000.
- * Every value its owner set comes out byte for byte: 50 → 1, 400 → 9,
- * 800 → 18, 1600 → 37, 3200 → 75, 6400 → 150, 12000 → 141 doubled, 22000 → 129
- * doubled twice (beken-8k-mouse.test.ts).
+ * How a mouse of the X11 family codes a stage's DPI: the vendor software's
+ * table (AttackShark.exe, one table for all its models; the attack-shark-
+ * configurator project read it out of the program). A stage is a code (LOW)
+ * and three switches: its HIGH byte, its bit in D.DOUBLED ("A") and in the
+ * byte after it ("B"). `pair` sets A and B together (the X11, the X11 SE, the
+ * R1: their recordings); `split` sets A alone to 24000 and B alone above (the
+ * X8 SE: its 25000).
  */
-export function encodeX11Dpi(dpi: number): { raw: number; double: boolean; quad: boolean } {
-  const v = Math.max(50, Math.min(22000, Math.round(dpi)));
-  if (v < 42.5 * 256) return { raw: Math.max(1, Math.floor(v / 42.5)), double: false, quad: false };
-  if (v < 85 * 256) return { raw: Math.floor(v / 85), double: true, quad: false };
-  return { raw: Math.min(255, Math.floor(v / 170)), double: true, quad: true };
+export interface BekenDpiTable {
+  /** The highest DPI its vendor software's sliders reach. */
+  max: number;
+  style: 'pair' | 'split';
 }
 
-/** The value a stage shows: the first multiple of 50 that encodes to it, or 22000 at the top. */
-export function decodeX11Dpi(raw: number, double: boolean, quad: boolean): number {
-  const top = encodeX11Dpi(22000);
-  if (raw === top.raw && double && quad) return 22000;
-  const unit = 42.5 * (double ? 2 : 1) * (quad ? 2 : 1);
-  return Math.ceil((raw * unit) / 50) * 50;
+/** A stage as the DPI block holds it. */
+export interface BekenStageCode {
+  raw: number;
+  /** The stage's HIGH byte, 1 (10100–12000, and 20100–24000 with the flags). */
+  high: boolean;
+  /** Its bit in D.DOUBLED. */
+  flagA: boolean;
+  /** Its bit in the byte after D.DOUBLED. */
+  flagB: boolean;
 }
+
+/** The vendor's codes for 24100–25000 in 100s (B alone), the table as it is. */
+const SPLIT_TOP_CODES = [189, 190, 191, 191, 192, 194, 194, 195, 196, 199] as const;
+
+/** A DPI on the vendor sliders' steps: 50s to 10000, 100s above. */
+function bekenTableStep(dpi: number, max: number): number {
+  const v = Math.max(50, Math.min(max, Math.round(dpi)));
+  return v <= 10000 ? Math.round(v / 50) * 50 : Math.min(max, Math.round(v / 100) * 100);
+}
+
+/**
+ * A stage's code, as the vendor software sends it: `ceil(2·dpi/85) − 1` to
+ * 10000 (300 → 6, the table's one exception), `ceil(dpi/85) − 1` with HIGH to
+ * 12000, the same with the flags to 20000, then HIGH and the flags with the
+ * code of half the value rounded down to 100 (20300 sends what 20200 does).
+ * Every recorded value agrees: 50 → 1, 400 → 9, 450 → 10, 800 → 18, 1000 →
+ * 23, 1200 → 28, 1600 → 37, 2400 → 56, 3200 → 75, 6400 → 150, 8000 → 188,
+ * 12000 → 141 HIGH, 18000 → 211 flags, 22000 → 129 and 24000 → 141 HIGH and
+ * flags, 25000 → 199 B (beken-8k-mouse.test.ts). Where the table has 20100 →
+ * 235 with HIGH and the flags (about 40000 on the sensor), Shark Deck sends
+ * what its rule gives, 117.
+ */
+export function encodeBekenTableDpi(dpi: number, t: BekenDpiTable): BekenStageCode {
+  const v = bekenTableStep(dpi, t.max);
+  const pair = t.style === 'pair';
+  const none = { high: false, flagA: false, flagB: false };
+  if (v <= 10000) return { raw: v === 300 ? 6 : Math.ceil((2 * v) / 85) - 1, ...none };
+  if (v <= 12000) return { raw: Math.ceil(v / 85) - 1, ...none, high: true };
+  if (v <= 20000) return { raw: Math.ceil(v / 85) - 1, high: false, flagA: true, flagB: pair };
+  if (v <= 24000 || pair) {
+    const raw = Math.ceil((Math.floor(Math.min(v, 24000) / 200) * 20) / 17) - 1;
+    return { raw, high: true, flagA: true, flagB: pair };
+  }
+  const raw = SPLIT_TOP_CODES[Math.min(9, Math.round((v - 24100) / 100))]!;
+  return { raw, high: false, flagA: false, flagB: true };
+}
+
+/**
+ * The value a stage shows: the first slider step that codes to it, as the
+ * vendor software shows it. A code it would not send (another program's)
+ * shows as the nearest step its switches give: HIGH ×2, A ×2, B alone ×3.
+ */
+export function decodeBekenTableDpi(c: BekenStageCode, t: BekenDpiTable): number {
+  for (let v = 50; v <= t.max; v += v < 10000 ? 50 : 100) {
+    const e = encodeBekenTableDpi(v, t);
+    if (e.raw === c.raw && e.high === c.high && e.flagA === c.flagA && e.flagB === c.flagB) {
+      return v;
+    }
+  }
+  const times = (c.high ? 2 : 1) * (c.flagA ? 2 : c.flagB ? 3 : 1);
+  return bekenTableStep((c.raw + 1) * 42.5 * times, t.max);
+}
+
+/** The X11: 50–22000, the flags in pairs (its recording's 22000). */
+export const X11_DPI: BekenDpiTable = { max: 22000, style: 'pair' };
 
 /** The X11's blocks as the vendor software's factory reset wrote them (its recording). */
 const X11_SEEDS: Record<BlockKey, readonly number[]> = {
@@ -1248,14 +1335,21 @@ export function parseX11Settings(r: ArrayLike<number>): Partial<Record<BlockKey,
 const X11_MACRO_GAP = 20;
 
 /**
- * A macro on the X11, the X11 SE and the R1, as the X11 SE's recording has it
- * (macro.assign.mouse, macro.repeat, macro.second.mouse): the X8 PRO's data
- * with twenty zeros after the repeat count — 126 bytes, the event count in
- * byte 25, the events from byte 26. The X11's and the R1's recordings sent
- * none: the same vendor software, inferred.
+ * A macro on the X11, the X11 SE, the R1 and the X8 SE, as the X11 SE's and
+ * the X8 SE's recordings have it (macro.assign.mouse, macro.repeat,
+ * macro.second.mouse): the X8 PRO's data with twenty zeros after the repeat
+ * count — 126 bytes, the event count in byte 25, the events from byte 26. The
+ * X11's and the R1's recordings sent none: the same vendor software, inferred.
+ *
+ * Its delays count in 10 ms, to 1270 ms — `inferred`: the X11 community
+ * driver's captures of the vendor software on an X11 (10 ms → `01`, 1270 ms →
+ * `7f`, longer ones split), and the vendor's encoder as the
+ * attack-shark-configurator project read it (10 ms for every model but the
+ * X8 PRO's 1 ms). Its own recordings set no delay this mouse took: they sent
+ * `01` and `0a` (10 and 100 ms), unchanged by an edit.
  */
 export function encodeX11Macro(m: Macro): number[] | string {
-  const d = encodeBekenMacro(m);
+  const d = encodeBekenMacro(m, 10);
   if (typeof d === 'string') return d;
   return [...d.slice(0, 5), ...new Array<number>(X11_MACRO_GAP).fill(0), ...d.slice(5)];
 }
@@ -1453,6 +1547,18 @@ export class BekenX11Mouse extends Beken8kCableMouse {
     return (await this.readAll(true))[key] ?? null;
   }
 
+  /** Each block's last read on its own, which answers for the reads that come with it (a tab's). */
+  private readonly lastReads = new Map<BlockKey, { at: number; data: Promise<number[] | null> }>();
+
+  /** A block read on its own (`a0 <id> <len> 00 01`), where a mouse is read so (the R1). */
+  protected blockRead(key: BlockKey, fresh: boolean): Promise<number[] | null> {
+    const last = this.lastReads.get(key);
+    if (!fresh && last && Date.now() - last.at < X11_READ_FOR_MS) return last.data;
+    const data = this.mailboxRead(key).catch(() => null);
+    this.lastReads.set(key, { at: Date.now(), data });
+    return data;
+  }
+
   override async setPower(pw: PowerSettings): Promise<WriteResult> {
     if (!(await this.readBlock('power'))) return this.refuse(this.powerUnread);
     return super.setPower(pw);
@@ -1463,23 +1569,30 @@ export class BekenX11Mouse extends Beken8kCableMouse {
     return super.setDebounce(ms);
   }
 
+  /** Its DPI table: the range and how the flags go (encodeBekenTableDpi). */
+  protected dpiTable: BekenDpiTable = X11_DPI;
+
   protected override stageDpi(d: readonly number[], i: number): number {
     const bit = 1 << i;
-    return decodeX11Dpi(
-      d[D.LOW + i] ?? 0,
-      (d[D.HIGH + i] ?? 0) !== 0,
-      ((d[D.DOUBLED] ?? 0) & bit) !== 0 && ((d[D.DOUBLED + 1] ?? 0) & bit) !== 0,
-    );
+    const code: BekenStageCode = {
+      raw: d[D.LOW + i] ?? 0,
+      high: (d[D.HIGH + i] ?? 0) !== 0,
+      flagA: ((d[D.DOUBLED] ?? 0) & bit) !== 0,
+      flagB: ((d[D.DOUBLED + 1] ?? 0) & bit) !== 0,
+    };
+    return decodeBekenTableDpi(code, this.dpiTable);
   }
 
   protected override putStageDpi(d: number[], i: number, dpi: number): void {
-    const { raw, double, quad } = encodeX11Dpi(dpi);
+    const { raw, high, flagA, flagB } = encodeBekenTableDpi(dpi, this.dpiTable);
     const bit = 1 << i;
     d[D.LOW + i] = raw;
-    d[D.HIGH + i] = double ? 1 : 0;
-    for (const at of [D.DOUBLED, D.DOUBLED + 1]) {
-      d[at] = quad ? (d[at] ?? 0) | bit : (d[at] ?? 0) & ~bit;
-    }
+    d[D.HIGH + i] = high ? 1 : 0;
+    const flag = (at: number, on: boolean) => {
+      d[at] = on ? (d[at] ?? 0) | bit : (d[at] ?? 0) & ~bit;
+    };
+    flag(D.DOUBLED, flagA);
+    flag(D.DOUBLED + 1, flagB);
   }
 
   protected override sensorOf(d: readonly number[]): SensorSettings {
@@ -1509,31 +1622,11 @@ export class BekenX11Mouse extends Beken8kCableMouse {
 
 // — the R1 (through the receiver 1D57:FA60) ---------------------------------------
 
-/** The R1's highest DPI (the vendor software's sliders). */
-const R1_MAX_DPI = 18000;
-/** Above this the R1 doubles a stage's step with its flag bits, not its high byte. */
-const R1_FLAGS_ABOVE = 12000;
-
 /**
- * The R1's DPI (its recording): the X11's steps of 42.5 up to 12000 — 50 → 1,
- * 400 → 9, 800 → 18, 2400 → 56, 3200 → 75, 12000 → 141 with the stage's high
- * byte set (×2). Above 12000 the stage's bit in both flag bytes doubles the
- * step instead, the high byte clear: 18000 → 211 (the X11 sets both for its
- * 22000). Nothing between 12000 and 18000 was recorded: that is inferred.
+ * The R1: the X11's table to 18000, its vendor slider's top (its recording:
+ * 12000 → 141 with HIGH, 18000 → 211 with both flags).
  */
-export function encodeR1Dpi(dpi: number): { raw: number; high: boolean; flags: boolean } {
-  const v = Math.max(50, Math.min(R1_MAX_DPI, Math.round(dpi)));
-  if (v > R1_FLAGS_ABOVE) return { raw: Math.floor(v / 85), high: false, flags: true };
-  const { raw, double } = encodeX11Dpi(v);
-  return { raw, high: double, flags: false };
-}
-
-/** The value a stage shows: the first multiple of 50 that encodes to it, or 18000 at the top. */
-export function decodeR1Dpi(raw: number, high: boolean, flags: boolean): number {
-  if (!flags || high) return decodeX11Dpi(raw, high, flags);
-  if (raw >= encodeR1Dpi(R1_MAX_DPI).raw) return R1_MAX_DPI;
-  return Math.max(R1_FLAGS_ABOVE + 50, Math.ceil((raw * 85) / 50) * 50);
-}
+export const R1_DPI: BekenDpiTable = { max: 18000, style: 'pair' };
 
 /** The R1's blocks as it reported them when the vendor software opened (its recording). */
 const R1_SEEDS: Record<BlockKey, readonly number[]> = {
@@ -1555,11 +1648,32 @@ const R1_SEEDS: Record<BlockKey, readonly number[]> = {
 const R1_POWER_UNREAD =
   'The mouse did not report its settings. Sleep, deep sleep and key response are stored together on it, so Shark Deck leaves them alone rather than reset the others. Wake the mouse and try again.';
 
+const R1_DPI_UNREAD =
+  'The mouse did not report its DPI settings. Some X3 and X6 mice answer to the R1’s name but keep their DPI another way, so Shark Deck changes it only as the mouse reports it. Wake the mouse and try again.';
+
+const R1_KEPT_THE_X3_WAY =
+  'This mouse answers to the R1’s name but keeps its DPI the way the X3 and X6 do, so it is probably one of them. Shark Deck leaves its DPI and sensor settings alone rather than set them wrong.';
+
+/**
+ * A DPI block kept the X3's way (BekenX6Mouse), where a mouse answers to the
+ * R1's model byte: its indicator byte `01`, which the vendor software sends
+ * the X3 and the X6 (the R1, the X11 family: `02`), or a stage's high byte
+ * above 1 — the X3's code from 25650 DPI on, which this table never writes.
+ * Both X3 community projects' mice answer to 0x10 and keep their DPI so (their
+ * captures of the X3's own software: `… ff ff ff 01 0e 9a`, 26000 as `07` and
+ * `02`).
+ */
+export function keptTheX3Way(d: readonly number[]): boolean {
+  if (d[X6.INDICATOR] === 0x01) return true;
+  for (let i = 0; i < STAGES; i++) if ((d[D.HIGH + i] ?? 0) > 1) return true;
+  return false;
+}
+
 /**
  * The Attack Shark R1 through its receiver (1D57:FA60, model byte 0x10), from
  * its owner's recording of the vendor software (2026-12-05, issue #6): the
  * X11's protocol — the same feature reports, blocks, switches, polling and
- * button codes — with its own DPI top (encodeR1Dpi), six buttons and no light.
+ * button codes — with its own DPI top (R1_DPI), six buttons and no light.
  * What else differs, all in the recording:
  *
  * - It is read a block at a time, as the X8 PRO's cable is (`a0 <id> <len>
@@ -1579,7 +1693,8 @@ const R1_POWER_UNREAD =
  * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: DPI between
  * 12000 and 18000, key response (in the vendor software, not recorded), the
  * DPI button's remap, macros (the X11's, from the X11 SE's recording) and
- * the battery in tenths. A real X6 was reported sending 0x10 too.
+ * the battery in tenths. Older X3s and X6s send 0x10 too, with the X3's DPI
+ * block: see `send`.
  */
 export class BekenR1Mouse extends BekenX11Mouse {
   /** Left, right, middle, button 4 (slot 6: front, Forward), button 5 (slot 7:
@@ -1600,47 +1715,34 @@ export class BekenR1Mouse extends BekenX11Mouse {
 
   protected override powerUnread = R1_POWER_UNREAD;
 
-  /** Each block's last read, which answers for the reads that come with it (a tab's). */
-  private readonly lastReads = new Map<BlockKey, { at: number; data: Promise<number[] | null> }>();
-
-  private freshRead(key: BlockKey): Promise<number[] | null> {
-    const data = this.mailboxRead(key).catch(() => null);
-    this.lastReads.set(key, { at: Date.now(), data });
-    return data;
-  }
-
   protected override readBlock(key: BlockKey): Promise<number[] | null> {
-    const last = this.lastReads.get(key);
-    if (last && Date.now() - last.at < X11_READ_FOR_MS) return last.data;
-    return this.freshRead(key);
+    return this.blockRead(key, false);
   }
 
   protected override readBack(key: BlockKey): Promise<number[] | null> {
-    return this.freshRead(key);
+    return this.blockRead(key, true);
+  }
+
+  /**
+   * Some X3 and X6 mice answer to the R1's model byte too, and keep their DPI
+   * block the X3's way (BekenX6Mouse), which this table would put wrong. So
+   * the block goes out only as the mouse has just reported it, and never when
+   * it carries the X3's marks (`keptTheX3Way`).
+   */
+  protected override async send(key: BlockKey, data: number[]): Promise<WriteResult> {
+    if (key === 'dpi') {
+      const held = await this.readBlock('dpi');
+      if (!held) return this.refuse(R1_DPI_UNREAD);
+      if (keptTheX3Way(held)) return this.refuse(R1_KEPT_THE_X3_WAY);
+    }
+    return super.send(key, data);
   }
 
   protected override seed(key: BlockKey): readonly number[] {
     return R1_SEEDS[key];
   }
 
-  protected override stageDpi(d: readonly number[], i: number): number {
-    const bit = 1 << i;
-    return decodeR1Dpi(
-      d[D.LOW + i] ?? 0,
-      (d[D.HIGH + i] ?? 0) !== 0,
-      ((d[D.DOUBLED] ?? 0) & bit) !== 0 && ((d[D.DOUBLED + 1] ?? 0) & bit) !== 0,
-    );
-  }
-
-  protected override putStageDpi(d: number[], i: number, dpi: number): void {
-    const { raw, high, flags } = encodeR1Dpi(dpi);
-    const bit = 1 << i;
-    d[D.LOW + i] = raw;
-    d[D.HIGH + i] = high ? 1 : 0;
-    for (const at of [D.DOUBLED, D.DOUBLED + 1]) {
-      d[at] = flags ? (d[at] ?? 0) | bit : (d[at] ?? 0) & ~bit;
-    }
-  }
+  protected override dpiTable = R1_DPI;
 
   protected override batteryPercent(level: number): number {
     return Math.min(100, level * 10);
@@ -1655,29 +1757,11 @@ export class BekenR1Mouse extends BekenX11Mouse {
 
 // — the X11 SE (cable 1D57:2125, receiver FA60) ----------------------------------
 
-/** The X11 SE's highest DPI (the vendor software's sliders). */
-const X11_SE_MAX_DPI = 24000;
-
 /**
- * The X11 SE's DPI (its recording): the X11's steps of 42.5 — 50 → 1,
- * 400 → 9, 1000 → 23, 1200 → 28, 2400 → 56, 3200 → 75, 12000 → 141 with the
- * stage's high byte (×2) — to a higher top: 24000 → 141 with the high byte
- * and the stage's bit in both flag bytes (×4).
+ * The X11 SE: the X11's table to 24000 (its recording: 1000 → 23, 1200 → 28,
+ * 12000 → 141 with HIGH, 24000 → 141 with HIGH and both flags).
  */
-export function encodeX11SeDpi(dpi: number): { raw: number; double: boolean; quad: boolean } {
-  const v = Math.max(50, Math.min(X11_SE_MAX_DPI, Math.round(dpi)));
-  if (v < 85 * 256) return encodeX11Dpi(v);
-  return { raw: Math.floor(v / 170), double: true, quad: true };
-}
-
-/**
- * The value a stage shows; doubled twice, the first multiple of 100 that
- * encodes to it, as the vendor software shows its factory 22000 (raw 129).
- */
-export function decodeX11SeDpi(raw: number, double: boolean, quad: boolean): number {
-  if (!double || !quad) return decodeX11Dpi(raw, double, quad);
-  return Math.ceil((raw * 170) / 100) * 100;
-}
+export const X11_SE_DPI: BekenDpiTable = { max: 24000, style: 'pair' };
 
 const X11_SE_POWER_UNREAD =
   'The mouse did not report its settings. Sleep, deep sleep and key response are stored together on it, so Shark Deck leaves them alone rather than reset the others. Wake or reconnect the mouse and try again.';
@@ -1690,7 +1774,7 @@ const X11_SE_POWER_UNREAD =
  * buttons and their codes, the same factory settings (the vendor's reset) —
  * with what differs:
  *
- * - DPI to 24000 (encodeX11SeDpi);
+ * - DPI to 24000 (X11_SE_DPI);
  * - no light: the vendor software has no lighting page, so the power block's
  *   light bytes go back as the mouse reports them.
  *
@@ -1706,26 +1790,294 @@ const X11_SE_POWER_UNREAD =
 export class BekenX11SeMouse extends BekenX11Mouse {
   protected override powerUnread = X11_SE_POWER_UNREAD;
 
+  protected override dpiTable = X11_SE_DPI;
+
+  /** No light on the X11 SE: what cannot be backed up is the X8 PRO's and the X11's list. */
+  override backupPolicy(): BackupPolicy {
+    const base = super.backupPolicy();
+    return { ...base, unreadable: (base.unreadable ?? []).filter((c) => c !== 'mouseLighting') };
+  }
+}
+
+// — the X8 SE (receiver FA60; cable 2120) -----------------------------------------
+
+/**
+ * The X8 SE: to 25000, its flags split — A alone to 20000, with HIGH to
+ * 24000, B alone above (its recording: 12000 → 141 with HIGH, 25000 → 199
+ * with B alone; the vendor's table in between).
+ */
+export const X8_SE_DPI: BekenDpiTable = { max: 25000, style: 'split' };
+
+/**
+ * The X8 SE's blocks as the vendor software's reset wrote them (its
+ * recording): 800, 1600, 2400, 3200, 8000 and 25000 on stage 2, ripple
+ * control on; the X11's power block and 1000 Hz; the X8 PRO's buttons.
+ */
+const X8_SE_SEEDS: Record<BlockKey, readonly number[]> = {
+  dpi: [
+    ...[0x00, 0x01, 0x3f, 0x00, 0x20, 0x12, 0x25, 0x38, 0x4b, 0xbc, 0xc7, 0x00, 0x00],
+    ...new Array<number>(8).fill(0x00),
+    0x02,
+    ...COLOURS.flat(),
+    0x02,
+  ],
+  power: X11_SEEDS.power,
+  poll: [0x01],
+  buttons: SEED_BUTTONS,
+};
+
+/**
+ * The Attack Shark X8 SE through the shared receiver (FA60, model byte 0x02),
+ * from its owner's recording of the vendor software (2026-12-18, issue #10):
+ * the X11 SE's protocol — report 10 read, the same blocks, switches (angle
+ * snapping, ripple control), polling, power block, button codes, battery in
+ * percent and macro, every frame of them alike — with what differs:
+ *
+ * - DPI to 25000, its flags split (X8_SE_DPI);
+ * - the X8 PRO's button block: button 4 (the front side button, Forward) in
+ *   slot 5, button 5 (the rear one, Backward) in slot 4; the DPI button
+ *   (slot 3) is not one the vendor software lets you remap;
+ * - its own factory settings (X8_SE_SEEDS).
+ *
+ * On its cable (1D57:2120, the vendor software's PID for it) it is driven the
+ * same way, as the X11 SE is on its own: inferred, not recorded.
+ *
+ * provenance: ported-from-vendor — every frame reproduces the recording
+ * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: DPI between
+ * 12000 and 25000 other than 25000 (the vendor's table), the cable, and the
+ * macro slot on button 5 (the vendor software stored that one at `0x0d`;
+ * Shark Deck uses `0x11`, button 4's, for any button).
+ */
+export class BekenX8SeMouse extends BekenX11SeMouse {
+  protected override dpiTable = X8_SE_DPI;
+
+  /** Left, right, middle, button 4 (slot 5: front, Forward), button 5 (slot 4:
+   *  rear, Backward) — the five the vendor software numbers and lets you remap. */
+  protected override get slots(): readonly number[] {
+    return [0, 1, 2, 5, 4];
+  }
+
+  protected override seed(key: BlockKey): readonly number[] {
+    return X8_SE_SEEDS[key];
+  }
+}
+
+// — the V6 (receiver FA60; cable 2224) --------------------------------------------
+
+/** The V6's switches, the other way round from the X11's: ripple control first, angle snapping second. */
+const V6_RIPPLE = 0;
+const V6_ANGLE = 1;
+
+/**
+ * The V6's blocks as the vendor software sent them on its first change (the
+ * captures below): the X8 SE's DPI block byte for byte (800, 1600, 2400, 3200,
+ * 8000 and 25000 on stage 2, angle snapping on), the X11's power block,
+ * 1000 Hz, its own buttons.
+ */
+const V6_SEEDS: Record<BlockKey, readonly number[]> = {
+  dpi: X8_SE_SEEDS.dpi,
+  power: X11_SEEDS.power,
+  poll: [0x01],
+  buttons: [
+    0x02, 0x03, 0x04, 0x05, 0x06, 0x0d, 0x3c, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x0a, 0x09,
+  ].flatMap((a) => [a, 0x00, 0x00]),
+};
+
+/**
+ * The Attack Shark V6 through the shared receiver (FA60, model byte 0x24) and
+ * on its cable (1D57:2224), from the attackshark-v6-rs project's captures of
+ * the vendor software on both (2026-10-12; no licence, so facts only): the
+ * X8 SE's protocol — report 10 read through the mailbox on both connections,
+ * the same blocks at the same lengths, the X8 SE's DPI table (its reset sent
+ * the X8 SE's very block), polling, power block — with what differs:
+ *
+ * - its two switches the other way round: ripple control in the block's first
+ *   byte, angle snapping in its second (that project's owner ticked the
+ *   vendor software's boxes; the vendor's V3 page builds them so too);
+ * - its buttons: button 4 (Forward, factory `06`) in slot 4, button 5
+ *   (Backward, `05`) in slot 3, the DPI button (`0d`) in slot 5;
+ * - its battery announced as `03 24 41 01 <percent>` (listen()).
+ *
+ * provenance: ported-from-vendor — every captured frame reproduced
+ * (beken-8k-mouse.test.ts); not yet run on a mouse, nor recorded through
+ * Shark Deck's tool. `inferred`: that the first switch is ripple control (the
+ * only other box the vendor software shows for it), DPI other than captured,
+ * the macro (the X11 family's).
+ */
+export class BekenV6Mouse extends BekenX8SeMouse {
+  /** Left, right, middle, button 4 (slot 4: Forward), button 5 (slot 3: Backward). */
+  protected override get slots(): readonly number[] {
+    return [0, 1, 2, 4, 3];
+  }
+
+  protected override sensorOf(d: readonly number[]): SensorSettings {
+    return {
+      angleSnapping: ((d[V6_ANGLE] ?? 0) & 1) === 1,
+      rippleControl: ((d[V6_RIPPLE] ?? 0) & 1) === 1,
+    };
+  }
+
+  protected override putSensor(d: number[], s: SensorSettings): void {
+    if (s.angleSnapping !== undefined) d[V6_ANGLE] = s.angleSnapping ? 1 : 0;
+    if (s.rippleControl !== undefined) d[V6_RIPPLE] = s.rippleControl ? 1 : 0;
+  }
+
+  protected override seed(key: BlockKey): readonly number[] {
+    return V6_SEEDS[key];
+  }
+}
+
+// — the X6 and the X3 (receiver FA60; cables 2055, 201B) ---------------------------
+
+/**
+ * The X6's and the X3's DPI block: one byte per switch — lift-off (0 for 1 mm,
+ * 1 for 2 mm), ripple control, the stage mask, angle snapping, motion sync —
+ * each stage as `DPI ÷ 50 − 1` over its low and high bytes (50–26000), and
+ * the indicator byte `01`. The vendor software's own layout for both (its
+ * pages 1 and 2, as attack-shark-configurator read AttackShark.exe), which
+ * the X3's own software sends too (the Attack-Shark-X3 project's captures).
+ */
+const X6 = { LOD: 0, RIPPLE: 1, ANGLE: 3, MOTION: 4, INDICATOR: 46 } as const;
+const X6_TOP = 26000;
+/** The firmware version, asked for first: `0b 08 01 06` is 0x0106. */
+const X6_VERSION = { id: 0x0b, len: 0x08 } as const;
+
+/**
+ * Their blocks until one has been read: the vendor software's defaults (its
+ * page's, as attack-shark-configurator read them: 800, 1600, 2400, 3200, 5000
+ * and 26000 on stage 2), the X11's power block, 1000 Hz, and the X3's factory
+ * buttons (the Attack-Shark-X3 project's capture of its reset).
+ */
+const X6_SEEDS: Record<BlockKey, readonly number[]> = {
+  dpi: [
+    ...[0x00, 0x00, 0x3f, 0x00, 0x00, 0x0f, 0x1f, 0x2f, 0x3f, 0x63, 0x07, 0x00, 0x00],
+    ...[0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00],
+    0x02,
+    ...COLOURS.flat(),
+    0x01,
+  ],
+  power: X11_SEEDS.power,
+  poll: [0x01],
+  buttons: [
+    0x02, 0x03, 0x04, 0x0d, 0x3c, 0x0f, 0x06, 0x05, 0x3c, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x0a, 0x09,
+  ].flatMap((a) => [a, 0x00, 0x00]),
+};
+
+/**
+ * The Attack Shark X6 through the shared receiver (FA60, model byte 0x85) and
+ * on its cable (2055): the X11's reports, blocks, polling, power block (its
+ * light in it), buttons (slot 6 Forward, slot 7 Backward) and macro, with its
+ * own DPI block (X6, above) and its battery in tenths, as the vendor software
+ * reads the X6's, the X3's and the R1's.
+ *
+ * Read as the vendor software reads it (attack-shark-configurator, its
+ * read-back): the firmware version first (report 0x0B), then a 0x10xx
+ * firmware a block at a time, as the R1 is read, any other in report 10, as
+ * the X11 is.
+ *
+ * provenance: inferred — from the vendor software's code, and from the X3's
+ * own software's frames (beken-8k-mouse.test.ts reproduces them); no recording
+ * of an X6 or an X3 yet. Older X3s and X6s answer to the R1's model byte
+ * instead (BekenR1Mouse.send).
+ */
+export class BekenX6Mouse extends BekenX11Mouse {
+  /** Whether the mouse is read a block at a time, once its version has said. */
+  private split: Promise<boolean> | null = null;
+
+  /** The firmware version (report 0x0B), through the mailbox; null if it did not answer. */
+  private version(): Promise<number | null> {
+    const ask = [CABLE_READ, X6_VERSION.id, X6_VERSION.len, 0x00, 0x01, 0x00, 0x00, 0x00];
+    return this.ch
+      .transaction(async (io) => {
+        await io.write(Uint8Array.from(ask));
+        let ready = false;
+        for (let i = 0; i < 10 && !ready; i++) {
+          await delay(i === 0 ? this.readWaitMs : 100);
+          const st = await io.readFeature(CABLE_READ, 8);
+          ready = !!st && st[0] === CABLE_READ && st[1] === 0x01;
+        }
+        if (!ready) return null;
+        const r = await io.readFeature(X6_VERSION.id, X6_VERSION.len);
+        return r && r[0] === X6_VERSION.id ? ((r[2] ?? 0) << 8) | (r[3] ?? 0) : null;
+      })
+      .catch(() => null);
+  }
+
+  /** The vendor software's choice: version 0x10xx a block at a time. Asked again while unanswered. */
+  private byBlock(): Promise<boolean> {
+    if (!this.split) {
+      this.split = this.version().then((v) => {
+        if (v === null) this.split = null;
+        return v !== null && (v & 0xff00) === 0x1000;
+      });
+    }
+    return this.split;
+  }
+
+  /** A block at a time, as the R1 answers: its button block too, two bytes over the asked length. */
+  protected override get reads(): Partial<Record<BlockKey, number>> {
+    return { ...CABLE_READS, buttons: 0x3b };
+  }
+
+  protected override answeredLen(len: number): number {
+    return len + 2;
+  }
+
+  protected override async readBlock(key: BlockKey): Promise<number[] | null> {
+    return (await this.byBlock()) ? this.blockRead(key, false) : super.readBlock(key);
+  }
+
+  protected override async readBack(key: BlockKey): Promise<number[] | null> {
+    return (await this.byBlock()) ? this.blockRead(key, true) : super.readBack(key);
+  }
+
   protected override stageDpi(d: readonly number[], i: number): number {
-    const bit = 1 << i;
-    return decodeX11SeDpi(
-      d[D.LOW + i] ?? 0,
-      (d[D.HIGH + i] ?? 0) !== 0,
-      ((d[D.DOUBLED] ?? 0) & bit) !== 0 && ((d[D.DOUBLED + 1] ?? 0) & bit) !== 0,
-    );
+    return (((d[D.LOW + i] ?? 0) | ((d[D.HIGH + i] ?? 0) << 8)) + 1) * 50;
   }
 
   protected override putStageDpi(d: number[], i: number, dpi: number): void {
-    const { raw, double, quad } = encodeX11SeDpi(dpi);
-    const bit = 1 << i;
-    d[D.LOW + i] = raw;
-    d[D.HIGH + i] = double ? 1 : 0;
-    for (const at of [D.DOUBLED, D.DOUBLED + 1]) {
-      d[at] = quad ? (d[at] ?? 0) | bit : (d[at] ?? 0) & ~bit;
-    }
+    const code = Math.max(1, Math.min(X6_TOP / 50, Math.round(dpi / 50))) - 1;
+    d[D.LOW + i] = code & 0xff;
+    d[D.HIGH + i] = code >> 8;
   }
 
-  /** No light on the X11 SE: what cannot be backed up is the X8 PRO's and the X11's list. */
+  protected override sensorOf(d: readonly number[]): SensorSettings {
+    return {
+      lod: d[X6.LOD] === 1 ? 1 : 0,
+      rippleControl: ((d[X6.RIPPLE] ?? 0) & 1) === 1,
+      angleSnapping: ((d[X6.ANGLE] ?? 0) & 1) === 1,
+      motionSync: ((d[X6.MOTION] ?? 0) & 1) === 1,
+    };
+  }
+
+  protected override putSensor(d: number[], s: SensorSettings): void {
+    if (s.lod !== undefined) d[X6.LOD] = s.lod === 1 ? 1 : 0;
+    if (s.rippleControl !== undefined) d[X6.RIPPLE] = s.rippleControl ? 1 : 0;
+    if (s.angleSnapping !== undefined) d[X6.ANGLE] = s.angleSnapping ? 1 : 0;
+    if (s.motionSync !== undefined) d[X6.MOTION] = s.motionSync ? 1 : 0;
+  }
+
+  protected override seed(key: BlockKey): readonly number[] {
+    return X6_SEEDS[key];
+  }
+
+  protected override batteryPercent(level: number): number {
+    return Math.min(100, level * 10);
+  }
+}
+
+/**
+ * The Attack Shark X3 through the shared receiver (FA60, model byte 0x4D) and
+ * on its cable (201B): the X6's protocol without a light (the vendor software
+ * has no lighting page for it; the power block's light bytes go back as the
+ * mouse reports them).
+ *
+ * provenance: inferred — as the X6's.
+ */
+export class BekenX3Mouse extends BekenX6Mouse {
+  /** No light on the X3: what cannot be backed up is the X8 PRO's and the X11's list. */
   override backupPolicy(): BackupPolicy {
     const base = super.backupPolicy();
     return { ...base, unreadable: (base.unreadable ?? []).filter((c) => c !== 'mouseLighting') };

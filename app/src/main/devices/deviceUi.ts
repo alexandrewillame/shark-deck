@@ -64,13 +64,17 @@ export const MACRO_LIMITS: Record<string, MacroLimits> = {
     delaysConsumeSteps: false,
     inlineWaitMs: KB_MACRO_INLINE_WAIT_MS,
   },
-  // The Beken mice (X8 PRO, X11, X11 SE, R1): one macro of 50 key events, each carrying the
+  // The Beken mice (X8 PRO, X11, X11 SE, R1, X8 SE, V6, X6, X3): one macro of 50 key events, each carrying the
   // delay after it, and no name on the mouse (drivers/beken-8k-mouse.ts).
   'beken-8k-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
   'beken-8k-mouse-cable': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
   'beken-x11-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
   'beken-r1-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
   'beken-x11-se-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
+  'beken-x8-se-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
+  'beken-v6-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
+  'beken-x6-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
+  'beken-x3-mouse': { maxSteps: BEKEN_MACRO_MAX_EVENTS, slots: 1, delaysConsumeSteps: false },
 };
 
 /**
@@ -83,6 +87,10 @@ const BEKEN_BUTTONS: ReadonlySet<string> = new Set([
   'beken-x11-mouse',
   'beken-r1-mouse',
   'beken-x11-se-mouse',
+  'beken-x8-se-mouse',
+  'beken-v6-mouse',
+  'beken-x6-mouse',
+  'beken-x3-mouse',
 ]);
 
 /** A Hub mouse's slot count follows its sensor (shared/mouse-wire.ts `hubMacroSlots`). */

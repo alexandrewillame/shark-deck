@@ -452,9 +452,11 @@ kept_count() { counts | cut -d' ' -f3; }
 
 record_step() { # status [note]
   r_note=${2:-}
-  printf '{"id":%s,"group":%s,"text":%s,"value":%s,"series":%s,"status":"%s","attempt":%d,"note":%s,"start":"%s","end":"%s","shots":[]}\n' \
+  SHOTS='[]'
+  [ "$1" = done ] && [ "$W_MODE" = record ] && shot_take
+  printf '{"id":%s,"group":%s,"text":%s,"value":%s,"series":%s,"status":"%s","attempt":%d,"note":%s,"start":"%s","end":"%s","shots":%s}\n' \
     "$(jstr0 "$S_ID")" "$(jstr0 "$S_GROUP")" "$(jstr0 "$S_TEXT")" "$(jstr0 "$S_VALUE")" "$(jstr0 "$S_SERIES")" \
-    "$1" "$ATTEMPT" "$(jstr0 "$r_note")" "$STEP_START" "$(now_iso)" >> "$WORK/results"
+    "$1" "$ATTEMPT" "$(jstr0 "$r_note")" "$STEP_START" "$(now_iso)" "$SHOTS" >> "$WORK/results"
   r_changes=0
   step_changes && r_changes=1
   printf '%s|%s|%s|%s|%s|%s|%s\n' "$S_ID" "$1" "$S_GROUP" "$S_VALUE" "$S_FLAGS" "$r_changes" "$r_note" | tr -d '\r' >> "$WORK/log"
@@ -595,6 +597,91 @@ confirm_finish() {
 # (s), a setting not listed (o), redo the previous step (b), stop and save (q);
 # after the last step, Enter saves. In a recording, a change that never
 # reached the device is asked about once (LIVE: the filter's counts are fresh).
+# ---- Pictures of the official software ------------------------------------------
+# As the Windows tool: at the step that opens the official software, the owner
+# clicks its window, sees its name and says yes; then, once each step is done,
+# that window is pictured, and nothing else (screens/, listed in the step).
+# An X11 window: Wine's, a virtual machine's, or Chrome's under X11 or
+# XWayland. Picked with xwininfo (or xdotool), pictured with ImageMagick
+# (import), maim, or xwd and convert. Without them, or for a Wayland window,
+# the recording goes on without pictures.
+SHOT_WIN=''; SHOT_NAME=''; SHOT_N=0; SHOT_SUM=''; SHOT_ASKED=0; SHOTS='[]'
+# For the tests: a command that picks a window (prints its id, then its name)
+# and one that pictures a window (its id, the file).
+SHOT_PICK="${SHARKDECK_SHOT_PICK:-}"
+SHOT_TAKE="${SHARKDECK_SHOT_TAKE:-}"
+
+shot_grab() { # window id, file: true when the picture is there
+  if [ -n "$SHOT_TAKE" ]; then $SHOT_TAKE "$1" "$2"
+  elif command -v import >/dev/null 2>&1; then import -silent -window "$1" -quality 85 "$2"
+  elif command -v magick >/dev/null 2>&1; then magick import -silent -window "$1" -quality 85 "$2"
+  elif command -v maim >/dev/null 2>&1; then maim -f jpg -m 8 -i "$1" "$2"
+  elif command -v xwd >/dev/null 2>&1 && command -v convert >/dev/null 2>&1; then
+    xwd -silent -id "$1" | convert xwd:- -quality 85 "$2"
+  else return 1
+  fi >/dev/null 2>&1 && [ -s "$2" ]
+}
+
+shot_can() { # a window can be picked and pictured here
+  [ -n "$SHOT_PICK" ] && [ -n "$SHOT_TAKE" ] && return 0
+  [ -n "${DISPLAY:-}" ] || return 1
+  command -v xwininfo >/dev/null 2>&1 || command -v xdotool >/dev/null 2>&1 || return 1
+  for t in import magick maim; do command -v "$t" >/dev/null 2>&1 && return 0; done
+  command -v xwd >/dev/null 2>&1 && command -v convert >/dev/null 2>&1
+}
+
+shot_pick() { # the owner clicks a window: its id, then its name
+  if [ -n "$SHOT_PICK" ]; then $SHOT_PICK 2>/dev/null
+  elif command -v xwininfo >/dev/null 2>&1; then
+    xwininfo 2>/dev/null | sed -n 's/^xwininfo: Window id: \(0x[0-9a-fA-F]*\) \(.*\)$/\1 \2/p'
+  else
+    w=$(xdotool selectwindow 2>/dev/null) && printf '%s "%s"\n' "$w" "$(xdotool getwindowname "$w" 2>/dev/null)"
+  fi
+}
+
+# Once, at the step that opens the software.
+shot_offer() {
+  [ "$SHOT_ASKED" = 0 ] || return 0
+  SHOT_ASKED=1
+  if ! shot_can; then
+    say "  ${DIM}No pictures of the software here: they need an X11 window and its tools (xwininfo, and ImageMagick or maim).${OFF}"
+    return 0
+  fi
+  para "Pictures help: once each step is done, the tool can take a picture of the official software's window, and of nothing else."
+  while :; do
+    ask '  Enter: click on its window now   n: no pictures > ' || return 0
+    case "$REPLY" in [nN]*) return 0 ;; esac
+    say '  Click on the official software'"'"'s window.'
+    picked=$(shot_pick | head -n 1)
+    case "$picked" in
+      '' | *'(the root window)'*)
+        say "  ${YELLOW}That is not a window this tool can picture.${OFF} A web driver: Chrome started with --ozone-platform=x11 can be."
+        continue
+        ;;
+    esac
+    name=${picked#* }
+    ask "  Picture $name at each step, and nothing else? [Y/n] " || return 0
+    case "$REPLY" in [nN]*) continue ;; esac
+    SHOT_WIN=${picked%% *}; SHOT_NAME=$name
+    return 0
+  done
+}
+
+# The step's picture, if its window changed since the last one: SHOTS.
+shot_take() {
+  [ -n "$SHOT_WIN" ] || return 0
+  t_n=$(($(wc -l < "$WORK/results" | tr -d ' ') + 1))
+  t_stem=$(printf '%03d-%s' "$t_n" "$(printf '%s' "$S_ID" | sed 's/[^A-Za-z0-9.-]/_/g')")
+  has_flag repeat && t_stem="$t_stem-$((ATTEMPT + 1))"
+  mkdir -p "$REC/screens" || return 0
+  t_file="$REC/screens/$t_stem.jpg"
+  if ! shot_grab "$SHOT_WIN" "$t_file"; then rm -f "$t_file"; return 0; fi
+  t_sum=$(cksum < "$t_file")
+  if [ "$t_sum" = "$SHOT_SUM" ]; then rm -f "$t_file"; return 0; fi
+  SHOT_SUM=$t_sum; SHOT_N=$((SHOT_N + 1))
+  SHOTS="[\"screens/$t_stem.jpg\"]"
+}
+
 walk() { # steps file, kind, record | preview
   W_FILE=$1; W_KIND=$2; W_MODE=$3
   # A copy, as "o" adds steps to it.
@@ -683,6 +770,7 @@ walk() { # steps file, kind, record | preview
         ask "  ${YELLOW}Nothing reached the $DEVICE_NAME in this step yet.${OFF} Some software sends a change only on Apply or Save. Done anyway? [y/N] " || return 0
         case "$REPLY" in [yYoO]*) ;; *) continue ;; esac
       fi
+      [ "$W_MODE" = record ] && has_flag window && shot_offer
       record_step done "$a"
       if [ "$LIVE" = 1 ]; then
         got=$(($(sent_count) - STEP_SENT))
@@ -1123,13 +1211,13 @@ record() {
     say "Recorded where it was plugged in ($PLACES), without unplugging it: the tool wrote in its device, configuration and report descriptors as Linux holds them."
     [ -n "$SOFTWARE" ] && say "Official software: $SOFTWARE."
     say "Kept ${messages:-0} USB messages from $(printf '%s\n' "$seen" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g'); key presses blanked: ${keys:-0}; mouse movements left out: ${mouse:-0}."
-    say "Steps: $done_n done, $notoff_n not in the software, $skip_n skipped."
+    say "Steps: $done_n done, $notoff_n not in the software, $skip_n skipped. Pictures: $SHOT_N (folder \"screens\")."
   } > "$WORK/recording.txt"
   write_report "$REC/report.txt" "$WORK/recording.txt" "$REC_JSON"
   [ -n "$seen" ] || say "  ${RED}The recording holds nothing from your device: it never named itself on USB.${OFF}"
 
   say ''
-  say "  ${GREEN}Steps: $done_n done, $notoff_n not in the software, $skip_n skipped.${OFF}"
+  say "  ${GREEN}Steps: $done_n done, $notoff_n not in the software, $skip_n skipped. Pictures: $SHOT_N.${OFF}"
   still=$(still_changed)
   if [ -n "$still" ]; then
     say "  ${YELLOW}Still changed on your device: put these back in the official software.${OFF}"

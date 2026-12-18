@@ -176,8 +176,15 @@ function mouseRows(): Row[] {
     const name = m.name.replace(/^Attack Shark /, '');
     const d = m.pids.map((pid) => bekenDescriptorFor(pid)).find((x) => x && x.driver !== 'no-io');
     if (d) {
-      // The X11 and the X11 SE: read on the cable and through the receiver alike.
-      const x11 = d.driver === 'beken-x11-mouse' || d.driver === 'beken-x11-se-mouse';
+      // The X11 family, the V6, the X6 and the X3: read on the cable and through the receiver alike.
+      const x11 = [
+        'beken-x11-mouse',
+        'beken-x11-se-mouse',
+        'beken-x8-se-mouse',
+        'beken-v6-mouse',
+        'beken-x6-mouse',
+        'beken-x3-mouse',
+      ].includes(d.driver);
       add(
         HARDWARE_CHECKED.has(d.model) ? 'tested' : x11 ? 'works' : 'partial',
         name,

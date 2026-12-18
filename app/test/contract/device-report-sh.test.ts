@@ -161,7 +161,8 @@ describe.skipIf(process.platform === 'win32')('running the script', () => {
 
   const sh = (args: string[], env: Record<string, string>) =>
     execFileSync('sh', [SCRIPT, ...args], {
-      env: { ...process.env, SHARKDECK_OUT: out, SHARKDECK_MODEL: 'X8 PRO', ...env },
+      // No display: a recording never stops to have a window picked.
+      env: { ...process.env, DISPLAY: '', SHARKDECK_OUT: out, SHARKDECK_MODEL: 'X8 PRO', ...env },
       stdio: 'pipe',
       encoding: 'utf8',
       timeout: 60_000,
@@ -570,5 +571,65 @@ describe.skipIf(process.platform === 'win32')('running the script', () => {
     expect(d).toContain('with usbmon (Linux ');
     expect(d).toContain('the tool wrote in its device, configuration and report descriptors');
     expect(existsSync(join(recOut, folder, 'attach'))).toBe(false);
+  });
+
+  it('pictures the window the owner picked once each step is done, and nothing else', () => {
+    // The X11's /sys, as the test before made it.
+    const sys = existsSync(join(root, 'sys-x11')) ? join(root, 'sys-x11') : x11Sysfs();
+    const usbmon = join(root, 'usbmon-shots.bin');
+    writeFileSync(usbmon, Buffer.concat(input(3, 0x83, [0x03, 0x55, 0x40, 0x02, 0x64])));
+    // The owner's click, and a camera whose second and third pictures are the same.
+    const pick = join(root, 'pick.sh');
+    writeFileSync(pick, `printf '%s\\n' '0x4200007 "ATTACK SHARK"'\n`);
+    const take = join(root, 'take.sh');
+    const count = join(root, 'count');
+    writeFileSync(
+      take,
+      `n=$(cat ${count} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > ${count}\n` +
+        `[ "$1" = 0x4200007 ] || exit 1\n` +
+        `[ $n -gt 2 ] && n=2; printf 'picture %s' $n > "$2"\n`,
+    );
+    const answers = join(root, 'answers-shots.txt');
+    writeFileSync(
+      answers,
+      [
+        'Attack Shark Software 1.0.0.2, with Wine',
+        '', // start.open
+        '', // then click on its window
+        'y', // picture "ATTACK SHARK" at each step
+        'button 4 set to Mute',
+        'f', // the list is done
+        '', // end.close
+      ].join('\n') + '\n',
+    );
+    const recOut = join(root, 'rec-shots');
+    mkdirSync(recOut);
+    const said = sh(['--device', '1d57:fa55', '--record', '--steps', 'specific'], {
+      SHARKDECK_SYS: sys,
+      SHARKDECK_OS: 'Linux',
+      SHARKDECK_USBMON: usbmon,
+      SHARKDECK_TTY: answers,
+      SHARKDECK_OUT: recOut,
+      SHARKDECK_MODEL: 'X11',
+      SHARKDECK_SHOT_PICK: `sh ${pick}`,
+      SHARKDECK_SHOT_TAKE: `sh ${take}`,
+    });
+    expect(said).toContain('Pictures: 2.');
+    const folder = readdirSync(recOut).find((f) => /^SharkDeck-recording-.*\d$/.test(f))!;
+    const rec = parseDeviceReport(
+      readFileSync(join(recOut, folder, 'report.txt'), 'utf8'),
+    ).recording!;
+    expect(rec.steps.map((s) => [s.id, s.shots])).toEqual([
+      ['start.open', ['screens/001-start.open.jpg']],
+      ['custom.each', ['screens/002-custom.each-1.jpg']],
+      ['end.close', []], // the same picture: not kept
+    ]);
+    expect(readdirSync(join(recOut, folder, 'screens')).sort()).toEqual([
+      '001-start.open.jpg',
+      '002-custom.each-1.jpg',
+    ]);
+    expect(readFileSync(join(recOut, folder, 'report.txt'), 'utf8')).toContain(
+      'Pictures: 2 (folder "screens").',
+    );
   });
 });

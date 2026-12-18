@@ -21,14 +21,14 @@ telemetry, and it works offline.
 
 ## Supported devices
 
-**[Full list, model by model](docs/devices/attack-shark-lineup.md)**
+| | Keyboards | Mice |
+|---|---|---|
+| 🟢 **Tested** | R85 HE, R98 HE | V8, X8 PRO, R11 ULTRA |
+| 🟡 **Should work** | [about 75 more](docs/devices/attack-shark-lineup.md#keyboards) | X11, X11 SE, X11 ULTRA, X8 SE, X6, X3, X3 PRO, V6, R1, R2, R3, R5 ULTRA, R6, R8, F1 AIR |
+| 🟠 **Partly supported** | [3](docs/devices/attack-shark-lineup.md#keyboards) | X8 ULTRA / ULTIMATE, V5, V2 AIR, RS3 / RS6 ULTRA, MEGA B2, R5 TURBO |
+| ⚪ **Recognised only** | [1](docs/devices/attack-shark-lineup.md#keyboards) | X1, X3 MAX, X8 PLUS, X11 PRO, V3, G3 and [more](docs/devices/attack-shark-lineup.md#mice) |
 
-- 🟢 **Tested:** the R85 HE and R98 HE keyboards and the V8, X8 PRO and R11 ULTRA mice.
-- 🟡 **Should work:** about 75 more keyboards, and the X11 ULTRA, original X11,
-  F1 AIR, R2, R3, X3 PRO, R5 ULTRA, R6 and R8 mice.
-- 🟠 **Partly supported:** three keyboards, and the X8, V5,
-  RS3/RS6 ULTRA, V2 AIR, MEGA B2 and R5 TURBO mice.
-- ⚪ **Recognised only:** the X1, X8 PLUS, R1, X3 and X6.
+**Every model, with its sensor, DPI range and connections: [the full list](docs/devices/attack-shark-lineup.md).**
 
 **Your device is not listed, or only partly supported?** Its Device tab in
 Shark Deck starts the

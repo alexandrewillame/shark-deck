@@ -49,7 +49,7 @@ export function resolveIdentity(
       brand ? `${brand}, model id ${key.modelId}` : `model id ${key.modelId}`,
     );
   }
-  if (key.family === 'beken') return bekenReceiverDescriptor(key.model);
+  if (key.family === 'beken') return bekenReceiverDescriptor(key.model, endpoint.pid);
   if (key.cid !== ATTACK_SHARK_CID) {
     return readOnly(endpoint, 'mouse', 'foreign', `vendor ${key.cid}, model ${key.mid}`);
   }

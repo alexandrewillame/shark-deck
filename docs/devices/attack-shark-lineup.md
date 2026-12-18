@@ -21,7 +21,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 
 <!-- generated:lineup — `npm run lineup` rewrites this block -->
 
-**At a glance:** 🟢 Tested 5 · 🟡 Should work 88 · 🟠 Partial 10 · ⚪ Recognised 6
+**At a glance:** 🟢 Tested 5 · 🟡 Should work 92 · 🟠 Partial 10 · ⚪ Recognised 16
 
 ## Mice
 
@@ -38,10 +38,14 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟡 Should work | R5 ULTRA | PAW3950 | 100–42000 |  |
 | 🟡 Should work | R6 | PAW3950 | 100–42000 |  |
 | 🟡 Should work | R8 | PAW3950 | 100–42000 |  |
+| 🟡 Should work | V6 | — | 50–25000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | X11 | — | 50–22000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | X11 SE | — | 50–24000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | X11 ULTRA | PAW3950 | 50–42000 |  |
+| 🟡 Should work | X3 | — | 50–26000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
 | 🟡 Should work | X3 PRO | PAW3395 | 50–26000 |  |
+| 🟡 Should work | X6 | — | 50–26000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
+| 🟡 Should work | X8 SE | — | 50–25000 | On its cable and through its receiver — [more](../protocol/mouse-beken.md). |
 | 🟠 Partial | MEGA B2 | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | R5 TURBO | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | RS3 ULTRA | PAW3955 | 50–52000 | Its sensor’s common settings only: its model number is not known yet. |
@@ -49,10 +53,20 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 | 🟠 Partial | V2 AIR | PAW3955 | 50–60000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | V5 | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
 | 🟠 Partial | X8 ULTIMATE / X8 ULTRA | PAW3950 | 50–42000 | Its sensor’s common settings only: its model number is not known yet. |
+| ⚪ Recognised | F1 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | G3 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | G3 PRO | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
 | ⚪ Recognised | M5 ULTRA (Attack Shark or MAMBASNAKE) | — | — | Its USB ids are another brand’s too; shown until one is confirmed. |
 | ⚪ Recognised | R1 / X6 / X3 | — | — | Their shared cable: the settings protocol is not confirmed there yet (the R1 through its receiver: above) — [why](../protocol/mouse-beken.md). |
 | ⚪ Recognised | R2 (newer chip) | — | — | Its command set has no driver yet. |
+| ⚪ Recognised | V3 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | V3 PRO | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | V5 SE | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
 | ⚪ Recognised | X1 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | X11 PRO | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | X11 PRO V2 | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | X3 MAX | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
+| ⚪ Recognised | X3 PRO (first revision) | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
 | ⚪ Recognised | X8 PLUS | — | — | Beken chip: the settings protocol is not confirmed yet — [why](../protocol/mouse-beken.md). |
 
 ## Keyboards
@@ -159,16 +173,19 @@ plugged in. One owner's recording is how each gets added: in Shark Deck,
 | Keyboard | X66, X87, X98, M71 | None: their own software only. |
 | Keyboard | M36 HE | Its own (attackshark.driveall.cn), not the one the boards above share. |
 | Keyboard | AK820, AK820 PRO, AK832 | None: AJAZZ's software. |
-| Mouse | F1, X11 PRO V2 | inputdrv.com, which no mouse Shark Deck drives uses. |
-| Mouse | X3 MAX, X8 SE, G3 | szslxd-tech.com, the X8 PRO's and the X11's. |
-| Mouse | G3 PRO | controlhub.top, the V8's. |
-| Mouse | V3, V3 PRO, V6 | None: their own software only. |
-| Mouse | X3 PRO (first revision) | — |
+| Mouse | G3 PRO on the V8's web driver (controlhub.top) | Its Hub model number. |
 | Mouse | ATTACK SHARK × AJ159P | None: AJAZZ's software. |
 
-A Beken mouse on the generic receiver `1D57:FA60`, which several brands use,
-is claimed only once it says it is an X11, an X11 SE or an R1; any other is
-shown as not an Attack Shark device.
+The Beken mice Shark Deck only names (⚪ above) are known by their USB ids and
+model bytes, from the official software's own table: driving one needs its
+owner's recording, as for the X8 SE. A Beken mouse on the generic receiver
+`1D57:FA60`, which several brands use, is claimed only once it says it is an
+X11, an X11 SE, an R1, an X8 SE, a V6, an X6 or an X3; another Attack Shark
+model is named, any other is shown as not an Attack Shark device. The V6 is
+driven from a community capture of the official software, the X6 and the X3
+from that software's own code; older X3s and X6s say they are an R1, and
+Shark Deck then leaves their DPI alone (they keep it another way). The 8K receiver `1D57:FA65`
+waits the same way: the X8 PRO is driven, the X11 PRO and the X3 PRO named.
 
 ## Not supported
 
@@ -230,8 +247,12 @@ record; macOS makes the report alone. Or by hand:
    GNOME Boxes, virt-manager, VMware), or with Wine. Either way the kernel's
    own USB monitor (usbmon, nothing to install) records the cable; it asks
    for your password for that. It keeps the same as on Windows (that
-   device only, what you type on it blanked as it is recorded), takes no
-   pictures, and saves a .tar.gz on your Desktop.
+   device only, what you type on it blanked as it is recorded), and saves a
+   .tar.gz on your Desktop. Pictures too, as on Windows: you click the
+   official software's window once, and only that window is pictured after
+   each step. They need an X11 window (Wine's, a virtual machine's, or
+   Chrome started with `--ozone-platform=x11`) and ImageMagick or maim;
+   without them it records without pictures.
 
    On **macOS** the same command saves the report alone: a recording needs
    Windows or Linux.
@@ -262,7 +283,7 @@ written to. Details: [`docs/protocol/README.md`](../protocol/README.md).
 | Compx "MOUSE HUB" | 3554 (receivers F517, FB44, FB35; cables F515, F516, FB43) | V8 and its successors | identify reply: cid 124 + model number (mid) + link |
 | GearHub-V5 | 3151 (cable 4026, receiver 402D) | R2, R3, X3 PRO (second revision) | device id (`0x8F`) |
 | JXC | 373E | R5 ULTRA, R6, R8 | the product id (no model read exists) |
-| Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60; X11 SE: cable 2125, receiver FA60; R1: receiver FA60) | X11, X11 SE, X8 PRO, X8 PLUS, X1, R1 / X6 / X3 | the product id; behind the receiver FA60, which other brands use too, the model byte the mouse sends unasked — the X8 PRO, the X11, the X11 SE and the R1 driven, the rest shown |
+| Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60; X11 SE: cable 2125, receiver FA60; X8 SE: receiver FA60, cable 2120; R1: receiver FA60; V6: receiver FA60, cable 2224; X6: receiver FA60, cable 2055; X3: receiver FA60, cable 201B) | X11, X11 SE, X8 SE, X8 PRO, R1, V6, X6, X3; the others named | the product id on a cable; behind a receiver — FA60, which other brands use too, and FA65, which three models share — the model byte the mouse sends unasked: the X8 PRO, the X11, the X11 SE, the X8 SE, the R1, the V6, the X6 and the X3 driven, the rest named |
 
 Menus follow the model, never its name: one marketing name can cover several
 firmware ids with different hardware (three X87 ULTRA ids, one of them

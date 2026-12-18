@@ -201,14 +201,44 @@ describe('the Beken mice', () => {
     expect(x1.capabilities).toEqual([]);
   });
 
-  it('but for the two an owner recorded: the X8 PRO and the X11 on its cable', () => {
+  it('but for those an owner recorded, on their cables: the X8 PRO, the X11, the X11 SE, the X8 SE', () => {
     expect(resolveDescriptor(0x1d57, 0xfa55)).toMatchObject({
       displayName: 'Attack Shark X11',
       identity: 'exact',
       driver: 'beken-x11-mouse',
     });
-    expect(resolveDescriptor(0x1d57, 0xfa65)?.driver).toBe('beken-8k-mouse');
     expect(resolveDescriptor(0x1d57, 0x2126)?.driver).toBe('beken-8k-mouse-cable');
+    expect(resolveDescriptor(0x1d57, 0x2125)?.driver).toBe('beken-x11-se-mouse');
+    expect(resolveDescriptor(0x1d57, 0x2120)?.driver).toBe('beken-x8-se-mouse');
+  });
+
+  it('wait, on the 8K receiver three models share, for the mouse to say what it is', () => {
+    // The vendor software binds FA65 to the X8 PRO, the X11 PRO or the X3 PRO by model byte.
+    expect(resolveDescriptor(0x1d57, 0xfa65)).toMatchObject({
+      identity: 'pending',
+      driver: 'beken-identify',
+      usagePage: 0xff00,
+      usage: 0x0001,
+      capabilities: [],
+    });
+    const endpoint = { vid: 0x1d57, pid: 0xfa65 };
+    expect(resolveIdentity(endpoint, { family: 'beken', model: 0x08 })).toMatchObject({
+      displayName: 'Attack Shark X8 PRO',
+      driver: 'beken-8k-mouse',
+      usagePage: 0xff01,
+      usage: 0x0002,
+    });
+    expect(resolveIdentity(endpoint, { family: 'beken', model: 0xbe })).toMatchObject({
+      displayName: 'Attack Shark X11 PRO',
+      identity: 'unsupported',
+      driver: 'no-io',
+      pid: 0xfa65,
+    });
+    // What FA65 does not carry is not driven as anything, an X11's byte included.
+    expect(resolveIdentity(endpoint, { family: 'beken', model: 0x55 })).toMatchObject({
+      identity: 'unknown',
+      driver: 'no-io',
+    });
   });
 
   it('wait, on the receiver several brands share, for the mouse to say what it is', () => {
@@ -235,11 +265,22 @@ describe('the Beken mice', () => {
       driver: 'beken-x11-se-mouse',
       usagePage: 0x000b,
     });
+    expect(resolveIdentity(endpoint, { family: 'beken', model: 0x02 })).toMatchObject({
+      displayName: 'Attack Shark X8 SE',
+      driver: 'beken-x8-se-mouse',
+      usagePage: 0x000b,
+    });
+    // The X8 PRO's byte through this receiver: named, not driven (its recordings are FA65's and its cable's).
+    expect(resolveIdentity(endpoint, { family: 'beken', model: 0x08 })).toMatchObject({
+      displayName: 'Attack Shark X8 PRO',
+      identity: 'unsupported',
+    });
     // Another brand's mouse, or a model with no driver: a card, nothing written.
     expect(resolveIdentity(endpoint, { family: 'beken', model: 0x33 }).driver).toBe('no-io');
     expect(resolveIdentity(endpoint, { family: 'beken', model: 0xa9 })).toMatchObject({
-      displayName: 'Attack Shark X11 PRO',
+      displayName: 'Attack Shark X11 PRO V2',
       identity: 'unsupported',
+      artKey: 'attack-shark-x11-pro-v2',
     });
   });
 });

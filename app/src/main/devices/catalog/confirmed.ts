@@ -29,6 +29,11 @@ export const CONFIRMED: Readonly<Record<string, Confirmed>> = {
   // its cable. Its "sleep" steps moved the deep sleep slider; the other
   // (half-minutes) is read in the software's pictures, 1 and 0.5 min.
   'attack-shark-x11-se': 'all',
+  // Its owner's recording (issue #10, 2026-12-18): everything its vendor
+  // software offers, through the receiver (the owner stayed on it for the
+  // "other connection" steps). Its first "key A" went to button 5 by
+  // mistake, its "Ctrl+C" was set on the second try; both are in the record.
+  'attack-shark-x8-se': 'all',
   // Its owner's recordings (2026-11-21, then everything on 2026-11-22), each
   // change made again by Shark Deck's driver and matched to the official
   // software's (capture/checks.ts); its macros from the three the official

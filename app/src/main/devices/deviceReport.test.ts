@@ -80,7 +80,10 @@ describe('parseDeviceReport', () => {
         featureIds: [],
       },
     ]);
-    expect(triageReport(r).join('\n')).toContain('already supported — Attack Shark X8 PRO');
+    // The 8K receiver carries three models: the report cannot say which (no Compx Hub family).
+    const triage = triageReport(r).join('\n');
+    expect(triage).toContain('a Beken receiver');
+    expect(triage).not.toContain('Hub');
   });
 });
 

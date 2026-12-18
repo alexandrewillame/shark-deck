@@ -177,6 +177,17 @@ export function triageDevice(dev: ReportDevice, recorded = false): string[] {
     return [`${id}: already supported — ${first.displayName} (${first.model}).`];
   }
 
+  if (first.driver === 'beken-identify') {
+    // A Beken receiver (FA60, FA65): the mouse names itself unasked, and the
+    // tool sends Beken mice nothing, so a report holds no model.
+    return [
+      `${id}: a Beken receiver — the mouse behind it names itself unasked, by a model byte (input report 3, \`03 <model> …\`), which a report does not hold.`,
+      recorded
+        ? 'Its recording holds that byte: read the dossier (npm run device-report on the .zip).'
+        : 'Ask for a recording of the official software (the report tool offers one): its input reports hold that byte.',
+    ];
+  }
+
   const ask = dev.identify;
   let d: DeviceDescriptor | null = null;
   if (ask?.modelId !== undefined)

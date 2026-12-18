@@ -13,6 +13,10 @@ import {
   BekenR1Mouse,
   BekenX11Mouse,
   BekenX11SeMouse,
+  BekenV6Mouse,
+  BekenX3Mouse,
+  BekenX6Mouse,
+  BekenX8SeMouse,
 } from './beken-8k-mouse';
 
 type DriverCtor = new (ctx: DriverContext) => Driver;
@@ -28,7 +32,7 @@ export const DRIVERS: Readonly<Record<string, DriverCtor>> = {
   'gearhub-mouse': GearHubMouse,
   // Attack Shark's JXC mice on VID 0x373E, known by PID (jxc-mouse.ts).
   'jxc-mouse': JxcMouse,
-  // The X8 PRO's 8K receiver, the one Beken endpoint driven: write-only (beken-8k-mouse.ts).
+  // The X8 PRO through its 8K receiver, once it has said it is one: write-only (beken-8k-mouse.ts).
   'beken-8k-mouse': Beken8kMouse,
   // The same mouse on its cable: the same blocks as feature reports, and readable.
   'beken-8k-mouse-cable': Beken8kCableMouse,
@@ -38,11 +42,18 @@ export const DRIVERS: Readonly<Record<string, DriverCtor>> = {
   'beken-r1-mouse': BekenR1Mouse,
   // The X11 SE on its cable and through the receiver: the X11's, to 24000 DPI, no light.
   'beken-x11-se-mouse': BekenX11SeMouse,
+  // The X8 SE: the X11 SE's protocol, to 25000 DPI, the X8 PRO's buttons.
+  'beken-x8-se-mouse': BekenX8SeMouse,
+  // The V6: the X8 SE's protocol, its switches swapped, its own button slots.
+  'beken-v6-mouse': BekenV6Mouse,
+  // The X6 and the X3: the X11's protocol with the X3's own DPI block (lift-off, motion sync).
+  'beken-x6-mouse': BekenX6Mouse,
+  'beken-x3-mouse': BekenX3Mouse,
   // A device attached before it has identified sends nothing but identify;
   // a read-only card sends nothing at all (see drivers/identify.ts).
   'royuan-identify': RoyuanIdentify,
   'hub-identify': HubIdentify,
-  // The Beken receiver several brands share: listens for the mouse's model byte.
+  // The Beken receivers (FA60, several brands'; FA65, three models'): listen for the mouse's model byte.
   'beken-identify': BekenIdentify,
   'no-io': NoIo,
 };
