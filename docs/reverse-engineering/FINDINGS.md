@@ -78,7 +78,8 @@ Commands `0x0A`–`0x2F` not listed above answered a bare probe with
 
 Read with `0x08`, written with `0x07`. **Content follows the active profile** at
 these fixed offsets (confirmed: switching profile 1→4 and re-sweeping returns
-different bytes at the same addresses; regions B and C do not change). All
+different bytes at the same addresses; regions B and C follow the profile too —
+they read alike at first, holding nothing yet). All
 offsets **verified** from the 2026-08-30 session unless noted; each was proven by
 the pre→post image diff landing exactly the written value.
 
@@ -110,22 +111,26 @@ the pre→post image diff landing exactly the written value.
 Region A is **216 bytes** (`0x00D8`) — the driver's `PROFILE_DUMP_LEN = 0x60`
 is short by more than half.
 
-### Region B — `0x0100`–`0x031F`
+### Region B — `0x0100`–`0x02FF`, 16 records × `0x20`
 
 Extended button payloads. `0x01A0` (+`0x01AA`) took the HID-usage bytes for
-button 6's **combo** and **multimedia** bindings (10-byte records, one region per
-button). All `0xFF` when no button uses an extended binding. `RX.BASE = 0x0300`
-in the current driver points into this all-`0xFF` area — **there is no receiver
-state here**; receiver LED config goes through command `0x2C`.
+button 6's **combo** and **multimedia** bindings: one record per button, sent 10
+bytes at a time. All `0xFF` when no button uses an extended binding.
 
-### Region C — `0x0480`–`0x19AF`, 16 slots × `0x180`
+### Region C — `0x0300`–`0x1AFF`, 16 slots × `0x180`
 
 **Macro storage** — confirmed. Recording a macro named "test" and assigning it
-wrote, via `0x07` in 10-byte chunks starting at `0x0A80` (slot 4):
-name `74 65 73 74` ("test"), then step records at `0x0A9E`+
-(`06 81 04 00 …` = key-down/up + timing). Deleting the macro only cleared the
-button binding at `0x01A0`, not the slot. Macro *recording* in the Hub produces
-**no** device traffic — the whole macro is flushed on **assign**.
+wrote, via `0x07` in 10-byte chunks starting at `0x0A80` (slot 5 of 0–15, the
+slot its button names: `06 05 fe`): name `74 65 73 74` ("test"), the event count
+at `0x0A9F`, then the events (`06 81 04 00 …` = six events, A pressed, and the
+wait after it). The Hub reads the 16 slots' headers from `0x0300` on. Deleting
+the macro only cleared the button binding at `0x01A0`, not the slot. Macro
+*recording* in the Hub produces **no** device traffic — the whole macro is
+flushed on **assign**.
+
+`RX.BASE = 0x0300` in the driver of the time pointed at the first slot — **there
+is no receiver state here**; receiver LED config goes through command `0x2C`.
+Region C was first noted here as starting at `0x0480`, one slot too far.
 
 ## Reply layouts
 

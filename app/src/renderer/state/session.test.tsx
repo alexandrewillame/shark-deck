@@ -17,7 +17,7 @@ const config = (deviceId: string) => ({
 
 beforeEach(() => {
   localStorage.clear();
-  useStore.setState({ tabs: [HOME_TAB], activeTabId: HOME_TAB.id });
+  useStore.setState({ tabs: [HOME_TAB], closedTabs: [], activeTabId: HOME_TAB.id });
 });
 
 describe('the open tabs, across the window being let go', () => {
@@ -27,8 +27,21 @@ describe('the open tabs, across the window being let go', () => {
     stop();
     expect(JSON.parse(localStorage.getItem('sd.openTabs')!)).toEqual({
       tabs: [HOME_TAB, config('kb')],
+      closedTabs: [],
       activeTabId: 'device:kb',
     });
+  });
+
+  it('come with the closed ones Ctrl+Shift+T brings back', () => {
+    const stop = rememberTabs();
+    const { openTab, closeTab } = useStore.getState();
+    openTab({ name: 'settings' });
+    closeTab('settings');
+    stop();
+    useStore.setState({ tabs: [HOME_TAB], closedTabs: [], activeTabId: HOME_TAB.id });
+    restoreTabs([], '?restore=1');
+    useStore.getState().reopenTab();
+    expect(useStore.getState().tabs.map((t) => t.id)).toEqual(['home', 'settings']);
   });
 
   it('come back on a reopen, without a device that has gone', () => {

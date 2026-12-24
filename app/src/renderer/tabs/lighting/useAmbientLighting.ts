@@ -62,11 +62,17 @@ export function useAmbientLighting(
   const [error, setError] = useState<string | null>(null);
   const [noAudio, setNoAudio] = useState(false);
   // Colour changes must not tear the capture down and rebuild it. Same for
-  // the rainbow toggle: it changes what is sent, not what is measured.
+  // the rainbow toggle: it changes what is sent, not what is measured. Main is
+  // told instead, by the second effect below.
   const colorRef = useRef(color);
   colorRef.current = color;
   const dazzleRef = useRef(dazzle);
   dazzleRef.current = dazzle;
+  const look = `${color.join()} ${dazzle}`;
+  const lookRef = useRef(look);
+  lookRef.current = look;
+  /** The look main's session was given; null with none running. */
+  const told = useRef<string | null>(null);
 
   const active = enabled && mode !== null;
 
@@ -95,6 +101,7 @@ export function useAmbientLighting(
 
     void (async () => {
       try {
+        told.current = lookRef.current;
         const started = await sd.startAmbientLighting(
           deviceId,
           mode,
@@ -196,10 +203,17 @@ export function useAmbientLighting(
 
     return () => {
       stopped = true;
+      told.current = null;
       cleanup();
       void sd.stopAmbientLighting(deviceId);
     };
   }, [deviceId, mode, active]);
+
+  useEffect(() => {
+    if (!mode || told.current === null || told.current === look) return;
+    told.current = look;
+    void sd.startAmbientLighting(deviceId, mode, colorRef.current, dazzleRef.current);
+  }, [deviceId, mode, look]);
 
   return { error, noAudio };
 }

@@ -25,6 +25,9 @@ const SCRIPT = `${SCOPE}assets/index-abc123.js`;
 const handlers: Record<string, Handler> = {};
 /** url -> what was stored: the request's headers and the response. */
 const stored = new Map<string, { reqHeaders: Record<string, string>; res: Response }>();
+/** What an install fetched, and what it took over from the version before. */
+const downloaded: string[] = [];
+const installed = new Map<string, Response>();
 const g = globalThis as Record<string, unknown>;
 const saved = { self: g.self, caches: g.caches, fetch: g.fetch };
 
@@ -35,7 +38,12 @@ function headers(h: Record<string, string>) {
 /** Cache Storage's matching: same URL (query ignored on request), then every
  *  header the response's `Vary` names must be equal on both requests. */
 const cache = {
-  async addAll() {},
+  async addAll(requests: Request[]) {
+    downloaded.push(...requests.map((r) => r.url));
+  },
+  async put(url: string, res: Response) {
+    installed.set(url, res);
+  },
   async match(
     req: string | FakeRequest,
     opts: { ignoreSearch?: boolean; ignoreVary?: boolean } = {},
@@ -65,8 +73,18 @@ beforeAll(async () => {
       handlers[type] = fn;
     },
   };
-  g.caches = { open: async () => cache, keys: async () => [], delete: async () => true };
-  g.__SD_PRECACHE__ = [];
+  g.caches = {
+    open: async () => cache,
+    keys: async () => [],
+    delete: async () => true,
+    match: cache.match,
+  };
+  g.__SD_PRECACHE__ = [
+    'index.html',
+    'assets/index-newnew12.js',
+    'assets/attack-shark-v8-black-Dk_3-a9x.webp',
+    'icons/icon-original.png',
+  ];
   g.__SD_BUILD__ = 'test';
   await import('./sw');
 });
@@ -83,6 +101,28 @@ function respond(request: FakeRequest): Promise<Response> {
   if (!pending) throw new Error('the worker left this request to the network');
   return pending;
 }
+
+describe('installing a new version', () => {
+  // 7.5 MB of device photos came down again with every release.
+  it('takes the files it shares with the version before from its cache, and downloads the rest', async () => {
+    const photo = `${SCOPE}assets/attack-shark-v8-black-Dk_3-a9x.webp`;
+    // Every one of them was cached; only a name with a hash says it is unchanged.
+    for (const url of [photo, `${SCOPE}index.html`, `${SCOPE}icons/icon-original.png`]) {
+      stored.set(url, { reqHeaders: {}, res: new Response('cached before') });
+    }
+    let done: Promise<unknown> | undefined;
+    handlers.install!({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    stored.clear();
+
+    expect([...installed.keys()]).toEqual([photo]);
+    expect(downloaded).toEqual([
+      `${SCOPE}index.html`,
+      `${SCOPE}assets/index-newnew12.js`,
+      `${SCOPE}icons/icon-original.png`,
+    ]);
+  });
+});
 
 describe('the service worker offline', () => {
   it("serves a crossorigin request from the cache even when the file was cached with 'Vary: Origin'", async () => {

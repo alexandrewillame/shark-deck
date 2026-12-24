@@ -184,7 +184,7 @@ replies included — `session-v8.jsonl`).
 
 ### Region-A block map (per-profile, `0x0000`–`0x00D8`) — **verified 2026-08-30**
 
-Content follows the active profile at fixed offsets (regions B/C do not).
+Content follows the active profile at fixed offsets, as regions B and C do.
 Written with `0x07` (+ companion byte per field), read with `0x08`.
 
 | Off | Field | Off | Field |
@@ -203,9 +203,24 @@ Written with `0x07` (+ companion byte per field), read with `0x08`.
 | | | `0xB9` | sensor mode (0 LP / 1 HP) |
 | | | `0xBD` | mouse angle mode (signed °, −30..30) |
 
-Region B (`0x0100`–`0x031F`): extended button payloads (combo/multimedia HID
-usages at `0x01A0`+, per button). Region C (`0x0480`–`0x19AF`, 16×`0x180`):
-**macro storage** — name + step records, flushed on macro *assign*.
+**Region B** (`0x0100`–`0x02FF`, 16 × `0x20`, one record per button's wire
+slot): what a shortcut or media button sends, `[count, events, companion]`;
+`00 ff` empties it. An event is `[flag, value, value high byte]`: the flag's
+`80` is pressed and `40` released, its low bits what the value is — `0` a
+modifier by its bit, `1` a key's HID usage, `2` a consumer usage, `4` a mouse
+button. `verified-capture` for keys and Volume +; `inferred` for modifiers, the
+high byte and the 6 events at most
+([lamzu-cfg](https://github.com/LeadSun/lamzu-cfg), MIT or Apache-2.0, and
+[atk-a9-driver](https://github.com/buelko/atk-a9-driver), AGPL-3.0: facts only).
+
+**Region C** (`0x0300`–`0x1AFF`, 16 × `0x180`): **the macros**, sent when one is
+given to a button. A slot is the name's length, 30 bytes of ASCII name
+(`ff`-padded), the event count at `+0x1F`, then up to 70 events of region B's
+form, each with the wait after it (ms, big-endian), and a companion from the
+count on. A macro button's record is `06 <slot> <runs> <companion>`, slot 0 at
+`0x0300`: `06 05 fe` plays the macro at `0x0A80` (`verified-capture`). `runs`
+is 1–250 per press, `fd` until the button is pressed again, `fe` while it is
+held, `ff` until any key (`inferred` but for `fe`, from the same two projects).
 
 - **Option sets** (`src/shared/mouse-options.ts`, `ported-from-vendor`): LOD
   `0.7→3 1→1 2→2`; poll bitmask `125→8 250→4 500→2 1000→1 2000→16 4000→32

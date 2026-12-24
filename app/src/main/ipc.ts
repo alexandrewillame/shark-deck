@@ -11,6 +11,7 @@ import { switcher } from './profiles/switcher';
 import * as pstore from './profiles/store';
 import { scanGames } from './profiles/gameScan';
 import { listRunningProcesses } from './profiles/processScan';
+import { stopAllAmbient } from './lighting/ambient';
 import { getSettingsSync, setSettings } from './settings';
 import { allowQuit, setPendingChanges } from './quitGuard';
 import { listUsbHidDevices, openReportTool, openReportToolFor } from './reportTool';
@@ -306,24 +307,28 @@ export function registerIpc(
  *
  * 1. Custom titlebar: tell the renderer when the OS (double-click, snap,
  *    Win+Up) changes the maximize state so its glyph stays in sync.
- * 2. Drop every live-state watch when the renderer goes away. A watch is armed
- *    by a mounted screen (see `setLiveWatch`), so one that outlives its
- *    renderer would keep polling a device with nothing on screen to show it.
- *    Whatever is actually open re-arms itself on the next render.
- * 3. The same for "a change is pending" (quitGuard.ts): a renderer that
- *    reloads or dies holds nothing, and must not keep holding a quit.
+ * 2. End what the page had running when it goes away — reloaded, closed,
+ *    crashed — since its own clean-up does not run then: the live reads, a
+ *    travel stream or a calibration on a board (`pageGone`), and ambient
+ *    lighting, whose measuring lives in the page (a session left behind also
+ *    kept the window from being let go in the tray). Whatever is actually
+ *    open starts again on the next render.
+ * 3. The same for "a change is pending" (quitGuard.ts): a page that is gone
+ *    holds nothing, and must not keep holding a quit.
  */
 export function wireWindowChrome(w: BrowserWindow): void {
   const send = () =>
     !w.isDestroyed() && w.webContents.send(IPC.event, 'window:maximized', w.isMaximized());
   w.on('maximize', send);
   w.on('unmaximize', send);
-  w.webContents.on('did-start-loading', () => {
-    deviceManager.clearLiveWatches();
+  const pageGone = () => {
+    deviceManager.pageGone();
+    stopAllAmbient();
     setPendingChanges(false);
-  });
-  w.webContents.on('render-process-gone', () => setPendingChanges(false));
-  w.on('closed', () => deviceManager.clearLiveWatches());
+  };
+  w.webContents.on('did-start-loading', pageGone);
+  w.webContents.on('render-process-gone', pageGone);
+  w.on('closed', pageGone);
 }
 
 /** A quit is on hold (see quitGuard.ts): have the renderer ask about it. */

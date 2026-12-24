@@ -21,18 +21,6 @@ export const tr: Partial<Messages> = {
   'tray.autoSwitchPaused': 'Otomatik geçiş: duraklatıldı (cihaz menüsü görüntüleniyor)',
 
   // -- provenance --------------------------------------------------------
-  'prov.verified': 'doğrulandı',
-  'prov.ported': 'aktarıldı',
-  'prov.inferred': 'tahmini',
-  'prov.verified.tip':
-    'Üretici yazılımından yakalanan USB trafiğiyle doğrulandı. Güvenle kullanılabilir.',
-  'prov.ported.tip':
-    'Komut numaraları ve kare düzeni üretici uygulamasından aktarıldı. Baytların doğru olması neredeyse kesin, ancak sağlama (checksum) bağımsız olarak doğrulanmadı — her yazma işleminden önce yedek alınır ve sonrasında geri okunur.',
-  'prov.inferred.tip':
-    'Doğrulanmamış bir protokolün bilgiye dayalı olarak yeniden inşa edilmiş hâli. İlk yazımdan önce tam bir yedek alınır ve her değişiklik geri okunur.',
-  'prov.verified.caption': 'protokol doğrulandı',
-  'prov.ported.caption': 'aktarıldı, doğrulanmadı',
-  'prov.inferred.caption': 'tahmine dayalı',
 
   // -- welcome --------------------------------------------------------
   'welcome.title': 'Attack Shark aygıtınızı bağlayın',
@@ -55,31 +43,21 @@ export const tr: Partial<Messages> = {
   'grid.title': 'Bağlı aygıtlar',
   'grid.count': '{n} aygıt bulundu. Yapılandırmak için bir karta tıklayın.',
   'grid.count.plural': '{n} aygıt bulundu. Yapılandırmak için bir karta tıklayın.',
-  'grid.backedUp': 'yedeklendi',
-  'grid.backedUp.tip':
-    'Bu aygıt için tam bir yapılandırma yedeği diskte mevcut. İlk yazımdan önce otomatik olarak alınır.',
-  'grid.online': 'çevrimiçi',
-  'grid.offline': 'çevrimdışı',
 
   // -- status-icon tooltips (device card + overview) -----------------
   'status.online.tip': 'Aygıt bağlı ve yanıt veriyor.',
   'status.offline.tip':
     'Aygıt yanıt vermiyor — açık ve menzil içinde olduğundan emin olun ya da yeniden takın.',
-  'status.connection.tip': 'Bağlantı türü: {conn}.',
   'status.battery.tip': 'Pil seviyesi: %{pct}.',
   'status.battery.charging': 'Şarj oluyor',
   'status.connection.usb': 'Kablolu (USB)',
   'status.connection.wireless': '2,4GHz kablosuz',
   'status.connection.bt': 'Bluetooth',
   'status.profile.tip': 'Aygıtta şu anda etkin olan dahili profil yuvası.',
-  'status.firmware.tip': 'Aygıtın şu anda bildirdiği ürün yazılımı sürümü.',
 
   // -- device colour/edition picker -----------------------------------
   // Purely cosmetic (see DeviceColorVariant) — which product photo to show
   // on the card, so it matches what the user actually owns.
-  'color.pick': 'Hangi renk sizde var?',
-  'color.tip':
-    'Yalnızca görsel amaçlıdır — bu aygıt için gösterilen ürün fotoğrafını seçer. Aygıtın kendisinde hiçbir şeyi değiştirmez.',
   'color.v8.black': 'Siyah',
   'color.v8.white': 'Beyaz',
   'color.r85he.green': 'Yeşil',
@@ -112,7 +90,6 @@ export const tr: Partial<Messages> = {
   'cfg.tab.device.desc': 'Ürün yazılımı, eşleştirme ve yedekler.',
   'cfg.rail.collapse': 'Simgelere daralt',
   'cfg.rail.expand': 'Genişlet',
-  'cfg.rail.collapseLabel': 'Daralt',
   'cfg.offline.banner':
     'Bu aygıt çevrimdışı — yeniden bağlanana kadar aşağıdaki ayarlar salt okunur.',
   'cfg.offline.tip':
@@ -127,11 +104,8 @@ export const tr: Partial<Messages> = {
   'profile.sub': 'Aşağıdaki ayarlar, yukarıda seçili profilde aygıta hemen uygulanır.',
   'onboard.title': 'Dahili profil',
   'onboard.slot': 'Profil {n}',
-  'onboard.select': 'Seç',
-  'onboard.active': 'Etkin',
   'dpi.title': 'DPI kademeleri',
   'dpi.range': '{min}–{max}, adım {step}. Değerler yazma sırasında sensöre yuvarlanır.',
-  'dpi.stage': 'Kademe {n}',
   'dpi.editValue': '{n}. kademe için tam DPI değeri girin',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': 'Aygıttan okunuyor…',
@@ -191,7 +165,6 @@ export const tr: Partial<Messages> = {
    *  mix of "n/a" / "—" / "not reported" in different spots. */
   'common.na': 'yok',
   'common.apply': 'Uygula',
-  'common.applyAll': 'Tümüne uygula',
   'common.add': 'Ekle',
   'common.save': 'Kaydet',
   'common.delete': 'Sil',
@@ -199,7 +172,6 @@ export const tr: Partial<Messages> = {
   'common.close': 'Sekmeyi kapat',
   'common.cancel': 'İptal',
   'common.ok': 'Tamam',
-  'common.enabled': 'Etkin',
   'common.effect': 'Efekt',
   'common.brightness': 'Parlaklık',
   'common.speed': 'Hız',
@@ -273,7 +245,6 @@ export const tr: Partial<Messages> = {
     'Alıcının üç durum LED’i vardır — her birinin neyi bildireceğini ayarlayın. "Sorgulama hızı" ve "Pil" aşağıda gösterilen renk kodlarını kullanır.',
 
   // -- device tab ----------------------------------------------------
-  'device.title': 'Aygıt',
   'fw.title': 'Ürün yazılımı',
   'fw.device': 'Aygıt ürün yazılımı',
   'fw.receiver': 'Alıcı ürün yazılımı',
@@ -292,7 +263,6 @@ export const tr: Partial<Messages> = {
   'macro.addKey': 'Tuş',
   'macro.addMouse': 'Fare',
   'macro.record': 'Kaydet',
-  'macro.recording': 'Kaydediliyor… tuşlara basın veya fareyi kullanın, ardından Durdur’a tıklayın',
   'macro.stop': 'Durdur',
   'macro.repeat': 'Tekrar sayısı',
   'macro.empty': 'Aygıttan hiçbir makro okunamadı.',
@@ -302,21 +272,17 @@ export const tr: Partial<Messages> = {
   'macro.savedToLibrary': 'Makro kitaplığınıza kaydedildi.',
   'macro.nameRequired': 'Kaydetmeden önce bu makroya bir ad verin.',
   'macro.pushToDevice': 'Aygıta gönder',
-  'macro.pushed': '"{name}" aygıtın dahili makro yuvasına gönderildi.',
-  'macro.deviceSlot': 'Şu anda aygıtta',
   'macro.deviceSlot.hint':
     'Cihazda şu an bulunanlar. Gönderilen bir makro, yuvasındakinin yerine geçer.',
   'macro.libraryEmpty': 'Henüz kaydedilmiş makro yok.',
   'macro.step.press': 'bas',
   'macro.step.release': 'bırak',
   'macro.step.tap': 'dokun',
-  'macro.step.delayMs': '{ms} ms',
   'macro.search': 'Tuşlarda ara…',
   'macro.rawHex': 'Ham HID kullanımı (onaltılık)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     'Bir tuş dizisi kaydedin ya da adım adım oluşturun. Kitaplığınıza kaydedin, sonra cihaza gönderin veya bir düğmeye atayın.',
-  'macro.selectPrompt': 'Soldan bir makro seçin ya da yeni bir tane oluşturun.',
   'macro.save': 'Kaydet',
   'macro.revert': 'Geri al',
   'macro.unsaved': 'Kaydedilmedi',
@@ -330,7 +296,6 @@ export const tr: Partial<Messages> = {
   'macro.delete.body':
     '“{name}” kitaplığınızdan kaldırılacak. Cihaza yazılmış olanlar orada kalır.',
   'macro.repeat.hint': 'Her basışta tüm dizinin kaç kez çalınacağı.',
-  'macro.rec.title': 'Kaydet',
   'macro.rec.focusHint':
     'Kayıt sırasında bu pencereyi önde tutun — Shark Deck yalnızca kendisine gelen girdiyi görür, başka uygulamalara gideni değil. Sistemin kendine ayırdığı kısayollar da (Win + Shift + S gibi) ona ulaşmaz: bunları adım olarak ekleyin.',
   'macro.rec.armed': 'Hazır — başlamak için bir tuşa basın.',
@@ -356,7 +321,6 @@ export const tr: Partial<Messages> = {
   'macro.steps.capacity': '{max} yuvanın {used} tanesi dolu',
   'macro.steps.over': 'Bu cihaz için fazla uzun — göndermek için {n} tane çıkarın.',
   'macro.steps.near': 'Neredeyse dolu.',
-  'macro.step.hold': 'basılı tut',
   'macro.step.holdMs': 'Basılı tut',
   'macro.step.action': 'Eylem',
   'macro.step.unsupported': 'İmleç hareketi bu cihazda saklanamaz ve gönderilirken atılır.',
@@ -412,7 +376,6 @@ export const tr: Partial<Messages> = {
   'macro.step.delete.tip': 'Bu adımı kaldırır.',
   'macro.steps.capacity.tip':
     'Cihazın dahili makro yuvasının ne kadarını doldurduğu. Sınırı aşan her şey gönderilirken düşer.',
-  'macro.pushToDevice.tip': 'Bu makroyu cihazın dahili yuvasına yazar ve oradakinin yerini alır.',
   'macro.pushToDevice.needSave':
     'Önce makroyu kaydedin — cihaza kayıtlı kitaplık girdisinden yazılır.',
   'macro.pushToDevice.needSteps': 'Önce en az bir adım ekleyin.',
@@ -455,12 +418,9 @@ export const tr: Partial<Messages> = {
   'as.defaultHint': 'Her aygıt için yedek seçenek',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on} açık · {off} kapalı',
-  'as.capture': 'Bağlı aygıtlardan yeni mod',
   'as.capture.hint':
     'Yeni bir modu, her bağlı aygıtın şu anda bulunduğu yuvaya bağlar. Tabloda yeniden adlandırın veya bağlantılarını düzenleyin, her yuvanın ne içerdiğini aygıtın kendi ayarlarında belirleyin.',
-  'as.captureBtn': 'Yeni mod',
   'as.newMode': 'Yeni mod',
-  'as.capturing': 'Oluşturuluyor…',
   'as.namePrompt': 'Bu moda ad verin',
   'as.nameDefault': 'Oyun',
   'as.connectFirst': 'Önce bir aygıt bağlayın, ardından mevcut durumundan bir mod oluşturun.',
@@ -475,7 +435,6 @@ export const tr: Partial<Messages> = {
   'as.manualPrompt': 'İşlem adı (ör. {example})',
   'as.browse': 'Gözat…',
   'as.scan': 'Steam ve Epic kitaplıklarını tara',
-  'as.scanNow': 'Şimdi tara',
   'as.scanning': 'Taranıyor…',
   'as.refreshRunning': 'Çalışan uygulamaları yenile',
   'as.refreshing': 'Yenileniyor…',
@@ -485,8 +444,6 @@ export const tr: Partial<Messages> = {
     'Bu çalışırken atanan modu otomatik olarak etkinleştirir. Herhangi bir şeyi tetiklemeden atanmış tutmak için kapatın.',
   'as.dragReorder':
     'Yeniden sıralamak için sürükleyin — iki tanesi eşleştiğinde listede daha yukarıda olan kazanır.',
-  'as.assignedTriggers': 'Oyunlar / Uygulamalar',
-  'as.noAssigned': 'Henüz hiçbir şey eklenmedi — aşağıya bir Oyun / Uygulama ekleyin.',
   'as.addBelow': 'Modların otomatik olarak değişmesi için aşağıya bir Oyun / Uygulama ekleyin.',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -501,7 +458,6 @@ export const tr: Partial<Messages> = {
   'set.general': 'Genel',
   'set.appearance': 'Görünüm',
   'set.palette': 'Renk paleti',
-  'set.palette.hint': 'Uygulama genelinde kullanılan vurgu rengi.',
   'set.palette.sharkCyan': 'Shark camgöbeği',
   'set.palette.amber': 'Gün batımı',
   'set.palette.violet': 'Menekşe',
@@ -592,10 +548,7 @@ export const tr: Partial<Messages> = {
   'buttons.fire.times': 'Basış başına tık',
   'buttons.fire.interval': 'Aralık (ms)',
   'buttons.fire.hint': '0 tık = basılı tutulduğu sürece tekrarla.',
-  'buttons.macro.pick': 'Makro',
   'buttons.macro.none': 'Makro yok — Makrolar sekmesinde oluşturun',
-  'buttons.combo.title': 'Bileşik tuşlar',
-  'buttons.combo.hint': 'Birlikte gönderilen en fazla üç tuş.',
   'buttons.unconfirmed':
     '* eylem baytı henüz donanımda doğrulanmadı — geri okuma denetimiyle yazılır.',
   'buttons.notVisible': 'Bu fotoğrafta görünmüyor — yaklaşık konumda gösterilir.',
@@ -606,9 +559,7 @@ export const tr: Partial<Messages> = {
   'restore.factory': 'Fabrika ayarları',
   'restore.factoryConfirm':
     'Faredeki tüm ayarları üretici varsayılanlarına döndürür. Son yedeğiniz etkilenmez.',
-  'restore.factorySent': 'Sıfırlama komutu gönderildi.',
   'restore.saved': 'Yedek kaydedildi ({n} blok).',
-  'restore.restored': 'Geri yüklendi ({s}).',
   'restore.restore': 'Geri yükle',
   'restore.none': 'Henüz yedek yok.',
   'restore.restoring': 'Geri yükleniyor — anlık görüntü cihaza uygulanıyor…',
@@ -629,7 +580,6 @@ export const tr: Partial<Messages> = {
   'dpidyn.title': 'Dinamik DPI hassasiyeti',
   'dpidyn.hint':
     'Fare hızlandıkça DPI’yi yükseltir: düşük hızda hassas kontrol, yüksek hızda hızlı hareket.',
-  'dpidyn.mode': 'Eğri',
   'dpidyn.mode.classic': 'Klasik',
   'dpidyn.mode.natural': 'Doğal',
   'dpidyn.mode.jump': 'Sıçrama',
@@ -656,11 +606,9 @@ export const tr: Partial<Messages> = {
   'set.about.version': 'Sürüm',
   'set.about.license':
     'Açık kaynak, GPL-3.0-or-later. Tamamen çevrimdışı çalışır; Shark Deck hiçbir zaman ağ isteği yapmaz.',
-  'set.appearance.moved': 'Renk paleti ve tema artık pencerenin üst kısmındaki palet düğmesinde.',
   'overlay.reason.exited': '{exe} kapatıldı',
   'as.mode.current': 'Mod: {name}',
   'as.mode.currentWith': 'Mod: {name} — {exe}',
-  'as.mode.desktop': 'Masaüstü',
   'as.mode.active': 'Etkin',
   'dev.colour': 'Aygıt rengi',
   'dev.colour.hint':
@@ -671,13 +619,11 @@ export const tr: Partial<Messages> = {
   'busy.profile': 'Profil değiştiriliyor',
   'busy.lighting': 'Aydınlatma uygulanıyor',
   'busy.keyboardOption': 'Klavye seçeneği kaydediliyor',
-  'remap.board': 'Klavye',
   'remap.reserved': 'Ayrılmış',
   'remap.remapped': 'Yeniden atandı',
   'remap.resetAll': 'Tümünü sıfırla',
   'remap.readFailed':
     'Cihazdaki mevcut atamalar okunamadı. Bir sonraki başarılı okumadan sonra görünürler.',
-  'remap.assign': '{name} ata',
   'remap.assign.empty': 'bir tuş',
   'remap.pickKey': 'Yeniden atamak için yukarıdaki klavyeden bir tuş seçin.',
   'remap.thisKey': 'Bu tuş',
@@ -696,21 +642,8 @@ export const tr: Partial<Messages> = {
   'remap.confirm.ok': 'Sıfırla',
   'act.view.keys': 'Tuşlar',
   'act.view.test': 'Test',
-  'act.view.layouts': 'Düzenler',
-  'act.view.switches': 'Anahtarlar',
-  'act.groups.title': 'Tuş grupları',
-  'act.groups.tip':
-    'Aynı ayarları paylaşan, adlandırılmış bir tuş kümesi. Bir grup seçin, ardından eklemek için klavyedeki tuşlara tıklayın ya da bir tuşu bir grubun üzerine sürükleyin.',
   'act.groups.none':
     'Henüz grup yok; klavye okunduğunda görünürler. Aynı ayarları paylaşan tuşlar bir grup oluşturur.',
-  'act.groups.add': 'Seçimden yeni grup',
-  'act.groups.addEmpty': 'Yeni grup',
-  'act.groups.defaultName': 'Grup {n}',
-  'act.groups.count': '{n} tuş',
-  'act.groups.countOne': '1 tuş',
-  'act.groups.delete': 'Grubu sil',
-  'act.groups.adding': '{name} grubuna eklemek için klavyedeki tuşlara tıklayın.',
-  'act.groups.done': 'Bitti',
   'act.layouts.title': 'Kayıtlı düzenler',
   'act.layouts.tip': 'Bu bilgisayarda kayıtlı aktivasyon ayarları.',
   'act.layouts.none': 'Henüz kayıtlı düzen yok.',
@@ -731,7 +664,6 @@ export const tr: Partial<Messages> = {
     'Anahtarları değiştirdikten sonra değiştirdiğiniz tuşları seçin ve taktığınız modeli belirleyin. Klavye bunu sensör okumasını milimetreye çevirmek için kullanır.',
   'act.sw.warn':
     'Attack Shark donanımında doğrulanmadı. Bu sayfayı okumak "anahtar atanmamış" ile "klavye bunu yok sayıyor" durumlarını ayırt edemez; bu yüzden önce tek bir tuş yazın ve geri okunduğunu kontrol edin.',
-  'act.sw.factory': 'Fabrika (ayarlanmamış)',
   'act.sw.pick': 'Anahtar modeli',
   'act.sw.apply': 'Seçili {n} tuşa ata',
   'act.sw.applyOne': 'Seçili 1 tuşa ata',
@@ -739,23 +671,15 @@ export const tr: Partial<Messages> = {
     'Yukarıdaki klavyeden tuşları seçin, ardından taktığınız anahtarı belirleyin.',
   'act.sw.recalibrate':
     'Farklı bir anahtarın mıknatısı da farklıdır; bu yüzden klavye yeniden kalibre edilene kadar hareket değerleri farklı bir derinliği ifade eder.',
-  'act.sw.calibrate': 'Şimdi kalibre et',
   'act.sw.readFailed': 'Klavye bu sorguya yanıt vermedi.',
-  'act.sw.applyNone': 'Ata',
   'act.test.rate': '{n} örnek/sn',
   'act.sel.all': 'Tümünü seç',
   'act.sel.none': 'Hiçbirini seçme',
   'act.sel.count': '{n} seçili',
   'act.sw.selectHint':
     'Tuş seçmek için tıklayın, Shift ile tıklayın ya da bir kutu sürükleyin; ardından bu tuşlara takılı anahtarı belirleyin.',
-  'act.sw.unsupported':
-    'Bu klavyenin ürün yazılımı anahtar atamalarını saklamıyor; bu yüzden aşağıdaki klavye standart anahtarını gösterir ve seçim değiştirilemez.',
-  'remap.factoryBound': 'Fabrika Fn ataması',
-  'remap.firmware': 'Klavye tarafından yönetilir',
   'remap.unbound': 'Atama yok',
   'act.groups.recolor': 'Rengi değiştir',
-  'act.groups.addingHint':
-    'Tuşları bu gruba taşımak için klavyedeki tuşlara tıklayın. Bitirince gruba yeniden tıklayın.',
   'act.groups.reading': 'Klavye okunuyor…',
   'act.layouts.apply': 'Uygula',
   'act.layouts.apply.tip':
@@ -777,11 +701,6 @@ export const tr: Partial<Messages> = {
   'profile.compare.tip':
     'Tüm profilleri okur ve farkları gösterir. Bunun için aygıtı sırayla her profile geçirir ve sonra eski haline döndürür.',
   'profile.compare.reading': 'Profiller okunuyor',
-  'profile.compare.differs': 'Farklı',
-  'profile.compare.none': 'ayarlanmamış',
-  'profile.compare.copyAll': 'Her şeyi bu profile kopyala',
-  'profile.compare.copyOne': 'Yalnızca bu ayarı kopyala',
-  'profile.compare.copyFrom': 'Şuradan kopyala',
   'profile.compare.confirm': '{to}, {from} ile üzerine yazılsın mı?',
   'profile.compare.confirmOne': '{to} üzerindeki {field}, {from} değeriyle üzerine yazılsın mı?',
   'profile.compare.writing': 'Profil kopyalanıyor',
@@ -799,15 +718,12 @@ export const tr: Partial<Messages> = {
   'pf.keyRemapFn': 'Fn katmanı',
   'pf.magnetic': 'Aktivasyon',
   'pf.switchTypes': 'Anahtar türleri',
-  'common.done': 'Bitti',
   'profile.compare.between': 'Karşılaştırılıyor',
   'profile.compare.with': 'ile',
   'profile.compare.diffKeys': '{n}/{total} tuş farklı',
   'profile.compare.diffButtons': '{n}/{total} düğme farklı',
   'profile.compare.diffStages': '{n}/{total} DPI kademesi farklı',
   'profile.compare.diffSettings': '{n} ayar farklı',
-  'profile.compare.identical': 'Aynı',
-  'profile.compare.unread': 'Okunamadı',
   'profile.compare.colSetting': 'Ayar',
   'profile.compare.colCopy': 'Kopyala',
   'profile.compare.copyFieldTo': '{field} ayarını {from} profilinden {to} profiline kopyala',
@@ -840,7 +756,6 @@ export const tr: Partial<Messages> = {
   'light.perkey.rename': 'Düzeni yeniden adlandır',
   'cfg.tab.general': 'Genel',
   'cfg.tab.general.desc': 'Sorgulama hızı, tuş yanıt süresi ve Fn tuşu düzeni.',
-  'profile.compare.colKey': 'Tuş',
   'remap.iso.tip':
     'ISO klavyelerde Z’nin solundaki ek tuş: AZERTY ve QWERTZ düzenlerinde < >, Birleşik Krallık düzenlerinde \\ | yazar. Klavyenizde bu tuş yok; yazabilmek için onu başka bir tuşa atayın.',
   'remap.resetAll.tip': 'Bu katmandaki tüm yeniden atanmış tuşları fabrika düzenine döndür.',
@@ -1508,7 +1423,6 @@ export const tr: Partial<Messages> = {
   'support.topic.receiverLight': 'alıcı ışığı',
   'act.cal.handsOff':
     'Bir an klavyeye dokunmayın: Shark Deck ayarlarını yedekliyor, ardından klavye her tuşun serbest konumunu öğreniyor.',
-  'keyfn.macro': 'Makro',
   'keyfn.macroN': 'Makro {n}',
   'keypick.group.macro': 'Makro',
   'keypick.macro.tip': 'Klavyenin bu yuvada tuttuğu makroyu çalar; Shark Deck kapalıyken bile.',
@@ -1531,10 +1445,6 @@ export const tr: Partial<Messages> = {
   'macro.deleteOnDevice.title': '{name} cihazdan silinsin mi?',
   'macro.deleteOnDevice.body':
     'Ona atanmış bir tuş ya da düğme, yuvasına başka bir makro gelene kadar bir şey yapmaz.',
-  'buttons.macro.oneSlot.title': 'Bu farenin makrosu değişsin mi?',
-  'buttons.macro.oneSlot.body':
-    'Bu fare tek bir makro tutar ve {n}. düğme de onu çalar: o da “{name}” makrosunu çalacak.',
-  'buttons.macro.oneSlot.ok': 'Değiştir',
   'buttons.macro.full':
     'Bu farenin her makro yuvasında başka bir makro var. Makrolar bölümünde bu makroyu yerini alacağı yuvaya gönderin.',
   'macro.switch.title': 'Önce bu makro kaydedilsin mi?',
@@ -1623,4 +1533,14 @@ export const tr: Partial<Messages> = {
   'rxLed.mode': 'Işığı gösterir',
   'rxLed.opt.lowBattery': 'Yalnızca düşük pil uyarısı',
   'rxLed.mode.hint': 'Alıcının ışığının gösterdiği.',
+  'macro.pushToDevice.tip.button':
+    'Bu makroyu faredeki “{slot}” düğmesine verir: düğme bundan sonra şimdiki işi yerine onu çalar.',
+  'macro.deviceSlot.hint.button':
+    'Farede şu an bulunan makrolar, her biri onu çalan düğmede. Cihaza gönder, seçtiğiniz düğmeye başka birini verir.',
+  'macro.deleteOnDevice.tip.button':
+    'Bu makroyu düğmesinden kaldırın; düğme fabrika işlevine döner.',
+  'macro.deleteOnDevice.body.button': '“{button}” düğmesi fabrika işlevine döner.',
+  'web.boot.failed': 'Shark Deck başlatılamadı. Yeniden denemek için sayfayı yenileyin. ({error})',
+  'web.note.desktopOnly':
+    'Bu fareler için masaüstü uygulaması gerekir, tarayıcı onlara henüz erişemiyor: {models}.',
 };

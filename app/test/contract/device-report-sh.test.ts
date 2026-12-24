@@ -102,6 +102,18 @@ describe('the Linux / macOS device report script', () => {
     expect(ofSh('STEPS').length).toBeGreaterThan(100);
   });
 
+  it('keeps what was recorded when it is stopped with Ctrl+C', () => {
+    // The question being asked gets no answer, which ends the steps as q does;
+    // then nothing interrupts it until the recording is packed.
+    const order = [
+      "\ntrap 'exit 130' INT TERM\n",
+      '\n  trap : INT\n  walk "$WORK/steps" "$KIND" record\n  trap \'\' INT\n',
+      "\n  RECORDED=yes\n  trap 'exit 130' INT\n",
+    ].map((s) => text.indexOf(s));
+    expect(Math.min(...order)).toBeGreaterThan(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
   it('is a shell script with Unix line endings', () => {
     expect(text.startsWith('#!/bin/sh\n')).toBe(true);
     expect(text).not.toContain('\r');

@@ -105,6 +105,7 @@ export const BACKUP_META_BLOCKS: ReadonlySet<string> = new Set([
   'firmware',
   'identity',
   'unreadable',
+  'magnetism_profile',
 ]);
 
 export interface DriverContext {
@@ -188,15 +189,16 @@ export abstract class Driver {
 
   /**
    * Write a command and, when a matching GET exists, read it back and diff.
-   * `compare` receives the reply payload (see `payloadOf`) and returns true
-   * when it reflects the value just written.
+   * `compare` receives the reply payload (see `payloadOf`), and the whole
+   * reply for a value that sits at a fixed byte of it, and returns true when
+   * it reflects the value just written.
    */
   protected async writeVerified(
     setCommand: number,
     args: number[],
     opts: {
       getCommand?: number;
-      compare?: (payload: Uint8Array) => boolean;
+      compare?: (payload: Uint8Array, reply: Uint8Array) => boolean;
       /** checksum scheme for the SET frame (GET stays on the descriptor default) */
       checksum?: ChecksumScheme;
       /**
@@ -254,7 +256,7 @@ export abstract class Driver {
         if (settle) await delay(settle);
         reply = await io.request(this.frame(getCommand), getCommand);
         if (!reply) break;
-        match = opts.compare ? opts.compare(this.payloadOf(reply, getCommand)) : true;
+        match = opts.compare ? opts.compare(this.payloadOf(reply, getCommand), reply) : true;
         if (match) break;
       }
 
@@ -288,6 +290,15 @@ export abstract class Driver {
    * command sent to a device before it is identified. null = no answer.
    */
   async identify(): Promise<IdentityKey | null> {
+    return null;
+  }
+
+  /**
+   * What the device really is, where another model gives the same identify
+   * answer and only its settings tell the two apart (the X3 and the R1:
+   * beken-8k-mouse.ts). null: it is what it said; undefined: it did not answer.
+   */
+  async trueIdentity(): Promise<IdentityKey | null | undefined> {
     return null;
   }
 
@@ -335,7 +346,6 @@ export abstract class Driver {
   async readDpiStages(): Promise<DpiStage[] | null> {
     return null;
   }
-  /** 0-based index into readDpiStages()'s array; null = the device did not answer. */
   /**
    * A cheap re-read of the state an on-device button can change.
    *
@@ -349,6 +359,7 @@ export abstract class Driver {
     return null;
   }
 
+  /** 0-based index into readDpiStages()'s array; null = the device did not answer. */
   async readActiveDpiStage(): Promise<number | null> {
     return null;
   }
@@ -399,9 +410,6 @@ export abstract class Driver {
   async readDpiLed(): Promise<DpiLedSettings | null> {
     return null;
   }
-  async readFnLayer(): Promise<Record<number, string>> {
-    return {};
-  }
   /** Every slot's current binding for one layer; null = the device didn't
    *  answer (never fabricate a table — see compx-keyboard.ts). */
   async readKeyBindings(_layer: 'base' | 'fn'): Promise<Record<number, KeyBinding> | null> {
@@ -438,6 +446,26 @@ export abstract class Driver {
   }
 
   // -- writes (override as available) ------------------------------------
+  /**
+   * To an onboard profile, for what is about to be read or written there: only
+   * once the device says it is on it. A switch it did not confirm would put
+   * one profile's settings in another's place.
+   */
+  async goToProfile(slot: number): Promise<boolean> {
+    const r = await this.setActiveProfile(slot);
+    return r.ok && (r.verified === 'match' || (await this.getActiveProfile()) === slot);
+  }
+
+  /**
+   * Back to the profile the user was on, after a walk. A device left on
+   * another is worse than a failed read: it is asked again when it does not
+   * confirm, and nothing is thrown over what the walk itself found.
+   */
+  async returnToProfile(slot: number): Promise<void> {
+    const back = () => this.goToProfile(slot).catch(() => false);
+    if (!(await back())) await back();
+  }
+
   async setActiveProfile(_slot: number): Promise<WriteResult> {
     return this.notSupported('Profile switch');
   }
@@ -455,9 +483,6 @@ export abstract class Driver {
   }
   async setPower(_p: PowerSettings): Promise<WriteResult> {
     return this.notSupported('Power');
-  }
-  async setButton(_button: number, _action: string): Promise<WriteResult> {
-    return this.notSupported('Buttons');
   }
   /** Rich button assignment (action + params + combo/multimedia/macro payload). */
   async setButtonMapping(
@@ -497,6 +522,10 @@ export abstract class Driver {
   /** Recalibrate the Hall sensors — `scope: 'zero'` (rest point) or `'max'` (full travel). */
   async setMagneticCalibration(_scope: 'zero' | 'max'): Promise<WriteResult> {
     return this.notSupported('Magnetic calibration');
+  }
+  /** End a calibration left under way: the page that ran it is gone. */
+  async endCalibration(): Promise<void> {
+    /* none to end */
   }
   async setDebounce(_ms: number): Promise<WriteResult> {
     return this.notSupported('Debounce');
@@ -617,6 +646,9 @@ export abstract class Driver {
    * device. 0 keeps the old behaviour for families that don't care.
    */
   protected backupPaceMs = 0;
+
+  /** `backup()` selects each onboard profile in turn to read it. */
+  readonly backupWalksProfiles: boolean = false;
 
   async backup(): Promise<Record<string, string>> {
     const out: Record<string, string> = {};

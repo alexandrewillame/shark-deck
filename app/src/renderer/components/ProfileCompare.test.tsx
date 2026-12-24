@@ -310,6 +310,33 @@ describe('the profile comparator', () => {
     expect(sdMock.copyProfile).not.toHaveBeenCalled();
   });
 
+  // The pane under the dialog read the profile the copy went to before it did.
+  it.each([
+    ['once it is closed, after a copy', false],
+    ['when the copy is done, closed before it was', true],
+  ])('has the pane under it read again %s', async (_, closedFirst) => {
+    const epoch = () => useStore.getState().configEpoch['dev-1'] ?? 0;
+    const before = epoch();
+    let done!: () => void;
+    sdMock.copyProfile.mockReturnValue(
+      new Promise((res) => (done = () => res({ ok: true, verified: 'unverified' }))),
+    );
+    open();
+    await ready();
+    await userEvent.click(screen.getByTitle('Copy Polling rate from Gaming to Desktop'));
+    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
+    if (closedFirst) await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(epoch()).toBe(before);
+    done();
+    if (!closedFirst) {
+      await waitFor(() => expect(sdMock.snapshotProfiles).toHaveBeenCalledTimes(2));
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    }
+    await waitFor(() => expect(epoch()).toBe(before + 1));
+    // Nobody is left to show a second look at every profile to.
+    expect(sdMock.snapshotProfiles).toHaveBeenCalledTimes(closedFirst ? 1 : 2);
+  });
+
   it('re-reads the board after a copy rather than trusting the write', async () => {
     open();
     await waitFor(() => expect(sdMock.snapshotProfiles).toHaveBeenCalledTimes(1));

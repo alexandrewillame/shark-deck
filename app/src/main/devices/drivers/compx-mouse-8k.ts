@@ -28,13 +28,15 @@ import {
   scalarBytes,
   rgbBytes,
   dpiCodecFor,
-  hubMacroSlots,
   v8ButtonOffset,
   v8ButtonExtOffset,
   v8MacroOffset,
-  v8MacroName,
-  V8_MACRO_NAME_MAX,
-  V8_MACRO_STRIDE,
+  v8MacroRuns,
+  BUTTON_EXT_CLEAR,
+  V8_BUTTON_EXT_BASE,
+  V8_MACRO_BODY_OFF,
+  V8_MACRO_COUNT_OFF,
+  V8_MACRO_SLOTS,
   RX_LED_COUNT,
   RX_LED_VALUES,
   RX_MODE_TAIL,
@@ -50,12 +52,22 @@ import {
   applicableDpiStages,
   clampActiveDpiStage,
 } from '@shared/mouse-wire';
-import { encodeMouseMacro, decodeMouseMacro, MOUSE_MACRO_MAX_BYTES } from './mouse-macro-codec';
+import {
+  BUTTON_EXT_BYTES,
+  EMPTY_MOUSE_MACRO,
+  decodeButtonExt,
+  decodeMouseMacro,
+  encodeButtonExt,
+  encodeMouseMacro,
+  macroBodyLength,
+  macroSlotUsed,
+} from './mouse-macro-codec';
 import {
   BUTTON_ACTION_BY_KEY,
   encodeButtonRegionA,
   actionKeyFromWire,
 } from '@shared/mouse-buttons';
+import { macroSlotOf } from '@shared/keyboard-macro';
 
 /**
  * Attack Shark V8 family (Compx 8K wireless dongle, 17-byte `0x08` reports).
@@ -77,11 +89,17 @@ import {
  * against the vendor Hub — see docs/reverse-engineering/session-v8-verify.jsonl.
  *
  * INFERRED (guarded — every write is read back and a backup is taken first):
- * the region-B extended-button record layout, the region-C macro layout, and
- * the `0x05`/`0x06` pairing reply shapes.
+ * the modifiers of a shortcut or macro, a macro button's number of runs
+ * (mouse-wire.ts says which bytes a capture shows), and the `0x05`/`0x06`
+ * pairing reply shapes.
  */
 
 const MAX_BLOCK_CHUNK = 10; // 17-byte report, payload bytes 6..15
+
+/** A button that sends what its region-B record says: a shortcut, or a media key. */
+const SHORTCUT_ACTION = 0x05;
+/** A button that plays a macro: `06 <slot> <runs>`. */
+const MACRO_ACTION = 0x06;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -106,7 +124,8 @@ const WRITE_SETTLE_MS = 30;
 const WRITE_READBACK_ATTEMPTS = 3;
 
 export class CompxMouse8K extends Driver {
-  private currentSlot = 1;
+  /** A profile's settings, shortcuts and macros answer only while it is the active one. */
+  override readonly backupWalksProfiles = true;
 
   lastAwake: boolean | null = null;
 
@@ -130,11 +149,7 @@ export class CompxMouse8K extends Driver {
   // — verified reads --------------------------------------------------
   override async getActiveProfile(): Promise<number | null> {
     const reply = await this.ch.request(this.frame(V8_CMD.GET_PROFILE), V8_CMD.GET_PROFILE, 3, 6);
-    if (reply && reply.length >= 7) {
-      this.currentSlot = (reply[6] ?? 0) + 1;
-      return this.currentSlot;
-    }
-    return null;
+    return reply && reply.length >= 7 ? (reply[6] ?? 0) + 1 : null;
   }
 
   /**
@@ -247,10 +262,7 @@ export class CompxMouse8K extends Driver {
       getCommand: V8_CMD.GET_PROFILE,
       compare: (p) => (p[4] ?? -1) === slot - 1,
     });
-    if (res.ok) {
-      this.currentSlot = slot;
-      this.invalidateSnapshot();
-    }
+    if (res.ok) this.invalidateSnapshot();
     return res;
   }
 
@@ -492,11 +504,6 @@ export class CompxMouse8K extends Driver {
   /** This mouse's sensor's DPI record format (shared/mouse-wire.ts). */
   private dpiCodec() {
     return dpiCodecFor(this.d.spec.dpi?.codec);
-  }
-
-  /** Macro slots this mouse has — 15 where the DPI records end region C. */
-  private get macroSlots(): number {
-    return hubMacroSlots(this.d.spec.dpi?.codec);
   }
 
   /**
@@ -788,11 +795,14 @@ export class CompxMouse8K extends Driver {
   }
 
   // — buttons ---------------------------------------------
+  private get buttonCount(): number {
+    return this.d.spec.buttons ?? 6;
+  }
+
   override async readButtons(): Promise<Record<number, ButtonMapping> | null> {
-    const count = this.d.spec.buttons ?? 6;
     const out: Record<number, ButtonMapping> = {};
     let any = false;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < this.buttonCount; i++) {
       const b = await this.fieldBytes(v8ButtonOffset(i), 3);
       if (!b) continue;
       any = true;
@@ -802,7 +812,12 @@ export class CompxMouse8K extends Driver {
       if (key === 'firepower') m.fire = { interval: b[1] ?? 10, times: b[2] ?? 0 };
       else if (key === 'macro') {
         m.macroSlot = b[1] ?? 0;
-        m.macroRepeat = b[2] ?? 0xfe;
+        m.macroRepeat = b[2] ?? 1;
+      } else if (action === SHORTCUT_ACTION) {
+        // A shortcut and a media button share the action: the record says which.
+        const sends = decodeButtonExt(await this.readBlock(v8ButtonExtOffset(i), BUTTON_EXT_BYTES));
+        if (sends) Object.assign(m, sends);
+        m.actionKey = sends?.multimedia ? 'multimedia' : 'combo';
       } else if (BUTTON_ACTION_BY_KEY[key]?.children && b[1]) {
         // reconstruct the vendor child value from its high byte
         m.param = (b[1] << 8) | (b[2] ?? 0);
@@ -812,36 +827,22 @@ export class CompxMouse8K extends Driver {
     return any ? out : null;
   }
 
-  override async setButton(button: number, action: string): Promise<WriteResult> {
-    const wire = /^\d+$/.test(action) ? parseInt(action, 10) & 0xff : 1;
-    return this.setButtonMapping(button, { actionKey: actionKeyFromWire(wire), action: wire });
-  }
-
   override async setButtonMapping(button: number, m: ButtonMapping): Promise<WriteResult> {
-    const [action, p1, p2] = encodeButtonRegionA(m);
-    const results: WriteResult[] = [
-      await this.writeSetting(v8ButtonOffset(button), [action, p1, p2, companion(action, p1, p2)]),
-    ];
     const def = BUTTON_ACTION_BY_KEY[m.actionKey];
-    if (def?.combo || def?.multimedia) {
-      // region-B record: [count, (flag, usage & 0xff, 0x00) × count, companion]
-      // flag = (down?0x80:0x40) | page (1 keyboard / 2 consumer)
-      const steps: { flag: number; usage: number }[] = [];
-      if (def.multimedia && m.multimedia) {
-        steps.push({ flag: 0x80 | 0x02, usage: m.multimedia });
-        steps.push({ flag: 0x40 | 0x02, usage: m.multimedia });
-      }
-      for (const k of m.combo ?? []) steps.push({ flag: 0x80 | 0x01, usage: k });
-      for (const k of [...(m.combo ?? [])].reverse()) steps.push({ flag: 0x40 | 0x01, usage: k });
-      const rec: number[] = [steps.length & 0xff];
-      for (const s of steps) rec.push(s.flag & 0xff, s.usage & 0xff, 0x00);
-      rec.push(companion(...rec));
-      results.push(await this.writeSetting(v8ButtonExtOffset(button), rec));
-    } else {
-      // non-extended action: clear the region-B record the vendor way
-      results.push(await this.writeSetting(v8ButtonExtOffset(button), [0x00, 0xff]));
-    }
-    return worst(results);
+    const refuse = (error: string): WriteResult => ({ ok: false, verified: 'unverified', error });
+    if (def?.macro && m.macroSlot === undefined) return refuse('Pick the macro it plays first.');
+    // What the button sends lives in a record of its own; any other action
+    // clears it, as the official software does.
+    const extended = def?.combo || def?.multimedia;
+    const rec = extended
+      ? encodeButtonExt(def.combo ? { combo: m.combo } : { multimedia: m.multimedia })
+      : [...BUTTON_EXT_CLEAR];
+    if (!rec) return refuse('Pick the key it sends first.');
+    const bytes = encodeButtonRegionA(m);
+    return worst([
+      await this.writeSetting(v8ButtonOffset(button), [...bytes, companion(...bytes)]),
+      await this.writeSetting(v8ButtonExtOffset(button), rec),
+    ]);
   }
 
   // — DPI-indicator LED (effect + brightness/speed; brightness wire 0..255) —
@@ -1119,70 +1120,72 @@ export class CompxMouse8K extends Driver {
     return { linked: bat.millivolts !== null };
   }
 
-  // — macros (region C, 16 slots of 0x180 — 15 on a PAW3955 — layout inferred) -------
+  // — macros (region C, the active profile's own 16 slots) -------
+  /**
+   * A slot's bytes from its name's length to its companion: null when it holds
+   * no macro, undefined when the mouse did not answer. As the official software
+   * reads them: the first bytes say whether there is a macro, its count how
+   * much of the slot it takes.
+   */
+  private async readMacroSlot(slot: number): Promise<Uint8Array | null | undefined> {
+    const at = v8MacroOffset(slot);
+    const start = await this.readBlock(at, MAX_BLOCK_CHUNK);
+    if (!start) return undefined;
+    if (!macroSlotUsed(start[0]!)) return null;
+    const rest = await this.readBlock(at + start.length, V8_MACRO_BODY_OFF - start.length);
+    if (!rest) return undefined;
+    const length = macroBodyLength(rest[V8_MACRO_COUNT_OFF - start.length]!);
+    if (!length) return null;
+    const body = await this.readBlock(at + V8_MACRO_BODY_OFF, length);
+    return body ? Uint8Array.from([...start, ...rest, ...body]) : undefined;
+  }
+
+  /** The buttons that play a macro: which slot's, and how often. */
+  private async macroPlayers(): Promise<{ button: number; slot: number; runs: number }[]> {
+    const region = await this.regionA();
+    if (!region) return [];
+    return Array.from({ length: this.buttonCount }, (_, button) => button).flatMap((button) => {
+      const [action, slot, runs] = region.subarray(v8ButtonOffset(button));
+      return action === MACRO_ACTION ? [{ button, slot: slot!, runs: runs! }] : [];
+    });
+  }
+
   override async readMacros(): Promise<Macro[]> {
+    const players = await this.macroPlayers();
     const out: Macro[] = [];
-    for (let slot = 0; slot < this.macroSlots; slot++) {
-      const buf = await this.readBlock(
-        v8MacroOffset(slot),
-        Math.min(MOUSE_MACRO_MAX_BYTES, V8_MACRO_STRIDE),
-      );
-      if (!buf) continue;
-      if (buf.every((b) => b === 0x00 || b === 0xff)) continue; // empty slot
-      const m = decodeMouseMacro(`onboard-${slot}`, buf);
-      if (m) out.push(m);
+    for (let slot = 0; slot < V8_MACRO_SLOTS; slot++) {
+      const bytes = await this.readMacroSlot(slot);
+      const m = bytes && decodeMouseMacro(`onboard-${slot}`, bytes);
+      if (!m) continue;
+      // How often it runs is its button's to say: the slot has no place for it.
+      const player = players.find((p) => p.slot === slot);
+      out.push(player ? { ...m, repeatCount: v8MacroRuns(player.runs) } : m);
     }
     return out;
   }
 
-  /**
-   * Into `slot` when one is named; else the slot this macro already holds — an
-   * onboard copy's own (`onboard-<slot>`), or one holding a macro of the same
-   * name, so pushing a library macro again updates it rather than filling a
-   * second slot with it — else the first empty one.
-   */
-  override async saveMacro(m: Macro, slot?: number): Promise<WriteResult> {
-    let target = -1;
-    if (slot !== undefined) {
-      if (!Number.isInteger(slot) || slot < 0 || slot >= this.macroSlots)
-        return { ok: false, verified: 'unverified', error: `macro slot out of range: ${slot + 1}` };
-      target = slot;
-    } else {
-      let empty = -1;
-      for (let s = 0; s < this.macroSlots; s++) {
-        // The name and its length: the first 1 + V8_MACRO_NAME_MAX bytes.
-        const buf = await this.readBlock(v8MacroOffset(s), 32);
-        if (!buf) continue;
-        if (buf.every((b) => b === 0x00 || b === 0xff)) {
-          if (empty < 0) empty = s;
-          continue;
-        }
-        // The name: its length, then up to V8_MACRO_NAME_MAX ASCII bytes.
-        const len = Math.min(buf[0] ?? 0, V8_MACRO_NAME_MAX);
-        const named = len ? String.fromCharCode(...buf.subarray(1, 1 + len)) : undefined;
-        if (m.id === `onboard-${s}` || (named !== undefined && named === v8MacroName(m.name))) {
-          target = s;
-          break;
-        }
-      }
-      if (target < 0) target = empty;
-    }
-    if (target < 0)
-      return { ok: false, verified: 'unverified', error: 'No free onboard macro slot' };
+  /** Into the slot named; the buttons that play it then run it as often as it says. */
+  override async saveMacro(m: Macro, slot = 0): Promise<WriteResult> {
+    const refuse = (error: string): WriteResult => ({ ok: false, verified: 'unverified', error });
+    if (!Number.isInteger(slot) || slot < 0 || slot >= V8_MACRO_SLOTS)
+      return refuse(`macro slot out of range: ${slot + 1}`);
     const bytes = encodeMouseMacro(m);
-    return this.writeSetting(v8MacroOffset(target), bytes);
+    if (typeof bytes === 'string') return refuse(bytes);
+    const runs = v8MacroRuns(m.repeatCount);
+    const players = (await this.macroPlayers()).filter((p) => p.slot === slot && p.runs !== runs);
+    const results = [await this.writeSetting(v8MacroOffset(slot), bytes)];
+    for (const p of players) {
+      const rec = [MACRO_ACTION, slot, runs];
+      results.push(await this.writeSetting(v8ButtonOffset(p.button), [...rec, companion(...rec)]));
+    }
+    return worst(results);
   }
 
   override async deleteMacro(id: string): Promise<WriteResult> {
-    const mm = /^onboard-(\d+)$/.exec(id);
-    if (!mm) return { ok: false, verified: 'unverified', error: 'Not an onboard macro' };
-    const slot = Number(mm[1]);
-    // `writeSetting` masks the offset to 16 bits, so an out-of-range slot would
-    // wrap and zero 16 bytes at an arbitrary device address.
-    if (!Number.isInteger(slot) || slot < 0 || slot >= this.macroSlots) {
-      return { ok: false, verified: 'unverified', error: `macro slot out of range: ${slot}` };
-    }
-    return this.writeSetting(v8MacroOffset(slot), new Array(16).fill(0));
+    const slot = macroSlotOf(id);
+    if (slot === null || slot >= V8_MACRO_SLOTS)
+      return { ok: false, verified: 'unverified', error: 'Not an onboard macro' };
+    return this.writeSetting(v8MacroOffset(slot), [...EMPTY_MOUSE_MACRO]);
   }
 
   // — restore factory defaults (command 0x09, zero args) ----------
@@ -1204,9 +1207,10 @@ export class CompxMouse8K extends Driver {
   }
 
   /**
-   * Every onboard profile's region-A block — and, where the sensor keeps its
-   * DPI records outside it (the PAW3955), those too. A backup missing one
-   * cannot put that profile back, so the write waits until all are read.
+   * Every onboard profile's region-A block, its shortcuts and macros — and,
+   * where the sensor keeps its DPI records outside that block (the PAW3955),
+   * those too. A backup missing one cannot put that profile back, so the write
+   * waits until all are read.
    */
   override backupPolicy(): BackupPolicy {
     const n = this.d.spec.profileCount ?? 4;
@@ -1214,7 +1218,7 @@ export class CompxMouse8K extends Driver {
     return {
       kind: 'full',
       required: [
-        ...slots.map((s) => `profile${s}`),
+        ...slots.flatMap((s) => [`profile${s}`, `extras${s}`]),
         ...(this.outsideRegionA() ? slots.map((s) => `dpi${s}`) : []),
       ],
     };
@@ -1227,25 +1231,58 @@ export class CompxMouse8K extends Driver {
     return c.offset >= V8_PROFILE_DUMP_LEN ? { offset: c.offset, length } : null;
   }
 
-  override async backup(): Promise<Record<string, string>> {
-    const out: Record<string, string> = { schema: '2' };
-    const slots = this.d.spec.profileCount ?? 4;
-    const savedSlot = this.currentSlot;
-    for (let s = 1; s <= slots; s++) {
-      const switched = await this.setActiveProfile(s);
-      if (!switched.ok) continue;
-      const block = await this.readBlock(0, V8_PROFILE_DUMP_LEN);
-      if (block) out[`profile${s}`] = toHex(block);
-      // A sensor whose DPI records live outside region A (the PAW3955's
-      // 0x1B00) gets them saved beside it, or a restore would bring back
-      // everything but the DPI.
-      const dpi = this.outsideRegionA();
-      if (dpi) {
-        const recs = await this.readBlock(dpi.offset, dpi.length);
-        if (recs) out[`dpi${s}`] = toHex(recs);
-      }
+  /**
+   * What the active profile keeps beside its settings block: the record each
+   * shortcut or media button sends, and every macro, each at its address.
+   * Null when one a button needs did not answer — the profile could not be put
+   * back without it.
+   */
+  private async readExtras(block: Uint8Array): Promise<Record<string, string> | null> {
+    const out: Record<string, string> = {};
+    const needed = new Set<number>();
+    const keep = (at: number, bytes: Uint8Array) => (out[at.toString(16)] = toHex(bytes));
+    for (let i = 0; i < this.buttonCount; i++) {
+      const [action, value] = block.subarray(v8ButtonOffset(i));
+      if (action === MACRO_ACTION) needed.add(value!);
+      if (action !== SHORTCUT_ACTION) continue;
+      const rec = await this.readBlock(v8ButtonExtOffset(i), BUTTON_EXT_BYTES);
+      if (!rec) return null;
+      keep(v8ButtonExtOffset(i), rec);
     }
-    if (savedSlot >= 1) await this.setActiveProfile(savedSlot);
+    for (let slot = 0; slot < V8_MACRO_SLOTS; slot++) {
+      const bytes = await this.readMacroSlot(slot);
+      if (bytes) keep(v8MacroOffset(slot), bytes);
+      else if (bytes === undefined && needed.has(slot)) return null;
+    }
+    return out;
+  }
+
+  override async backup(): Promise<Record<string, string>> {
+    const out: Record<string, string> = { schema: '3' };
+    const started = await this.getActiveProfile();
+    // Asleep: nothing to read, and no profile to come back to.
+    if (started === null) return out;
+    const slots = this.d.spec.profileCount ?? 4;
+    try {
+      for (let s = 1; s <= slots; s++) {
+        if (!(await this.goToProfile(s))) continue;
+        const block = await this.readBlock(0, V8_PROFILE_DUMP_LEN);
+        const extras = block && (await this.readExtras(block));
+        if (!block || !extras) continue;
+        out[`profile${s}`] = toHex(block);
+        out[`extras${s}`] = JSON.stringify(extras);
+        // A sensor whose DPI records live outside region A (the PAW3955's
+        // 0x1B00) gets them saved beside it, or a restore would bring back
+        // everything but the DPI.
+        const dpi = this.outsideRegionA();
+        if (dpi) {
+          const recs = await this.readBlock(dpi.offset, dpi.length);
+          if (recs) out[`dpi${s}`] = toHex(recs);
+        }
+      }
+    } finally {
+      await this.returnToProfile(started);
+    }
     const rx = await this.readReceiverLed();
     // Store the values only — a backup replayed later must not carry a
     // provenance marker from the moment it was taken.
@@ -1258,57 +1295,88 @@ export class CompxMouse8K extends Driver {
     return out;
   }
 
+  /**
+   * A profile's blocks as the writes that put them back, each where its bytes
+   * belong — or why one of them cannot be. A truncated or hand-edited backup
+   * is refused rather than written: a byte that is none would zero a setting.
+   */
+  private profileWrites(
+    blocks: Record<string, string>,
+    slot: string,
+  ): [number, number[]][] | string {
+    const out: [number, number[]][] = [];
+    const block = blocks[`profile${slot}`];
+    if (block !== undefined) {
+      // schema 1 dumps were only 0x60 long: safe to write back, but incomplete.
+      const bytes = parseHexBytes(block);
+      if (!bytes?.length || bytes.length > V8_PROFILE_DUMP_LEN)
+        return `backup block "profile${slot}" is malformed`;
+      out.push([0, bytes]);
+    }
+    const dpiBlock = blocks[`dpi${slot}`];
+    if (dpiBlock !== undefined) {
+      const dpi = this.outsideRegionA();
+      const bytes = parseHexBytes(dpiBlock);
+      // Only onto a mouse that keeps its DPI there, and only a whole block.
+      if (!dpi || bytes?.length !== dpi.length)
+        return `backup block "dpi${slot}" does not fit this mouse`;
+      out.push([dpi.offset, bytes]);
+    }
+    const extras = parseExtras(blocks[`extras${slot}`] ?? '{}');
+    const end = v8MacroOffset(V8_MACRO_SLOTS);
+    if (!extras?.every(([at, b]) => at >= V8_BUTTON_EXT_BASE && b.length && at + b.length <= end))
+      return `backup block "extras${slot}" is malformed`;
+    return [...out, ...extras];
+  }
+
   override async restoreFromBackup(blocks: Record<string, string>): Promise<WriteResult> {
+    const refuse = (error: string): WriteResult => ({ ok: false, verified: 'unverified', error });
+    const started = await this.getActiveProfile();
+    if (started === null) return refuse('the mouse did not answer: wake it and try again');
     const results: WriteResult[] = [];
-    const savedSlot = this.currentSlot;
-    const schema = Number(blocks['schema'] ?? '1');
-    for (const [name, value] of Object.entries(blocks)) {
-      const pm = /^profile(\d+)$/.exec(name);
-      if (pm) {
-        // schema 1 dumps were only 0x60 long and the write command was wrong —
-        // replaying them via 0x07 is safe (same read-back diff) but incomplete.
-        const bytes = parseHexBytes(value);
-        // A truncated / hand-edited backup used to yield NaN entries here,
-        // which Uint8Array coerces to 0 — silently zeroing the onboard profile
-        // block. Refuse anything that isn't a run of valid bytes no longer
-        // than one region-A dump.
-        if (!bytes || bytes.length === 0 || bytes.length > V8_PROFILE_DUMP_LEN) {
-          results.push({
-            ok: false,
-            verified: 'unverified',
-            error: `backup block "${name}" is malformed`,
-          });
-          continue;
-        }
-        const switched = await this.setActiveProfile(Number(pm[1]));
-        if (switched.ok) results.push(await this.writeSetting(0, bytes));
-      } else if (/^dpi\d+$/.test(name)) {
-        const dpi = this.outsideRegionA();
-        const bytes = parseHexBytes(value);
-        // Only onto a mouse that keeps its DPI there, and only a whole block.
-        if (!dpi || !bytes || bytes.length !== dpi.length) {
-          results.push({
-            ok: false,
-            verified: 'unverified',
-            error: `backup block "${name}" does not fit this mouse`,
-          });
-          continue;
-        }
-        const switched = await this.setActiveProfile(Number(name.slice(3)));
-        if (switched.ok) results.push(await this.writeSetting(dpi.offset, bytes));
-      } else if (name === 'receiverLed' && schema >= 2) {
+    const slots = new Set(
+      Object.keys(blocks).flatMap((name) => /^(?:profile|dpi|extras)(\d+)$/.exec(name)?.[1] ?? []),
+    );
+    try {
+      for (const slot of slots) {
+        const writes = this.profileWrites(blocks, slot);
+        if (typeof writes === 'string') results.push(refuse(writes));
+        else if (!(await this.goToProfile(Number(slot))))
+          results.push(refuse(`could not select profile ${slot}`));
+        else for (const [at, bytes] of writes) results.push(await this.writeSetting(at, bytes));
+      }
+      // schema-1 `receiver` (a raw 0x0300 hex block) is deliberately NOT replayed.
+      if (blocks['receiverLed'] && Number(blocks['schema'] ?? '1') >= 2) {
         try {
-          results.push(await this.setReceiverLed(JSON.parse(value)));
+          results.push(await this.setReceiverLed(JSON.parse(blocks['receiverLed'])));
         } catch {
           /* ignore malformed */
         }
       }
-      // schema-1 `receiver` (a raw 0x0300 hex block) is deliberately NOT replayed.
+    } finally {
+      await this.returnToProfile(started);
     }
-    if (savedSlot >= 1) await this.setActiveProfile(savedSlot);
     if (results.length === 0) return this.notSupported('Backup restore');
     return worst(results);
   }
+}
+
+/** A backup's `extras` block: each record's address and bytes, null when it is not one. */
+function parseExtras(value: string): [number, number[]][] | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const out: [number, number[]][] = [];
+  for (const [at, hex] of Object.entries(raw)) {
+    const bytes = typeof hex === 'string' ? parseHexBytes(hex) : null;
+    if (!bytes || !/^[0-9a-f]{1,4}$/.test(at)) return null;
+    out.push([parseInt(at, 16), bytes]);
+  }
+  return out;
 }
 
 /** Parse a whitespace-separated hex-byte string, or null if any token is not a

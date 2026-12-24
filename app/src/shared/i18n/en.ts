@@ -24,18 +24,6 @@ export const en = {
   'tray.autoSwitchPaused': 'Auto-switch: paused (viewing a device menu)',
 
   // -- provenance --------------------------------------------------------
-  'prov.verified': 'verified',
-  'prov.ported': 'ported',
-  'prov.inferred': 'inferred',
-  'prov.verified.tip':
-    'Confirmed against captured USB traffic from the vendor software. Safe to rely on.',
-  'prov.ported.tip':
-    'Command numbers and frame layout are copied from the vendor app. The bytes are almost certainly right, but the checksum is not independently confirmed — every write is backed up first and read back after.',
-  'prov.inferred.tip':
-    'Educated reconstruction of an unconfirmed protocol. A full backup is taken before the first write and every change is read back.',
-  'prov.verified.caption': 'protocol verified',
-  'prov.ported.caption': 'ported, unconfirmed',
-  'prov.inferred.caption': 'best-effort',
 
   // -- welcome --------------------------------------------------------
   'welcome.title': 'Connect your Attack Shark device',
@@ -58,31 +46,21 @@ export const en = {
   'grid.title': 'Connected devices',
   'grid.count': '{n} device detected. Click a card to configure.',
   'grid.count.plural': '{n} devices detected. Click a card to configure.',
-  'grid.backedUp': 'backed up',
-  'grid.backedUp.tip':
-    'A full configuration backup for this device exists on disk. It is taken automatically before the first write.',
-  'grid.online': 'online',
-  'grid.offline': 'offline',
 
   // -- status-icon tooltips (device card + overview) -----------------
   'status.online.tip': 'The device is connected and answering.',
   'status.offline.tip':
     "The device isn't answering — check it's powered on and in range, or plug it back in.",
-  'status.connection.tip': 'Connection type: {conn}.',
   'status.battery.tip': 'Battery level: {pct}%.',
   'status.battery.charging': 'Charging',
   'status.connection.usb': 'Wired (USB)',
   'status.connection.wireless': '2.4GHz wireless',
   'status.connection.bt': 'Bluetooth',
   'status.profile.tip': 'The onboard profile slot currently active on the device.',
-  'status.firmware.tip': 'The firmware version currently reported by the device.',
 
   // -- device colour/edition picker -----------------------------------
   // Purely cosmetic (see DeviceColorVariant) — which product photo to show
   // on the card, so it matches what the user actually owns.
-  'color.pick': 'Which colour is yours?',
-  'color.tip':
-    "Purely cosmetic — picks the product photo shown for this device. Doesn't change anything on the device itself.",
   'color.v8.black': 'Black',
   'color.v8.white': 'White',
   'color.r85he.green': 'Green',
@@ -113,7 +91,6 @@ export const en = {
   'cfg.tab.device.desc': 'Firmware, pairing and backups.',
   'cfg.rail.collapse': 'Collapse to icons',
   'cfg.rail.expand': 'Expand',
-  'cfg.rail.collapseLabel': 'Collapse',
   'cfg.offline.banner':
     'This device is offline — settings below are read-only until it reconnects.',
   'cfg.offline.tip':
@@ -128,11 +105,8 @@ export const en = {
   'profile.sub': 'Settings below apply to the device right now, on the profile selected above.',
   'onboard.title': 'Onboard profile',
   'onboard.slot': 'Profile {n}',
-  'onboard.select': 'Select',
-  'onboard.active': 'Active',
   'dpi.title': 'DPI Setting',
   'dpi.range': '{min}–{max}, step {step}. Values snap to the sensor on write.',
-  'dpi.stage': 'Stage {n}',
   'dpi.editValue': 'Type an exact DPI for stage {n}',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': 'Reading from device…',
@@ -196,9 +170,7 @@ export const en = {
   'restore.factory': 'Factory reset',
   'restore.factoryConfirm':
     'This resets every setting on the mouse to the vendor defaults. Your latest backup is not affected.',
-  'restore.factorySent': 'Factory-reset command sent.',
   'restore.saved': 'Backup saved ({n} blocks).',
-  'restore.restored': 'Restored ({s}).',
   'restore.restore': 'Restore',
   'restore.none': 'No backups yet.',
   'restore.restoring': 'Restoring — replaying the snapshot to the device…',
@@ -219,7 +191,6 @@ export const en = {
   'dpidyn.title': 'DPI Dynamic Sensitivity',
   'dpidyn.hint':
     'Raises DPI as the mouse moves faster, for fine control at low speed and quick travel at high speed.',
-  'dpidyn.mode': 'Curve',
   'dpidyn.mode.classic': 'Classic',
   'dpidyn.mode.natural': 'Natural',
   'dpidyn.mode.jump': 'Jump',
@@ -247,10 +218,7 @@ export const en = {
   'buttons.fire.times': 'Clicks per press',
   'buttons.fire.interval': 'Interval (ms)',
   'buttons.fire.hint': '0 clicks = repeat while held.',
-  'buttons.macro.pick': 'Macro',
   'buttons.macro.none': 'No macros — create one on the Macros tab',
-  'buttons.combo.title': 'Combo keys',
-  'buttons.combo.hint': 'Up to three keys sent together.',
   'buttons.unconfirmed':
     '* action byte not yet confirmed against hardware — written with a read-back check.',
   'buttons.notVisible': 'Not visible in this photo — shown at an approximate location.',
@@ -282,7 +250,6 @@ export const en = {
    *  mix of "n/a" / "—" / "not reported" in different spots. */
   'common.na': 'n/a',
   'common.apply': 'Apply',
-  'common.applyAll': 'Apply to all',
   'common.add': 'Add',
   'common.save': 'Save',
   'common.delete': 'Delete',
@@ -290,7 +257,6 @@ export const en = {
   'common.close': 'Close tab',
   'common.cancel': 'Cancel',
   'common.ok': 'OK',
-  'common.enabled': 'Enabled',
   'common.effect': 'Effect',
   'common.brightness': 'Brightness',
   'common.speed': 'Speed',
@@ -365,7 +331,6 @@ export const en = {
     'The receiver has three status LEDs — set what each one reports. “Poll rate” and “Battery” use the colour codes shown below.',
 
   // -- device tab ----------------------------------------------------
-  'device.title': 'Device',
   'fw.title': 'Firmware',
   'fw.device': 'Device firmware',
   'fw.receiver': 'Receiver firmware',
@@ -384,7 +349,6 @@ export const en = {
   'macro.addKey': 'Key',
   'macro.addMouse': 'Mouse',
   'macro.record': 'Record',
-  'macro.recording': 'Recording… press keys or use the mouse, then Stop',
   'macro.stop': 'Stop',
   'macro.repeat': 'Repeat count',
   'macro.empty': 'No macros read back from the device.',
@@ -394,21 +358,17 @@ export const en = {
   'macro.savedToLibrary': 'Saved to your macro library.',
   'macro.nameRequired': 'Give this macro a name before saving.',
   'macro.pushToDevice': 'Push to device',
-  'macro.pushed': 'Pushed "{name}" to the device’s onboard macro slot.',
-  'macro.deviceSlot': 'On the device now',
   'macro.deviceSlot.hint':
     'What the device holds now. Pushing a macro replaces what is in its slot.',
   'macro.libraryEmpty': 'No macros saved yet.',
   'macro.step.press': 'press',
   'macro.step.release': 'release',
   'macro.step.tap': 'tap',
-  'macro.step.delayMs': '{ms} ms',
   'macro.search': 'Search keys…',
   'macro.rawHex': 'Raw HID usage (hex)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     'Record a sequence of keys, or build one step by step. Save it to your library, then push it to the device or bind it to a button.',
-  'macro.selectPrompt': 'Pick a macro on the left, or create a new one.',
   'macro.save': 'Save',
   'macro.revert': 'Revert',
   'macro.unsaved': 'Unsaved',
@@ -422,7 +382,6 @@ export const en = {
   'macro.delete.body':
     '“{name}” will be removed from your library. Anything already written to the device stays there.',
   'macro.repeat.hint': 'How many times the whole sequence plays per press.',
-  'macro.rec.title': 'Record',
   'macro.rec.focusHint':
     'Keep this window in front while recording — Shark Deck only sees input sent to it, not input going to other apps. Shortcuts the system keeps for itself, such as Win + Shift + S, do not reach it either: add those as steps.',
   'macro.rec.armed': 'Ready — press any key to start.',
@@ -448,7 +407,6 @@ export const en = {
   'macro.steps.capacity': '{used} of {max} used',
   'macro.steps.over': 'Too long for this device — remove {n} to be able to push it.',
   'macro.steps.near': 'Nearly full.',
-  'macro.step.hold': 'hold',
   'macro.step.holdMs': 'Hold',
   'macro.step.action': 'Action',
   'macro.step.unsupported':
@@ -504,8 +462,6 @@ export const en = {
   'macro.step.delete.tip': 'Remove this step.',
   'macro.steps.capacity.tip':
     'How much of the device’s onboard macro slot this fills. Anything past the limit is dropped when pushed.',
-  'macro.pushToDevice.tip':
-    'Writes this macro into the device’s onboard slot, replacing what is there.',
   'macro.pushToDevice.needSave':
     'Save the macro first — the device is written from the saved library entry.',
   'macro.pushToDevice.needSteps': 'Add at least one step first.',
@@ -548,12 +504,9 @@ export const en = {
   'as.defaultHint': 'Fallback for every device',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on} on · {off} off',
-  'as.capture': 'New mode from connected devices',
   'as.capture.hint':
     "Links a new mode to whichever slot each connected device is currently on. Rename it or edit its links in the table, and set what each slot contains in the device's own settings.",
-  'as.captureBtn': 'New mode',
   'as.newMode': 'New mode',
-  'as.capturing': 'Creating…',
   'as.namePrompt': 'Name this mode',
   'as.nameDefault': 'Gaming',
   'as.connectFirst': 'Connect a device first, then create a mode from its current state.',
@@ -568,7 +521,6 @@ export const en = {
   'as.manualPrompt': 'Process name (e.g. {example})',
   'as.browse': 'Browse…',
   'as.scan': 'Scan Steam & Epic libraries',
-  'as.scanNow': 'Scan now',
   'as.scanning': 'Scanning…',
   'as.refreshRunning': 'Refresh running apps',
   'as.refreshing': 'Refreshing…',
@@ -577,8 +529,6 @@ export const en = {
   'as.triggerEnableTip':
     'Activates the assigned mode automatically while this is running. Turn off to keep it assigned without triggering anything.',
   'as.dragReorder': 'Drag to reorder — higher in the list wins when two match.',
-  'as.assignedTriggers': 'Games / Apps',
-  'as.noAssigned': 'Nothing added yet — add a Game / App below.',
   'as.addBelow': 'Add a Game / App below to have it switch modes automatically.',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -593,7 +543,6 @@ export const en = {
   'set.general': 'General',
   'set.appearance': 'Appearance',
   'set.palette': 'Colour palette',
-  'set.palette.hint': 'The accent colour used across the app.',
   'set.palette.sharkCyan': 'Shark cyan',
   'set.palette.amber': 'Sunset',
   'set.palette.violet': 'Violet',
@@ -657,12 +606,9 @@ export const en = {
   'set.about.version': 'Version',
   'set.about.license':
     'Open source, GPL-3.0-or-later. Works entirely offline — Shark Deck never makes a network request.',
-  'set.appearance.moved':
-    'Colour palette and theme now live in the palette button at the top of the window.',
   'overlay.reason.exited': 'Exited {exe}',
   'as.mode.current': 'Mode: {name}',
   'as.mode.currentWith': 'Mode: {name} — {exe}',
-  'as.mode.desktop': 'Desktop',
   'as.mode.active': 'Active',
   'dev.colour': 'Device colour',
   'dev.colour.hint':
@@ -673,13 +619,11 @@ export const en = {
   'busy.profile': 'Switching profile',
   'busy.lighting': 'Applying lighting',
   'busy.keyboardOption': 'Saving keyboard option',
-  'remap.board': 'Keyboard',
   'remap.reserved': 'Reserved',
   'remap.remapped': 'Remapped',
   'remap.resetAll': 'Reset all',
   'remap.readFailed':
     'Couldn’t read the current bindings from the device. They will appear after the next successful read.',
-  'remap.assign': 'Assign {name}',
   'remap.assign.empty': 'a key',
   'remap.pickKey': 'Select a key on the board above to reassign it.',
   'remap.thisKey': 'This key',
@@ -698,21 +642,8 @@ export const en = {
   'remap.confirm.ok': 'Reset them',
   'act.view.keys': 'Keys',
   'act.view.test': 'Test',
-  'act.view.layouts': 'Layouts',
-  'act.view.switches': 'Switches',
-  'act.groups.title': 'Key groups',
-  'act.groups.tip':
-    'A named set of keys that share one set of settings. Select a group, then click keys on the board to add them — or drag a key onto a group.',
   'act.groups.none':
     'No groups yet; they appear once the keyboard has been read. Keys that share the same settings form a group.',
-  'act.groups.add': 'New group from selection',
-  'act.groups.addEmpty': 'New group',
-  'act.groups.defaultName': 'Group {n}',
-  'act.groups.count': '{n} keys',
-  'act.groups.countOne': '1 key',
-  'act.groups.delete': 'Delete group',
-  'act.groups.adding': 'Click keys on the board to add them to {name}.',
-  'act.groups.done': 'Done',
   'act.layouts.title': 'Saved layouts',
   'act.layouts.tip': 'Actuation settings saved on this computer.',
   'act.layouts.none': 'No saved layouts yet.',
@@ -733,30 +664,21 @@ export const en = {
     'After swapping switches, select the keys you changed and pick the model you fitted. The board uses it to convert the sensor reading into millimetres.',
   'act.sw.warn':
     'Unconfirmed on Attack Shark hardware. Reading this page cannot tell "no switch assigned" apart from "the board ignores it", so write one key first and check it reads back.',
-  'act.sw.factory': 'Factory (unset)',
   'act.sw.pick': 'Switch model',
   'act.sw.apply': 'Assign to {n} selected keys',
   'act.sw.applyOne': 'Assign to 1 selected key',
   'act.sw.selectFirst': 'Select keys on the board above, then choose the switch you fitted.',
   'act.sw.recalibrate':
     'A different switch has a different magnet, so the travel numbers mean a different depth until the board is re-calibrated.',
-  'act.sw.calibrate': 'Calibrate now',
   'act.sw.readFailed': 'The board did not answer this query.',
-  'act.sw.applyNone': 'Assign',
   'act.test.rate': '{n} samples/s',
   'act.sel.all': 'Select all',
   'act.sel.none': 'Select none',
   'act.sel.count': '{n} selected',
   'act.sw.selectHint':
     'Click, shift-click or drag a box to choose keys, then pick the switch fitted in them.',
-  'act.sw.unsupported':
-    "This keyboard's firmware does not store switch assignments, so the board below shows its stock switch and the choice cannot be changed.",
-  'remap.factoryBound': 'Factory Fn binding',
-  'remap.firmware': 'Handled by the keyboard',
   'remap.unbound': 'No mapping',
   'act.groups.recolor': 'Change colour',
-  'act.groups.addingHint':
-    'Click keys on the board to move them into this group. Click the group again when done.',
   'act.groups.reading': 'Reading the keyboard…',
   'act.layouts.apply': 'Apply',
   'act.layouts.apply.tip':
@@ -778,11 +700,6 @@ export const en = {
   'profile.compare.tip':
     'Read every profile and show what differs. This switches the device to each profile in turn and puts it back.',
   'profile.compare.reading': 'Reading profiles',
-  'profile.compare.differs': 'Differs',
-  'profile.compare.none': 'not set',
-  'profile.compare.copyAll': 'Copy everything to this profile',
-  'profile.compare.copyOne': 'Copy just this setting',
-  'profile.compare.copyFrom': 'Copy from',
   'profile.compare.confirm': 'Overwrite {to} with {from}?',
   'profile.compare.confirmOne': 'Overwrite {field} on {to} with the value from {from}?',
   'profile.compare.writing': 'Copying profile',
@@ -800,15 +717,12 @@ export const en = {
   'pf.keyRemapFn': 'Fn layer',
   'pf.magnetic': 'Actuation',
   'pf.switchTypes': 'Switch types',
-  'common.done': 'Done',
   'profile.compare.between': 'Comparing',
   'profile.compare.with': 'with',
   'profile.compare.diffKeys': '{n}/{total} keys differ',
   'profile.compare.diffButtons': '{n}/{total} buttons differ',
   'profile.compare.diffStages': '{n}/{total} DPI stages differ',
   'profile.compare.diffSettings': '{n} settings differ',
-  'profile.compare.identical': 'Identical',
-  'profile.compare.unread': 'Could not be read',
   'profile.compare.colSetting': 'Setting',
   'profile.compare.colCopy': 'Copy',
   'profile.compare.copyFieldTo': 'Copy {field} from {from} to {to}',
@@ -841,7 +755,6 @@ export const en = {
   'light.perkey.rename': 'Rename preset',
   'cfg.tab.general': 'General',
   'cfg.tab.general.desc': 'Polling rate, debounce and Fn-key layout.',
-  'profile.compare.colKey': 'Key',
   'remap.iso.tip':
     'The extra key left of Z on ISO keyboards: it types < > on AZERTY and QWERTZ layouts, and \\ | on UK ones. Your board has no such key — assign it to another key to type it.',
   'remap.resetAll.tip': 'Put every remapped key on this layer back to the factory layout.',
@@ -1503,7 +1416,6 @@ export const en = {
   'support.topic.receiverLight': 'the receiver light',
   'act.cal.handsOff':
     'Keep your hands off the keyboard for a moment: Shark Deck backs up its settings, then the keyboard learns where each key rests.',
-  'keyfn.macro': 'Macro',
   'keyfn.macroN': 'Macro {n}',
   'keypick.group.macro': 'Macro',
   'keypick.macro.tip':
@@ -1526,10 +1438,6 @@ export const en = {
   'macro.deleteOnDevice.title': 'Delete {name} from the device?',
   'macro.deleteOnDevice.body':
     'A key or button given it will do nothing until another macro goes in its slot.',
-  'buttons.macro.oneSlot.title': 'Change the macro on this mouse?',
-  'buttons.macro.oneSlot.body':
-    'This mouse holds one macro, and button {n} plays it too: it will play "{name}" as well.',
-  'buttons.macro.oneSlot.ok': 'Change it',
   'buttons.macro.full':
     'Every macro slot on this mouse holds another macro. In Macros, push this one to the slot it should replace.',
   'macro.switch.title': 'Save this macro first?',
@@ -1617,6 +1525,16 @@ export const en = {
   'rxLed.mode': 'Its light shows',
   'rxLed.opt.lowBattery': 'Low battery warning only',
   'rxLed.mode.hint': 'What the receiver’s light shows.',
+  'macro.pushToDevice.tip.button':
+    'Gives this macro to {slot} on the mouse: the button plays it from now on, instead of what it does now.',
+  'macro.deviceSlot.hint.button':
+    'The macros on the mouse now, each on the button that plays it. Push to device gives the button you choose another.',
+  'macro.deleteOnDevice.tip.button':
+    'Take this macro off its button, which goes back to its factory action.',
+  'macro.deleteOnDevice.body.button': '“{button}” goes back to its factory action.',
+  'web.boot.failed': 'Shark Deck could not start. Reload the page to try again. ({error})',
+  'web.note.desktopOnly':
+    'These mice need the desktop app; a browser cannot reach them yet: {models}.',
 } as const;
 
 export type MessageKey = keyof typeof en;

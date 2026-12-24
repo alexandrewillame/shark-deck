@@ -23,6 +23,10 @@
  *    value and no evidence it changed.
  *  - **An explicit reload always hits the device.** The Re-read button and the
  *    re-read after a write bypass the cache entirely and write through it.
+ *  - **A change made here is remembered, and overtakes any read still on its
+ *    way.** That read was asked before the change and answers with what was,
+ *    on screen and in here. The change is shown to the next pane at once, and
+ *    checked by it: the write it went with may have failed.
  *
  * Entries live in memory only, keyed by device id, and are dropped when the
  * device goes away or switches profile (see `dropDeviceCache`).
@@ -56,20 +60,33 @@ export function peekDeviceCache<T>(key: string | null): {
   return { hit: true, value: e.value as T, stale: Date.now() - e.at >= REVALIDATE_AFTER_MS };
 }
 
-export function putDeviceCache(key: string | null, value: unknown): void {
-  if (key) cache.set(key, { value, at: Date.now() });
+/** `unconfirmed`: a value just sent, not yet read back — shown to the next
+ *  pane, which checks it. */
+export function putDeviceCache(key: string | null, value: unknown, unconfirmed = false): void {
+  if (!key) return;
+  inflight.delete(key);
+  cache.set(key, { value, at: unconfirmed ? -Infinity : Date.now() });
 }
 
 /**
  * Run `fn`, writing the result through to the cache — and joining an identical
- * read already in flight rather than starting a second one.
+ * read already in flight rather than starting a second one, unless `join` is
+ * false: a re-read after a write must not be answered by a read from before it.
  */
-export function loadThroughCache<T>(key: string | null, fn: () => Promise<T>): Promise<T> {
+export function loadThroughCache<T>(
+  key: string | null,
+  fn: () => Promise<T>,
+  join = true,
+): Promise<T> {
   if (!key) return fn();
   const existing = inflight.get(key) as Promise<T> | undefined;
-  if (existing) return existing;
-  const p = fn().then(
+  if (existing && join) return existing;
+  /** Still the read this key is waiting for: not one dropped by a profile
+   *  switch, nor overtaken by a change or a later read. */
+  const wanted = () => inflight.get(key) === p;
+  const p: Promise<T> = fn().then(
     (v) => {
+      if (!wanted()) return v;
       inflight.delete(key);
       // A null answer is "the device didn't tell us", not a value — caching it
       // would hand the next pane a read failure the device never reported.
@@ -77,7 +94,7 @@ export function loadThroughCache<T>(key: string | null, fn: () => Promise<T>): P
       return v;
     },
     (e) => {
-      inflight.delete(key);
+      if (wanted()) inflight.delete(key);
       throw e;
     },
   );

@@ -78,10 +78,6 @@ interface Session {
 
 const sessions = new Map<string, Session>();
 
-export function isAmbientActive(deviceId: string): AmbientMode | null {
-  return sessions.get(deviceId)?.mode ?? null;
-}
-
 export function startAmbient(
   deviceId: string,
   mode: AmbientMode,
@@ -200,6 +196,5 @@ async function write(
  * asked for a capture.
  */
 export function captureArmed(): boolean {
-  for (const s of sessions.values()) if (s) return true;
-  return false;
+  return sessions.size > 0;
 }

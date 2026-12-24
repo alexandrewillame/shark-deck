@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { gen2Keyboard } from '../../../../test/lib/gen2Keyboard';
 import { ATTACK_SHARK_R85HE } from '../catalog/r85he';
 import { CompxHeKeyboard } from './compx-he-keyboard';
 
@@ -309,12 +310,14 @@ describe('backup and restore carry Mod-tap and DKS whole', () => {
   }
   const setup = () => {
     const kept = new Map<string, unknown>();
+    const channel = {
+      write: async (f: Uint8Array) => void d.log.push(`zone ${f[7]} slot ${f[3]}`),
+      request: async () => null,
+      transaction: async (run: (io: unknown) => unknown) => run(channel),
+    };
     const d: RecordingHe = new RecordingHe({
       descriptor: ATTACK_SHARK_R85HE,
-      channel: {
-        write: async (f: Uint8Array) => void d.log.push(`zone ${f[7]} slot ${f[3]}`),
-        request: async () => null,
-      } as never,
+      channel: channel as never,
       onWarning: () => undefined,
       state: { get: async (k) => kept.get(k), set: async (k, v) => void kept.set(k, v) },
     });
@@ -387,15 +390,137 @@ describe('backup and restore carry Mod-tap and DKS whole', () => {
   it('takes a key that is mod-tap now but plain in the backup out of mod-tap', async () => {
     const d = setup();
     await d.setKeyZoneBindings(MT, ['e0', '04']);
+    d.pages.set(7, page({ [MT]: 3 }));
     d.log = [];
     await d.restoreFromBackup({
-      // MT is 0 here: plain. The modes loop skips zeros, but not this one.
-      magnetism_page_7: JSON.stringify(page({ [DKS]: 2 })),
+      magnetism_page_7: JSON.stringify(page({ [DKS]: 2 })), // MT is 0 here: plain
     });
     // Its own binding goes back in zone 0 first, and its mode is written.
     expect(d.log[0]).toBe(`zone 0 slot ${MT}`);
     expect(d.log).toContain(`page 7 slot ${MT} = 0`);
     expect(d.log.some((l) => l.startsWith(`page 7 slot ${PLAIN}`))).toBe(false);
     expect(await d.readKeyZoneBindings()).toEqual({});
+  });
+});
+
+// Against a board that answers: each page is per profile, and a value of 0 is
+// a setting like another (rapid trigger off, no dead zone, a normal key).
+describe('restoring a magnetic board', () => {
+  class Quick extends CompxHeKeyboard {
+    protected override readonly settleMs = 0;
+    protected override backupPaceMs = 0;
+    protected override async untilSaved() {}
+  }
+  const TRAVEL = 0;
+  const DZ_BOTTOM = 6;
+  const MODES = 7;
+  const DZ_TOP = 251;
+  const SET_MAGNETISM = 101;
+  const setup = () => {
+    const kb = gen2Keyboard();
+    for (let p = 0; p < 4; p++) {
+      for (const { slot } of layout) kb.setValue(TRAVEL, slot!, 400, p); // 2.0 mm
+    }
+    const d = new Quick({
+      descriptor: ATTACK_SHARK_R85HE,
+      channel: kb.channel,
+      onWarning: () => undefined,
+    });
+    const pageWrites = () => kb.board.sets.filter((f) => f[1] === SET_MAGNETISM);
+    return { ...kb, d, pageWrites };
+  };
+
+  it('switches off again what was switched on since the backup', async () => {
+    const { d, value, setValue, pageWrites } = setup();
+    const blocks = await d.backup();
+    setValue(MODES, SLOT.A, 0x80); // rapid trigger
+    setValue(DZ_TOP, SLOT.A, 60);
+    setValue(DZ_BOTTOM, SLOT.S, 40);
+    setValue(TRAVEL, SLOT.D, 100);
+    expect((await d.restoreFromBackup(blocks)).ok).toBe(true);
+    expect(value(MODES, SLOT.A)).toBe(0);
+    expect(value(DZ_TOP, SLOT.A)).toBe(0);
+    expect(value(DZ_BOTTOM, SLOT.S)).toBe(0);
+    expect(value(TRAVEL, SLOT.D)).toBe(400);
+    // Four values differed: four writes, the last one saving them.
+    expect(pageWrites().map((f) => f[5])).toEqual([0, 0, 0, 1]);
+  });
+
+  it('writes nothing to a board that is as the backup has it', async () => {
+    const { d, board } = setup();
+    const blocks = await d.backup();
+    board.sets.length = 0;
+    expect((await d.restoreFromBackup(blocks)).ok).toBe(true);
+    expect(board.sets).toEqual([]);
+  });
+
+  it('puts the pages back on the profile they were read on, and goes home', async () => {
+    const { d, board, value, setValue } = setup();
+    board.profile = 1;
+    await d.getActiveProfile();
+    setValue(TRAVEL, SLOT.A, 240, 1);
+    const blocks = await d.backup();
+    setValue(TRAVEL, SLOT.A, 300, 1);
+    await d.setActiveProfile(3);
+    expect((await d.restoreFromBackup(blocks)).ok).toBe(true);
+    expect(value(TRAVEL, SLOT.A, 1)).toBe(240);
+    expect(value(TRAVEL, SLOT.A, 2)).toBe(400); // the one it was on, untouched
+    expect(board.profile).toBe(2);
+  });
+
+  it('says so when the keys do not go back', async () => {
+    const { d, board, setKey, channel } = setup();
+    const blocks = await d.backup();
+    setKey(board.base[0]!, SLOT.A, [0, 0, 5, 0]);
+    const write = channel.write;
+    channel.write = async (f) => {
+      if (f[1] === 10) throw new Error('unplugged');
+      return write(f);
+    };
+    expect(await d.restoreFromBackup(blocks)).toMatchObject({ ok: false });
+  });
+});
+
+// The step a depth is counted in goes by the board's firmware version. With no
+// version read it was taken for the oldest one: 2.0 mm went out as 0.1 mm.
+describe('a board that does not say its firmware version', () => {
+  const setup = () => {
+    const kb = gen2Keyboard({ firmware: 0x0511 });
+    class Quick extends CompxHeKeyboard {
+      protected override readonly settleMs = 0;
+      protected override async untilSaved() {}
+    }
+    const d = new Quick({
+      descriptor: ATTACK_SHARK_R85HE,
+      channel: kb.channel,
+      onWarning: () => undefined,
+    });
+    for (const { slot } of layout) kb.setValue(0, slot!, 400);
+    return { ...kb, d };
+  };
+  const key = { ...at(SLOT.A), actuationMm: 1.2, releaseMm: 1.2, rapidTrigger: false };
+
+  it('has no depth written to it, and none made up', async () => {
+    const { d, board } = setup();
+    board.firmware = null;
+    for (const r of [
+      await d.setMagneticKey(key),
+      await d.setMagneticKeys([key]),
+      await d.setMagneticGlobal(1.2),
+    ]) {
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('firmware version') });
+    }
+    expect(board.sets).toEqual([]);
+    expect(await d.readMagnetic()).toEqual([]);
+    expect(await d.readTravel()).toBeNull();
+  });
+
+  it('is written to in its own units as soon as it does', async () => {
+    const { d, board, value } = setup();
+    board.firmware = null;
+    await d.setMagneticKey(key);
+    board.firmware = 0x0511;
+    expect((await d.setMagneticKey(key)).ok).toBe(true);
+    expect(value(0, SLOT.A)).toBe(240); // 1.2 mm in 200ths
   });
 });

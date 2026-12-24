@@ -6,7 +6,7 @@ import { DeviceArt } from '../components/DeviceArt';
 import { ArtAnchor, ArtAnchorContext, type ArtMode, type ArtRect } from '../components/ArtAnchor';
 import { ColorPicker } from '../components/ColorPicker';
 import { BatteryPill, Tooltip } from '../components/common';
-import { ConnectDeviceButton } from '../components/ConnectDevice';
+import { ConnectDeviceButton, DESKTOP_ONLY_MICE } from '../components/ConnectDevice';
 import { Icon } from '../components/icons';
 import { canPickDevices } from '../state/host';
 import type { LiveDevice } from '@shared/types/live';
@@ -465,7 +465,9 @@ export function DeviceGrid() {
           rest. Not in a browser with no WebHID, where only the demo is here. */}
       {canPickDevices() && (
         <div className="grid-connect">
-          <ConnectDeviceButton label="web.connect.another" />
+          <Tooltip text={t('web.note.desktopOnly', { models: DESKTOP_ONLY_MICE })}>
+            <ConnectDeviceButton label="web.connect.another" />
+          </Tooltip>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog, Panel, Tooltip } from '../../components/common';
-import { type TabProps, sd, useDeviceBusy, useWrite, Loading } from '../common';
+import { type TabProps, dropDeviceCache, sd, useDeviceBusy, useWrite, Loading } from '../common';
 import { useT } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import { hostFeatures } from '../../state/host';
@@ -58,7 +58,8 @@ export function RestoreSection({ device }: TabProps) {
 
   // `useWrite().run` already folds a rejection into `{ok:false}` and toasts
   // the verification outcome, so these two need no try/catch of their own —
-  // only the `finally` that releases the panel.
+  // only the `finally` that releases the panel. Whatever came of it, the other
+  // tabs read the device again: what they last read is what it no longer holds.
   const restore = async (file: string) => {
     setBusy({ kind: 'restore', file });
     try {
@@ -66,6 +67,7 @@ export function RestoreSection({ device }: TabProps) {
         run(t('restore.title'), () => sd.restoreBackup(device.id, file)),
       );
     } finally {
+      dropDeviceCache(device.id);
       setBusy(null);
     }
   };
@@ -77,6 +79,7 @@ export function RestoreSection({ device }: TabProps) {
         run(t('restore.factory'), () => sd.restoreDefaults(device.id)),
       );
     } finally {
+      dropDeviceCache(device.id);
       setBusy(null);
     }
   };

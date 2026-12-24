@@ -87,6 +87,13 @@ async function boot(): Promise<void> {
     return;
   }
 
+  // The first tab restarting into a new version takes this page's files with
+  // it (sw.ts keeps one version's), so until the whole app is loaded this one
+  // starts over too. It used to go on with its old page, whose app could no
+  // longer be loaded — and holding the lock, so that neither tab came up.
+  const startOver = () => location.reload();
+  navigator.serviceWorker?.addEventListener('controllerchange', startOver);
+
   await ownDevices(say);
 
   installStorage(await openStorage());
@@ -152,6 +159,7 @@ async function boot(): Promise<void> {
   if (document.hidden) deviceManager.pause();
 
   await import('../renderer/main');
+  navigator.serviceWorker?.removeEventListener('controllerchange', startOver);
 
   // After the app is up: installing the offline copy must never delay it.
   registerServiceWorker({
@@ -160,4 +168,7 @@ async function boot(): Promise<void> {
   });
 }
 
-void boot();
+boot().catch((err) => {
+  console.error('[web] could not start', err);
+  bootMessage(getT(browserLocale())('web.boot.failed', { error: String(err) }));
+});

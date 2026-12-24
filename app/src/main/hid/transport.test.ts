@@ -636,3 +636,50 @@ describe('HidChannel.listen()', () => {
     expect(ch.listen(() => undefined)).toBeNull();
   });
 });
+
+/** A Beken mouse announces that it took a change: heard inside the transaction that sent it. */
+describe('announcements while a change is being sent', () => {
+  const settings: HidCandidate = { path: 'cfg', vendorId: 1, productId: 2, interface: 2 };
+  const events: HidCandidate = { path: 'ev', vendorId: 1, productId: 2, interface: 2 };
+  const dev = (queued: number[][] = []) => ({
+    write: vi.fn(async (b: number[]) => b.length),
+    read: vi.fn(async () => Buffer.from(queued.shift() ?? [])),
+    sendFeatureReport: vi.fn(async (b: number[]) => b.length),
+    getFeatureReport: vi.fn(async () => Buffer.alloc(0)),
+    close: vi.fn(async () => undefined),
+  });
+
+  beforeEach(() => mockOpen.mockReset());
+
+  it('reads one without letting another command in between', async () => {
+    const says = dev([[0x03, 0x07, 0x50, 0x00, 0x06]]);
+    const cfg = dev();
+    mockOpen.mockImplementation(async (path: string) => (path === 'ev' ? says : cfg));
+    const ch = new HidChannel(settings, undefined, 'feature-report', 'none', { events });
+    const sending = ch.transaction(async (io) => {
+      await io.write(Uint8Array.of(0x06, 0x09));
+      const heard = await io.readEvent(5);
+      return { heard: heard && [...heard], sentByThen: cfg.sendFeatureReport.mock.calls.length };
+    });
+    const other = ch.write(Uint8Array.of(0x05, 0x0d));
+    expect(await sending).toEqual({ heard: [0x03, 0x07, 0x50, 0x00, 0x06], sentByThen: 1 });
+    await other;
+    expect(cfg.sendFeatureReport).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells a device that says nothing from one that cannot be heard', async () => {
+    mockOpen.mockResolvedValue(dev());
+    const quiet = new HidChannel(settings, undefined, 'feature-report', 'none', { events });
+    expect(await quiet.hearsEvents()).toBe(true);
+    expect(await quiet.readEvent()).toBeNull();
+
+    // No such collection, or one the system will not open.
+    expect(await new HidChannel(settings).hearsEvents()).toBe(false);
+    mockOpen.mockImplementation(async (path: string) => {
+      if (path === 'ev') throw new Error('cannot open device');
+      return dev();
+    });
+    const shut = new HidChannel(settings, undefined, 'feature-report', 'none', { events });
+    expect(await shut.hearsEvents()).toBe(false);
+  });
+});

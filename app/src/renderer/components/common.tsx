@@ -27,6 +27,7 @@ import { isSubmitEnter } from '../state/shortcuts';
 import { useAnchoredPosition } from './usePortalPosition';
 import { useStuckHead } from './stickyHead';
 import { Icon, type IconName } from './icons';
+import { typedNumber } from './NumberField';
 import { useDragOrClick } from './useDragOrClick';
 import { ColorPickerField } from './ColorPickerField';
 import { hexToRgb, rgbToHex } from '../colorUtil';
@@ -371,7 +372,8 @@ export function EditableNumber({
   onDragEnd?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(String(value));
+  /** The text being typed; null until something is. */
+  const [draft, setDraft] = useState<string | null>(null);
   // `HTMLButtonElement | null` (not just `HTMLButtonElement`) explicitly in
   // the generic — that's what makes this a MutableRefObject (writable
   // `.current`) instead of the read-only RefObject useRef's other overload
@@ -450,10 +452,11 @@ export function EditableNumber({
     };
   }, [overlay, editing]);
 
+  // Opened and left as it was, or emptied: the value stays.
   const commit = () => {
-    const n = Number(draft);
     setEditing(false);
-    if (Number.isFinite(n)) onCommit(Math.max(min, Math.min(max, n)));
+    const n = draft === null ? null : typedNumber(draft, min, max);
+    if (n !== null) onCommit(n);
   };
 
   // Drag-to-set on the trigger itself (see `onDragMove`'s doc comment) — a
@@ -473,7 +476,7 @@ export function EditableNumber({
       min={min}
       max={max}
       step={step}
-      value={draft}
+      value={draft ?? value}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -522,7 +525,7 @@ export function EditableNumber({
             wasDragging.current = false;
             return;
           }
-          setDraft(String(value));
+          setDraft(null);
           setEditing(true);
         }}
       >
@@ -1126,6 +1129,7 @@ export function Slider({
   max,
   step = 1,
   onChange,
+  onCommit = onChange,
   unit,
   ariaLabel,
   editable,
@@ -1135,6 +1139,9 @@ export function Slider({
   max: number;
   step?: number;
   onChange: (v: number) => void;
+  /** The value typed in, for a caller whose `onChange` only holds a drag's
+   *  steps until it ends: typing has no such end. */
+  onCommit?: (v: number) => void;
   unit?: string;
   /** Names the value's edit trigger for a screen reader. The `Row` label beside
    *  it is only a sibling, and the trigger is a real button now. */
@@ -1183,7 +1190,7 @@ export function Slider({
             min={min}
             max={max}
             step={step}
-            onCommit={onChange}
+            onCommit={onCommit}
             overlay
             ariaLabel={ariaLabel}
             render={(v) => `${v}${unit ?? ''}`}

@@ -9,7 +9,7 @@ const DEBOUNCE_MS = [0, 1, 2, 3, 5, 10];
 
 export function DebounceSection({ device }: TabProps) {
   const t = useT();
-  const { data, reload, loading } = useDeviceData<number | null>(
+  const { data, setData, refresh, loading } = useDeviceData<number | null>(
     device.id,
     sd.readDebounce,
     null,
@@ -43,9 +43,11 @@ export function DebounceSection({ device }: TabProps) {
             <button
               key={ms}
               className={`btn ${ms === data ? 'primary' : ''}`}
-              onClick={async () => {
-                await run(`${t('debounce.title')}: ${ms} ms`, () => sd.setDebounce(device.id, ms));
-                reload();
+              onClick={() => {
+                setData(ms);
+                void run(`${t('debounce.title')}: ${ms} ms`, () =>
+                  sd.setDebounce(device.id, ms),
+                ).then(refresh);
               }}
             >
               {ms} ms

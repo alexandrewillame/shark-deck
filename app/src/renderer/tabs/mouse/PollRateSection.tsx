@@ -12,6 +12,7 @@ export function PollRateSection({ device }: TabProps) {
     data: current,
     setData,
     loading,
+    refresh,
   } = useDeviceData<number | null>(device.id, sd.readPollRate, null, [], 'pollRate');
   const { run } = useWrite();
   // The polling rate can be changed with a button on the mouse itself, so the
@@ -42,7 +43,9 @@ export function PollRateSection({ device }: TabProps) {
                 // this click can't bounce the highlight back.
                 setData(r);
                 note(r);
-                void run(`${r} Hz`, () => sd.setPollRate(device.id, r));
+                void run(`${r} Hz`, () => sd.setPollRate(device.id, r)).then((w) => {
+                  if (!w.ok) refresh();
+                });
               }}
             >
               {r >= 1000 ? `${r / 1000}K` : r} Hz

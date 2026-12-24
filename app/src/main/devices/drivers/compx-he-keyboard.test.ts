@@ -532,8 +532,8 @@ describe('setMagneticKeys', () => {
 describe('switch calibration', () => {
   /**
    * The official software's sequence, Attack Shark Driver v4 on an R98 HE
-   * (its owner's recording, 2026-11-22): `1c 01`, 2 s, `1c 00`, `1e 01` to
-   * begin; `1e 00` to finish.
+   * (its owner's recording, 2026-11-22): `1c 01`, 2 s, `1c 00`, the time it
+   * takes the board to save it, `1e 01` to begin; `1e 00` to finish.
    */
   it('begins and finishes in the four frames the official software sends', async () => {
     vi.useFakeTimers();
@@ -549,6 +549,11 @@ describe('switch calibration', () => {
       // the rest point is still being learnt: hands off, nothing else sent yet
       expect(sent).toEqual([[0x1c, 1]]);
       await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toEqual([
+        [0x1c, 1],
+        [0x1c, 0],
+      ]);
+      await vi.advanceTimersByTimeAsync(230);
       expect((await begin).ok).toBe(true);
       expect(sent).toEqual([
         [0x1c, 1],
@@ -557,6 +562,44 @@ describe('switch calibration', () => {
       ]);
       await drv.setMagneticCalibration('max');
       expect(sent.at(-1)).toEqual([0x1e, 0]);
+      // Finished: nothing left to end.
+      const done = sent.length;
+      await drv.endCalibration();
+      expect(sent).toHaveLength(done);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is ended when the page running it goes away, in either half', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: number[][] = [];
+      const drv = new CompxHeKeyboard({
+        descriptor: ATTACK_SHARK_R85HE,
+        channel: { write: async (f: Uint8Array) => void sent.push([...f.subarray(1, 3)]) } as never,
+        onWarning: () => undefined,
+      });
+      const whole = [
+        [0x1c, 1],
+        [0x1c, 0],
+        [0x1e, 1],
+        [0x1e, 0],
+      ];
+      // While it learns how deep the keys go: at once.
+      void drv.setMagneticCalibration('zero');
+      await vi.advanceTimersByTimeAsync(2230);
+      await drv.endCalibration();
+      expect(sent).toEqual(whole);
+      // While it learns where they rest: once that half has run its course.
+      sent.length = 0;
+      void drv.setMagneticCalibration('zero');
+      await vi.advanceTimersByTimeAsync(500);
+      void drv.endCalibration();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(sent).toEqual(whole);
+      await drv.endCalibration();
+      expect(sent).toHaveLength(4);
     } finally {
       vi.useRealTimers();
     }

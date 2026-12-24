@@ -207,9 +207,9 @@ export class GearHubMouse extends Driver {
   }
 
   /** One timer in the menu: the 2.4 GHz value is read, both radios are written alike. */
-  override async readPower(): Promise<PowerSettings> {
+  override async readPower(): Promise<PowerSettings | null> {
     const b = await this.readOptions();
-    if (!b) return { sleepTimerSec: 0, never: true };
+    if (!b) return null;
     const s = u16(b, OPT.SLEEP_24);
     return { sleepTimerSec: s, never: s === 0 };
   }

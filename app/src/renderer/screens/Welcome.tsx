@@ -3,7 +3,7 @@ import { useStore } from '../state/store';
 import { useT } from '../state/i18n';
 import { canPickDevices, hostFeatures } from '../state/host';
 import { sd } from '../state/bridge';
-import { ConnectDeviceButton } from '../components/ConnectDevice';
+import { ConnectDeviceButton, DESKTOP_ONLY_MICE } from '../components/ConnectDevice';
 import { Icon } from '../components/icons';
 import { DESKTOP_DOWNLOAD_URL } from '@shared/links';
 import type { ScanDiagnostic } from '@shared/types/diagnostics';
@@ -145,6 +145,7 @@ function BrowserWelcomeBody() {
       <ul className="web-notes">
         <li>{t('web.note.otherApps')}</li>
         <li>{t('web.note.replug')}</li>
+        <li>{t('web.note.desktopOnly', { models: DESKTOP_ONLY_MICE })}</li>
       </ul>
       {os === 'linux' && <LinuxAccess />}
     </>

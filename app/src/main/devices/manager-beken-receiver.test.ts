@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { blockReport, bytes, type BekenBlocks } from '../../../test/lib/bekenMouse';
 
 /**
  * The Beken receiver several brands share (1D57:FA60) carries an X11 — or
@@ -13,6 +14,8 @@ const bus: Record<string, unknown>[] = [];
 const opened: string[] = [];
 const written: string[] = [];
 let modelByte = 0x55;
+/** What the mouse behind the receiver answers when asked for a settings report. */
+let answers: Record<number, number[]> = {};
 
 vi.mock('node-hid', () => ({
   default: {
@@ -33,7 +36,7 @@ vi.mock('node-hid', () => ({
             written.push(path);
             return b.length;
           }),
-          getFeatureReport: vi.fn(async () => []),
+          getFeatureReport: vi.fn(async (id: number) => answers[id] ?? []),
         };
       }),
     },
@@ -94,6 +97,7 @@ describe('the receiver several brands share', () => {
     bus.push(NOTIFY, SETTINGS);
     opened.length = 0;
     written.length = 0;
+    answers = {};
   });
 
   it('names an X11 by listening, then drives it on its settings collection', async () => {
@@ -183,6 +187,48 @@ describe('the receiver several brands share', () => {
         .filter((e) => e.deviceId === id)
         .map((e) => e.note),
     ).toContain('announcements: no 000a:0000 collection (it has 000b:0000)');
+  });
+
+  // The X3's owner (attack-shark-x3-linux, issue 7): a mouse that says it is an
+  // R1, holding the X3's DPI list and its factory buttons.
+  it('drives an X3 that says it is an R1 as an X3, once its settings have answered', async () => {
+    modelByte = 0x10;
+    const mgr = new DeviceManager();
+    const card = () => [mgr.list()[0]!.displayName, mgr.list()[0]!.model];
+    await scanOnce(mgr); // asleep: an R1, by its word
+    expect(card()).toEqual(['Attack Shark R1', 'attack-shark-r1']);
+
+    const held: Partial<BekenBlocks> = {
+      dpi: [
+        ...bytes(
+          '01 00 3f 00 00 0f 1f 2f 3f 7f 07 00 00 00 00 00 00 00 02 00 00 02 ' +
+            'ff 00 00 00 ff 00 00 00 ff ff ff 00 00 ff ff ff 00 ff ff 40 00 ff ff ff 01',
+        ),
+      ],
+      buttons: [2, 3, 4, 0x0d, 0x3c, 0x0f, 6, 5, 1, 1, 1, 1, 1, 1, 1, 1, 9, 0x0a].flatMap((a) => [
+        a,
+        0,
+        0,
+      ]),
+    };
+    answers = {
+      0xa0: [0xa0, 0x01, 0, 0, 0, 0, 0, 0],
+      0x04: [...blockReport(0x04, held, 2)!],
+      0x08: [...blockReport(0x08, held, 2)!],
+    };
+    const id = mgr.list()[0]!.id;
+    // A read answers for the two seconds after it (the driver's `blockRead`).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5000 });
+    await scanOnce(mgr);
+    vi.useRealTimers();
+    expect(card()).toEqual(['Attack Shark X3', 'attack-shark-x3']);
+    // The same card, not a second one: only what it is called and offers changed.
+    expect(mgr.list().map((d) => d.id)).toEqual([id]);
+    expect(channelPath(mgr)).toBe(SETTINGS.path);
+    // Asked once, not on every pass.
+    const asked = written.length;
+    await scanOnce(mgr);
+    expect(written.length).toBe(asked);
   });
 
   it('leaves another brand’s mouse alone: an unknown card, nothing written', async () => {

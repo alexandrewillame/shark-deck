@@ -1,127 +1,188 @@
 import type { Macro, MacroStep } from '@shared/types/macros';
+import type { ButtonMapping } from '@shared/types/mouse-settings';
+import { isModifierUsage } from '@shared/keyboard-fn-codes';
+import { MEDIA_KEY_USAGE } from '@shared/keys';
 import {
   companion,
-  V8_MACRO_NAME_OFF,
-  V8_MACRO_NAME_MAX,
   v8MacroName,
-  V8_MACRO_COUNT_OFF,
+  BUTTON_EXT_MAX_EVENTS,
+  EVENT_DOWN,
+  EVENT_KIND,
+  EVENT_KIND_MASK,
+  EVENT_UP,
   V8_MACRO_BODY_OFF,
+  V8_MACRO_COUNT_OFF,
+  V8_MACRO_MAX_STEPS,
+  V8_MACRO_NAME_MAX,
+  V8_MACRO_NAME_OFF,
   V8_MACRO_STEP_BYTES,
-  V8_MACRO_STRIDE,
-  COMBO_FLAG_DOWN,
-  COMBO_FLAG_UP,
-  COMBO_PAGE,
 } from '@shared/mouse-wire';
 
 /**
- * V8 mouse onboard-macro codec — region C, one 0x180-byte slot per macro.
+ * What a Hub mouse plays on its own: the macros of region C and the shortcuts
+ * of region B, two records of the same events (layouts and limits:
+ * shared/mouse-wire.ts).
  *
- * `provenance: verified-capture` for the layout below — re-derived, with the
- * arithmetic checked, against the captured "test" macro (see
- * docs/reverse-engineering/FINDINGS.md). The ENCODE direction is `inferred`:
- * no macro write has been observed on the wire, so a written slot is backed
- * up first and read back after, like every other unconfirmed write.
- *
- * Layout:
- *   +0x00        name length
- *   +0x01..0x1E  ASCII name, 0xFF-padded (30 bytes)
- *   +0x1F        step count
- *   +0x20 +      5-byte step records `[flag, usage, 0x00, delayHi, delayLo]`
- *                (delay is inter-step time in ms, big-endian)
- *   then a companion over `[count .. last record byte]`.
- * flag = COMBO_FLAG_DOWN/UP | COMBO_PAGE (key / media / mouse).
- *
- * `MacroStep.type: 'move'` is not representable — dropped with a warning, same
- * as the keyboard codec. `Macro.repeatCount` has no home in the slot; it rides
- * on the button binding's repeat byte instead.
+ * `provenance: verified-capture` for both layouts: the "test" macro and the
+ * two button records the official software wrote on a V8 come out of these
+ * functions byte for byte (mouse-macro-codec.test.ts). `provenance: inferred`
+ * for the modifiers, sent by their bit as `EVENT_KIND` says.
  */
 
-export const MOUSE_MACRO_MAX_BYTES = V8_MACRO_STRIDE;
+/** The longest wait an event carries. */
+const MAX_WAIT_MS = 0xffff;
 
-const pageOf = (s: MacroStep): number => (s.type === 'mouse' ? COMBO_PAGE.mouse : COMBO_PAGE.key);
-
-const usageOf = (v: MacroStep['value']): number => {
-  if (typeof v === 'number') return v & 0xff;
-  if (typeof v === 'string') return parseInt(v, 16) & 0xff || 0;
-  return 0;
-};
-
-/** Encode to the full slot byte array (padded to MOUSE_MACRO_MAX_BYTES). */
-export function encodeMouseMacro(m: Macro): number[] {
-  // name area is base+0x00 (length) .. base+0x1E; the step count sits at
-  // base+0x1F, so the header we build here is exactly V8_MACRO_COUNT_OFF long.
-  const buf = new Array<number>(V8_MACRO_COUNT_OFF).fill(0xff);
-  // The name as the slot keeps it (v8MacroName): printable ASCII by code
-  // point, `?` for anything else — never the low byte of a UTF-16 unit.
-  const name = [...v8MacroName(m.name)].map((c) => c.charCodeAt(0));
-  buf[0] = name.length;
-  name.forEach((c, i) => (buf[V8_MACRO_NAME_OFF + i] = c));
-
-  // Flatten to key/mouse down/up + inter-step delays. A `{type:'delay'}` step
-  // folds its ms into the FOLLOWING record's delay field (the vendor stores
-  // "time before this step").
-  const recs: { flag: number; usage: number; delay: number }[] = [];
-  let pendingDelay = 0;
-  for (const s of m.steps) {
-    if (s.type === 'delay') {
-      pendingDelay += Math.max(0, s.ms ?? 0);
-      continue;
-    }
-    if (s.type === 'move') continue; // not representable
-    const flag = (s.action === 'up' ? COMBO_FLAG_UP : COMBO_FLAG_DOWN) | pageOf(s);
-    recs.push({ flag, usage: usageOf(s.value), delay: Math.min(0xffff, pendingDelay) });
-    pendingDelay = 0;
-  }
-
-  // Count only the records that actually fit the slot — writing `recs.length`
-  // when the loop below truncates left a count byte larger than the steps
-  // present, so `decodeMouseMacro` (and the firmware) read the 0xFF fill as
-  // phantom key presses with 65535 ms delays.
-  const stepBytes: number[] = [];
-  let written = 0;
-  for (const r of recs) {
-    // +1 header count byte, +1 trailing companion byte
-    if (V8_MACRO_BODY_OFF + 1 + stepBytes.length + V8_MACRO_STEP_BYTES + 1 > MOUSE_MACRO_MAX_BYTES)
-      break;
-    stepBytes.push(r.flag & 0xff, r.usage & 0xff, 0x00, (r.delay >> 8) & 0xff, r.delay & 0xff);
-    written++;
-  }
-  const body: number[] = [written & 0xff, ...stepBytes];
-  body.push(companion(...body));
-
-  const out = [...buf, ...body];
-  while (out.length < MOUSE_MACRO_MAX_BYTES) out.push(0xff);
-  return out.slice(0, MOUSE_MACRO_MAX_BYTES);
+interface HubEvent {
+  kind: number;
+  value: number;
 }
 
-export function decodeMouseMacro(id: string, slotBytes: Uint8Array | number[]): Macro | null {
-  const b = Array.from(slotBytes);
-  const nameLen = Math.min(b[0] ?? 0, V8_MACRO_NAME_MAX);
-  if (nameLen === 0 || nameLen === 0xff) return null;
-  const name = b
-    .slice(V8_MACRO_NAME_OFF, V8_MACRO_NAME_OFF + nameLen)
-    .map((c) => String.fromCharCode(c))
-    .join('');
+const eventBytes = (e: HubEvent, up: boolean): number[] => [
+  (up ? EVENT_UP : EVENT_DOWN) | e.kind,
+  e.value & 0xff,
+  (e.value >> 8) & 0xff,
+];
 
+const USAGE_OF_MEDIA = new Map(
+  Object.entries(MEDIA_KEY_USAGE).map(([code, usage]) => [usage, Number(code)]),
+);
+
+/** A key of the picker as its event. */
+function keyEvent(usage: number): HubEvent {
+  if (isModifierUsage(usage)) return { kind: EVENT_KIND.modifier, value: 1 << (usage - 0xe0) };
+  const media = MEDIA_KEY_USAGE[usage];
+  if (media !== undefined) return { kind: EVENT_KIND.media, value: media };
+  return { kind: EVENT_KIND.key, value: usage };
+}
+
+/** The keys an event is, by the picker's codes: a modifier event can be several. Null for what the picker has no code for. */
+function keysOf({ kind, value }: HubEvent): number[] | null {
+  if (kind === EVENT_KIND.key) return [value];
+  if (kind === EVENT_KIND.modifier)
+    return Array.from({ length: 8 }, (_, bit) => bit)
+      .filter((bit) => value & (1 << bit))
+      .map((bit) => 0xe0 + bit);
+  const code = kind === EVENT_KIND.media ? USAGE_OF_MEDIA.get(value) : undefined;
+  return code === undefined ? null : [code];
+}
+
+const eventAt = (b: ArrayLike<number>, at: number): HubEvent & { up: boolean } => ({
+  up: (b[at]! & EVENT_UP) !== 0,
+  kind: b[at]! & EVENT_KIND_MASK,
+  value: b[at + 1]! | (b[at + 2]! << 8),
+});
+
+// — macros ----------------------------------------------------------
+
+/**
+ * A macro as its slot holds it, from the name's length to the companion — or
+ * why this mouse cannot hold it. A delay goes with the event before it, so one
+ * before the first event has nowhere to go; `move` steps are left out.
+ */
+export function encodeMouseMacro(m: Macro): number[] | string {
+  const events: { bytes: number[]; wait: number }[] = [];
+  for (const s of m.steps) {
+    const last = events[events.length - 1];
+    if (s.type === 'delay') {
+      if (last) last.wait += Math.max(0, Math.round(s.ms ?? 0));
+      continue;
+    }
+    if (s.type === 'move') continue;
+    const value = typeof s.value === 'number' ? s.value : parseInt(s.value ?? '', 16);
+    if (!Number.isInteger(value) || value <= 0 || value > 0xff)
+      return `This mouse cannot send ${String(s.value)} in a macro.`;
+    const event = s.type === 'mouse' ? { kind: EVENT_KIND.mouse, value } : keyEvent(value);
+    events.push({ bytes: eventBytes(event, s.action === 'up'), wait: 0 });
+  }
+  if (!events.length) return 'The macro has no key or button in it.';
+  if (events.length > V8_MACRO_MAX_STEPS)
+    return `A macro on this mouse holds ${V8_MACRO_MAX_STEPS} key events at most.`;
+
+  const name = [...v8MacroName(m.name)].map((c) => c.charCodeAt(0));
+  const head = new Array<number>(V8_MACRO_COUNT_OFF).fill(0xff);
+  head.splice(0, 1 + name.length, name.length, ...name);
+  const body = [events.length];
+  for (const e of events) {
+    const wait = Math.min(MAX_WAIT_MS, e.wait);
+    body.push(...e.bytes, wait >> 8, wait & 0xff);
+  }
+  return [...head, ...body, companion(...body)];
+}
+
+/** A slot emptied: no name, no events. */
+export const EMPTY_MOUSE_MACRO: readonly number[] = [
+  ...new Array<number>(V8_MACRO_COUNT_OFF + 1).fill(0),
+  companion(0),
+];
+
+/** Whether a slot whose first byte this is holds a macro: that byte is its name's length. */
+export const macroSlotUsed = (first: number): boolean => first > 0 && first <= V8_MACRO_NAME_MAX;
+
+/** The bytes a slot's events take, companion included, from `V8_MACRO_BODY_OFF`; 0 for a count no macro has. */
+export const macroBodyLength = (count: number): number =>
+  count > 0 && count <= V8_MACRO_MAX_STEPS ? count * V8_MACRO_STEP_BYTES + 1 : 0;
+
+/** The macro in a slot's bytes, null when it holds none. An event no step can show is left out, its wait kept. */
+export function decodeMouseMacro(id: string, slotBytes: ArrayLike<number>): Macro | null {
+  const b = Array.from(slotBytes);
+  const nameLen = b[0] ?? 0;
   const count = b[V8_MACRO_COUNT_OFF] ?? 0;
-  if (count === 0 || count === 0xff) return null;
+  if (!macroSlotUsed(nameLen) || !macroBodyLength(count)) return null;
+  const name = String.fromCharCode(...b.slice(V8_MACRO_NAME_OFF, V8_MACRO_NAME_OFF + nameLen));
 
   const steps: MacroStep[] = [];
   for (let i = 0; i < count; i++) {
-    const off = V8_MACRO_BODY_OFF + i * V8_MACRO_STEP_BYTES;
-    if (off + V8_MACRO_STEP_BYTES > b.length) break;
-    const flag = b[off]!;
-    const usage = b[off + 1]!;
-    const delay = ((b[off + 3]! << 8) | b[off + 4]!) & 0xffff;
-    const up = (flag & 0xf0) === COMBO_FLAG_UP;
-    const isMouse = (flag & 0x0f) === COMBO_PAGE.mouse;
-    if (delay > 0) steps.push({ type: 'delay', ms: delay });
-    steps.push(
-      isMouse
-        ? { type: 'mouse', action: up ? 'up' : 'down', value: usage }
-        : { type: 'key', action: up ? 'up' : 'down', value: usage.toString(16).padStart(2, '0') },
-    );
+    const at = V8_MACRO_BODY_OFF + i * V8_MACRO_STEP_BYTES;
+    if (at + V8_MACRO_STEP_BYTES > b.length) break;
+    const e = eventAt(b, at);
+    const action = e.up ? 'up' : 'down';
+    if (e.kind === EVENT_KIND.mouse) steps.push({ type: 'mouse', action, value: e.value });
+    else
+      for (const usage of keysOf(e) ?? [])
+        steps.push({ type: 'key', action, value: usage.toString(16).padStart(2, '0') });
+    const wait = (b[at + 3]! << 8) | b[at + 4]!;
+    if (!wait) continue;
+    const last = steps[steps.length - 1];
+    if (last?.type === 'delay') last.ms! += wait;
+    else if (last) steps.push({ type: 'delay', ms: wait });
   }
-  if (steps.length === 0) return null;
   return { id, name, repeatCount: 1, steps };
+}
+
+// — shortcuts and media buttons -------------------------------------
+
+/** The bytes a button's record can take: its count, six events, the companion. */
+export const BUTTON_EXT_BYTES = 1 + BUTTON_EXT_MAX_EVENTS * 3 + 1;
+
+/**
+ * A shortcut or media button's record, or null with nothing in it to send. The
+ * keys go down in order, modifiers first, and up the other way round.
+ */
+export function encodeButtonExt(m: Pick<ButtonMapping, 'combo' | 'multimedia'>): number[] | null {
+  const keys = m.combo ?? [];
+  const events = m.multimedia
+    ? [{ kind: EVENT_KIND.media, value: m.multimedia }]
+    : [...keys.filter(isModifierUsage), ...keys.filter((k) => !isModifierUsage(k))]
+        .slice(0, BUTTON_EXT_MAX_EVENTS / 2)
+        .map(keyEvent);
+  if (!events.length) return null;
+  const rec = [events.length * 2];
+  for (const e of events) rec.push(...eventBytes(e, false));
+  for (const e of [...events].reverse()) rec.push(...eventBytes(e, true));
+  return [...rec, companion(...rec)];
+}
+
+/** What a button's record sends, or null when it holds nothing (or is not one: its companion is wrong). */
+export function decodeButtonExt(
+  rec: ArrayLike<number> | null,
+): Pick<ButtonMapping, 'combo' | 'multimedia'> | null {
+  const b = Array.from(rec ?? []);
+  const count = b[0] ?? 0;
+  const end = 1 + count * 3;
+  if (!count || count > BUTTON_EXT_MAX_EVENTS || companion(...b.slice(0, end)) !== b[end])
+    return null;
+  const downs = Array.from({ length: count }, (_, i) => eventAt(b, 1 + i * 3)).filter((e) => !e.up);
+  if (downs.length === 1 && downs[0]!.kind === EVENT_KIND.media)
+    return { multimedia: downs[0]!.value };
+  return { combo: downs.flatMap((e) => keysOf(e) ?? []) };
 }

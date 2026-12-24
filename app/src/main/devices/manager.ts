@@ -1,6 +1,6 @@
 import { TRAVEL_POLL_MIN_MS } from '@shared/keyboard-travel';
 import type { DeviceDescriptor, Provenance } from '@shared/types/device';
-import type { ScanDiagnostic } from '@shared/types/diagnostics';
+import type { BackupInfo, ScanDiagnostic } from '@shared/types/diagnostics';
 import type { LiveDevice, TravelStreamResult, WriteResult } from '@shared/types/live';
 import type { Capability } from '@shared/types/capability';
 import {
@@ -68,13 +68,19 @@ import { deviceStateFor } from './deviceState';
 import { deviceUi } from './deviceUi';
 
 interface Entry {
-  descriptor: import('@shared/types/device').DeviceDescriptor;
+  descriptor: DeviceDescriptor;
+  /** What a device that stopped answering was. It has to say what it is again
+   *  before anything is sent to it, but its card, its menus and the records
+   *  kept for its model stay its own (see `known`). */
+  asleepAs?: DeviceDescriptor;
   channel: HidChannel;
   driver: Driver;
   live: LiveDevice;
   lastBatteryPoll: number;
   /** An imported layout has been held to the board's own keymap (see checkLayout). */
   layoutChecked?: boolean;
+  /** Passes left to ask a mouse whether it is the model it said (see checkModel). */
+  modelChecks: number;
   /** The board's key map was just reset to the factory one: place its keys
    *  afresh rather than from what was kept (see `relayout`). */
   relayout?: boolean;
@@ -102,18 +108,12 @@ interface Entry {
   /** The stage table the DPI *number* is derived from, so the live poll itself
    *  never has to re-read it. Cleared whenever it might have changed. */
   liveStages: DpiStage[] | null;
-  /** True once `readLiveState()` has been attempted at all. Kept separate from
-   *  `lastLivePoll`, which is reset to 0 to FORCE a poll (after a profile
-   *  switch) — inferring "first attempt" from that would make a later null
-   *  latch `liveUnsupported` and silently switch monitoring off. */
-  liveProbed: boolean;
-  /** Latched when this driver's very first `readLiveState()` returns null —
-   *  i.e. it has no cheap probe. A *later* null is a dozing device, not an
-   *  unsupported driver, so only the first one latches. */
-  liveUnsupported: boolean;
   /** What the device answered when it was identified (see `identifiedAs`). */
   identified?: IdentityKey;
 }
+
+/** What a device is: for one that stopped answering, what it was until then. */
+const known = (e: Entry): DeviceDescriptor => e.asleepAs ?? e.descriptor;
 
 /** node-hid surfaces hidapi's own text, not a typed error — "cannot open
  *  device with path …: " plus the OS's reason — so match on that: Linux says
@@ -132,6 +132,8 @@ const FW_MAX_ATTEMPTS = 8;
 /** After the quick tries are used up, keep retrying but only this often, so a
  *  permanently-null firmware is never cached for good. */
 const FW_SLOW_RETRY_MS = 30_000;
+/** How many passes a mouse is asked whether it is the model it said (`checkModel`). */
+const MODEL_CHECKS = 5;
 /**
  * Consecutive `ping()` failures required before flipping a device to
  * offline. Only matters for the V8 mouse's stricter ping() (see its
@@ -194,9 +196,7 @@ const LIVE_POLL_MS = 1_500;
  *
  * Without it the poll races the user: a read that started before their write
  * lands after it and pushes the old value back into the UI they just changed.
- * Stamped from `guardedWrite` in main/ipc.ts, which every mutating path
- * already funnels through (the backup-before-write invariant), so no write
- * can bypass it.
+ * Stamped by `takeTurn`, which every change to a device goes through.
  */
 const LIVE_WRITE_QUIET_MS = 750;
 
@@ -222,14 +222,10 @@ function resolveColorVariant(descriptor: DeviceDescriptor, stored: string | null
  *
  * There is no separate dongle card to read this off — both endpoints of one
  * device collapse into a single entry (see `key`/`prefersEndpoint`) — so it
- * is derived: a wireless entry that is still enumerated and holding an open
- * channel, yet failing its liveness probe, is a receiver whose mouse has gone
- * away. An entry that stopped enumerating entirely is pruned, so its mere
- * existence is the "receiver is plugged in" signal.
+ * is derived: an entry that stopped enumerating is pruned, so a wireless one
+ * that is there and does not answer is a receiver whose mouse has gone away.
  */
-function receiverOnline(wireless: boolean, online: boolean, channelOpen: boolean): boolean {
-  return wireless && !online && channelOpen;
-}
+const receiverOnline = (d: LiveDevice): boolean => d.wireless && !d.online;
 
 /**
  * What the host decides, set once with `deviceManager.configure()` before
@@ -468,9 +464,7 @@ export class DeviceManager extends Emitter {
     this.rescanRequested = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    // A start still waiting on the board's answer has no timer yet.
-    const streams = new Set([...this.travelTimers.keys(), ...this.travelStarts.keys()]);
-    for (const id of streams) this.stopTravel(id, true, { force: true });
+    for (const id of [...this.travelRefs.keys()]) this.stopTravel(id, true, { force: true });
     for (const e of this.entries.values()) void e.channel.close();
     this.entries.clear();
   }
@@ -487,8 +481,19 @@ export class DeviceManager extends Emitter {
     return this.entries.get(deviceId)?.driver ?? null;
   }
 
-  getDescriptor(deviceId: string) {
-    return this.entries.get(deviceId)?.descriptor ?? null;
+  getDescriptor(deviceId: string): DeviceDescriptor | null {
+    const e = this.entries.get(deviceId);
+    return e ? known(e) : null;
+  }
+
+  /** Where it is plugged in, as the transport names it. */
+  getPath(deviceId: string): string | null {
+    return this.entries.get(deviceId)?.channel.collection.path ?? null;
+  }
+
+  /** It stopped answering: nothing is written to it until it says what it is again. */
+  isAsleep(deviceId: string): boolean {
+    return !!this.entries.get(deviceId)?.asleepAs;
   }
 
   /** Which onboard slot this device is on right now, as the manager last saw
@@ -506,7 +511,7 @@ export class DeviceManager extends Emitter {
     if (!descriptor) throw new Error(`device not connected: ${deviceId}`);
     const demo = !!descriptor.simulated;
     const sharing = (e: Entry) =>
-      e.descriptor.model === descriptor.model && !!e.descriptor.simulated === demo;
+      known(e).model === descriptor.model && !!e.descriptor.simulated === demo;
     return { model: descriptor.model, io: ioFor(demo), sharing };
   }
 
@@ -531,7 +536,7 @@ export class DeviceManager extends Emitter {
       // Clearing the stored pick falls back to the catalogue default, not to
       // null — null is the silhouette, and "no pick" is not "no photo".
       if (sharing(e)) {
-        e.live.colorVariant = resolveColorVariant(e.descriptor, chosen);
+        e.live.colorVariant = resolveColorVariant(known(e), chosen);
       }
     }
     this.emitChanged();
@@ -550,7 +555,7 @@ export class DeviceManager extends Emitter {
     if (!e) return;
     const hasBackup = e.descriptor.simulated
       ? false
-      : (await listBackupFiles(e.descriptor.model)).length > 0;
+      : (await listBackupFiles(known(e).model)).length > 0;
     if (hasBackup === e.live.hasBackup) return;
     e.live.hasBackup = hasBackup;
     this.emitChanged();
@@ -572,6 +577,9 @@ export class DeviceManager extends Emitter {
    *
    * Nothing is written to a pending or read-only device, so neither is backed
    * up: a file would be named for its family, or for another brand's device.
+   *
+   * A backup to take has a turn of its own (`takeTurn`), so call this before
+   * the change's turn, never inside it.
    */
   async ensureBackup(deviceId: string): Promise<boolean> {
     const e = this.entries.get(deviceId);
@@ -583,39 +591,154 @@ export class DeviceManager extends Emitter {
     if (e.descriptor.simulated) return false;
     if (e.descriptor.identity === 'pending' || isReadOnly(e.descriptor)) return false;
     const policy = e.driver.backupPolicy();
-    const model = e.descriptor.model;
-    if (await this.storedBackupCovers(model, policy)) {
-      e.live.hasBackup = true;
-    } else {
-      try {
-        const blocks = await e.driver.backup();
-        const settings = Object.keys(blocks).filter((k) => !BACKUP_META_BLOCKS.has(k));
-        if (!settings.length) {
-          // A device that reports nothing at all (a write-only protocol, the
-          // X8 PRO's 8K receiver: drivers/beken-8k-mouse.ts) has no backup to
-          // take. Its partial policy requires nothing, so the user's one-time
-          // OK is the whole gate.
-          if (policy.kind === 'partial' && !policy.required.length) return this.waived(e);
-          return false;
-        }
-        if (policy.kind === 'full' && policy.required.some((b) => !(b in blocks))) return false;
-        blocks.identity = JSON.stringify({
-          model,
-          vid: e.descriptor.vid,
-          pid: e.descriptor.pid,
-          identity: e.descriptor.identity ?? 'exact',
-          ...(e.descriptor.modelId !== undefined ? { modelId: e.descriptor.modelId } : {}),
-        });
-        if (policy.kind === 'partial') blocks.unreadable = JSON.stringify(policy.unreadable ?? []);
-        const file = await writeBackup(model, e.channel.deviceKey, blocks);
-        this.coveredBackups.set(model, file);
-        e.live.hasBackup = true;
-        this.emitChanged();
-      } catch {
-        return false;
-      }
-    }
+    const covered = () => this.storedBackupCovers(e.descriptor.model, policy);
+    // Asked again when its turn comes: a change sent just before may have been
+    // the first one, and have taken it.
+    const stored =
+      (await covered()) ||
+      (await this.takeTurn(
+        deviceId,
+        async () => (await covered()) || this.storeBackup(e).catch(() => null),
+        { away: e.driver.backupWalksProfiles },
+      ));
+    if (!stored) return false;
+    // A device that reports nothing at all (a write-only protocol) has no
+    // backup to take. Its partial policy requires nothing, so the user's
+    // one-time OK is the whole gate.
+    if (stored !== true && 'missing' in stored)
+      return policy.kind === 'partial' && !policy.required.length ? this.waived(e) : false;
+    e.live.hasBackup = true;
     return policy.kind === 'partial' ? this.waived(e) : true;
+  }
+
+  /**
+   * Read the device and keep what it said, if that makes a backup: at least one
+   * real setting, and every block a full policy requires. Otherwise nothing is
+   * stored and `missing` says what did not come back.
+   */
+  private async storeBackup(
+    e: Entry,
+  ): Promise<{ file: string; blocks: number } | { missing: string[] }> {
+    const policy = e.driver.backupPolicy();
+    const model = e.descriptor.model;
+    const blocks = await e.driver.backup();
+    const missing = policy.kind === 'full' ? policy.required.filter((b) => !(b in blocks)) : [];
+    if (missing.length || Object.keys(blocks).every((k) => BACKUP_META_BLOCKS.has(k)))
+      return { missing };
+    blocks.identity = JSON.stringify({
+      model,
+      vid: e.descriptor.vid,
+      pid: e.descriptor.pid,
+      identity: e.descriptor.identity ?? 'exact',
+      ...(e.descriptor.modelId !== undefined ? { modelId: e.descriptor.modelId } : {}),
+    });
+    if (policy.kind === 'partial') blocks.unreadable = JSON.stringify(policy.unreadable ?? []);
+    const file = await writeBackup(model, e.channel.deviceKey, blocks);
+    this.coveredBackups.set(model, file);
+    e.live.hasBackup = true;
+    this.emitChanged();
+    return { file, blocks: Object.keys(blocks).length };
+  }
+
+  /**
+   * "Back up now". Held to what `ensureBackup` accepts: a mouse that was asleep
+   * used to leave a file with nothing in it at the top of the list.
+   */
+  async backupNow(deviceId: string): Promise<BackupInfo> {
+    const e = this.entries.get(deviceId);
+    if (!e) throw new Error(`device not connected: ${deviceId}`);
+    // A simulated device has nothing to back up, and a file here would be named
+    // for the *real* model — which `listBackups()` would then report as a
+    // backup of actual hardware.
+    if (e.descriptor.simulated) throw new Error('simulated device: nothing to back up');
+    if (e.asleepAs) throw new Error('the device did not answer: wake it and try again');
+    // Nothing is read from a device that has not said what it is, or that Shark
+    // Deck leaves alone — a file here would be named for its family.
+    if (e.descriptor.identity === 'pending' || isReadOnly(e.descriptor))
+      throw new Error('this device is not configured by Shark Deck: nothing to back up');
+    const stored = await this.takeTurn(deviceId, () => this.storeBackup(e), {
+      away: e.driver.backupWalksProfiles,
+    });
+    if ('missing' in stored)
+      throw new Error(
+        stored.missing.length
+          ? `the device did not answer for ${stored.missing.join(', ')}: wake it and try again`
+          : 'the device did not answer: wake it and try again',
+      );
+    return { ...stored, model: e.descriptor.model, createdAt: Date.now() };
+  }
+
+  // -- one change at a time ---------------------------------------------
+  /** Per device: the change under way, or the last one waiting. Settles, never fails. */
+  private readonly turns = new Map<string, Promise<void>>();
+  /** The same, for the ones that take the device off the profile in use. */
+  private readonly aways = new Map<string, Promise<void>>();
+  /** When a device's last change ended — see LIVE_WRITE_QUIET_MS. */
+  private readonly changedAt = new Map<string, number>();
+
+  /**
+   * Run one change to a device once those before it are done.
+   *
+   * No frame says which onboard profile it is for: it is the one the device is
+   * on. A backup of a Hub mouse, the profile comparison and the copies all go
+   * from slot to slot, so a change sent meanwhile was written to whichever one
+   * they had reached, and two of them at once stored a backup with its slots
+   * mixed up. `away` marks those, and a restore: they and the reads of the
+   * profile in use (`atHome`) wait for each other.
+   *
+   * Not to be taken inside another turn, which would wait for itself.
+   */
+  async takeTurn<T>(
+    deviceId: string,
+    run: () => Promise<T>,
+    { away = false }: { away?: boolean } = {},
+  ): Promise<T> {
+    const before = this.turns.get(deviceId);
+    const turn = (async () => {
+      await before;
+      if (away) await Promise.all(this.reading.get(deviceId) ?? []);
+      try {
+        return await run();
+      } finally {
+        this.changedAt.set(deviceId, Date.now());
+        // It may have changed the stage table: the next live poll reads it again.
+        const e = this.entries.get(deviceId);
+        if (e) e.liveStages = null;
+      }
+    })();
+    const over = turn.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.turns.set(deviceId, over);
+    if (away) this.aways.set(deviceId, over);
+    try {
+      return await turn;
+    } finally {
+      if (this.turns.get(deviceId) === over) this.turns.delete(deviceId);
+      if (this.aways.get(deviceId) === over) this.aways.delete(deviceId);
+    }
+  }
+
+  /** Per device: the reads of the profile in use under way. */
+  private readonly reading = new Map<string, Set<Promise<void>>>();
+
+  /**
+   * A read of the profile in use: at once, or when the device is back on it if
+   * a change has it on another.
+   */
+  atHome<T>(deviceId: string, read: () => T | Promise<T>): Promise<T> {
+    const away = this.aways.get(deviceId);
+    if (away) return away.then(() => this.atHome(deviceId, read));
+    const run = new Promise<T>((done) => done(read()));
+    const over = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    const reads = this.reading.get(deviceId) ?? new Set();
+    this.reading.set(deviceId, reads.add(over));
+    void over.then(() => reads.delete(over));
+    return run;
   }
 
   /** model -> the stored backup already found to hold what its policy requires. */
@@ -735,6 +858,12 @@ export class DeviceManager extends Emitter {
     events?: HidCandidate | null,
   ): Promise<void> {
     const prev = entry.live;
+    const was = known(entry);
+    // Another endpoint starts afresh. The same one, reopened after it stopped
+    // answering, keeps its count: that is what slows the retries down and ends
+    // them (`mayReopen`), until the device answers or is plugged in again.
+    const same = entry.channel.collection.path === vc.path;
+    if (!same) entry.wedges = 0;
     void entry.channel.close();
     entry.descriptor = descriptor;
     entry.channel = this.newChannel(id, vc, descriptor, events);
@@ -746,8 +875,14 @@ export class DeviceManager extends Emitter {
     });
     entry.pingMisses = 0;
     entry.permissionError = false;
-    entry.wedges = 0;
     entry.layoutChecked = false;
+    entry.modelChecks = MODEL_CHECKS;
+    // Asleep, a device has to say what it is again before anything is written
+    // to it — but its card and its menus stay the ones it had: they used to
+    // turn into "Identifying…" until it woke.
+    entry.asleepAs =
+      same && descriptor.identity === 'pending' && was.identity !== 'pending' ? was : undefined;
+    if (entry.asleepAs) return;
     // The endpoint decides connection/wireless/capabilities/ui; everything the
     // device itself told us carries across, so the card doesn't blank out.
     const fresh = await this.newLiveDevice(id, descriptor);
@@ -772,8 +907,6 @@ export class DeviceManager extends Emitter {
     entry.fwAttempts = 0;
     entry.lastFwAttempt = 0;
     entry.liveStages = null;
-    entry.liveProbed = false;
-    entry.liveUnsupported = false;
     // The OK is kept per model + firmware, and the endpoint is a new one.
     await this.askWaiverUpFront(entry);
   }
@@ -792,8 +925,6 @@ export class DeviceManager extends Emitter {
     await this.waived(e).catch(() => undefined);
   }
 
-  /** The renderer-facing snapshot for a freshly-attached device. Shared by the
-   *  real scan path and demo mode so the two cannot drift. */
   /**
    * Bind a device to what it said it is (see identity.ts).
    *
@@ -844,6 +975,7 @@ export class DeviceManager extends Emitter {
       e.channel.useEvents(this.eventsOf(all, next, prev.id, e.channel.collection));
     }
     e.descriptor = next;
+    e.asleepAs = undefined;
     e.driver = createDriver({
       descriptor: next,
       channel: e.channel,
@@ -869,9 +1001,8 @@ export class DeviceManager extends Emitter {
     e.fwAttempts = 0;
     e.lastFwAttempt = 0;
     e.liveStages = null;
-    e.liveProbed = false;
-    e.liveUnsupported = false;
     e.layoutChecked = false;
+    e.modelChecks = MODEL_CHECKS;
     // A read-only device keeps its card and nothing else: release the handle
     // so its own software can have it. `scan()` never reopens it while the
     // device stays attached, so it is asked what it is once per plug-in.
@@ -879,6 +1010,18 @@ export class DeviceManager extends Emitter {
     // A device a backup cannot fully cover asks for its OK up front, so the
     // question comes when its menus open rather than as a refused write.
     else if (!next.simulated && e.driver.backupPolicy().kind === 'partial') await this.waived(e);
+  }
+
+  /**
+   * Some models give another's identify answer, and only their settings tell
+   * them apart (`Driver.trueIdentity`): the card, the menus and the driver
+   * become the right one's. A device that does not answer is asked again on
+   * the next passes, then left as what it said until it is plugged in again.
+   */
+  private async checkModel(e: Entry): Promise<void> {
+    const key = await e.driver.trueIdentity();
+    if (key) return this.applyIdentity(e, key);
+    e.modelChecks = key === null ? 0 : e.modelChecks - 1;
   }
 
   /**
@@ -1003,6 +1146,8 @@ export class DeviceManager extends Emitter {
     e.live = { ...e.live, capabilities: next.capabilities, ui: deviceUi(next) };
   }
 
+  /** The renderer-facing snapshot for a freshly-attached device. Shared by the
+   *  real scan path and demo mode so the two cannot drift. */
   private async newLiveDevice(id: string, descriptor: DeviceDescriptor): Promise<LiveDevice> {
     return {
       id,
@@ -1138,7 +1283,7 @@ export class DeviceManager extends Emitter {
     e.lastWedge = Date.now();
     e.pingMisses = PING_MISS_THRESHOLD;
     e.live.online = false;
-    e.live.receiverOnline = receiverOnline(e.live.wireless, false, e.channel.isOpen());
+    e.live.receiverOnline = receiverOnline(e.live);
     this.stopTravel(deviceId, false, { force: true });
     e.live.hint = hint(
       this.config,
@@ -1241,6 +1386,7 @@ export class DeviceManager extends Emitter {
 
       const id = this.key(descriptor, vc.serialNumber ?? '', vc.path);
       const existing = this.entries.get(id);
+      const before = existing && JSON.stringify(existing.live);
       // Both endpoints of one device resolve to the same id, so the usual
       // "already handled this pass" skip would drop the second one before it
       // ever got a chance to take over. Let a PREFERRED endpoint through.
@@ -1276,7 +1422,6 @@ export class DeviceManager extends Emitter {
           descriptor,
           this.eventsOf(allCollections, descriptor, id, vc),
         );
-        changed = true;
       } else if (existing && DeviceManager.prefersEndpoint(existing.descriptor, descriptor)) {
         // Both endpoints of one device are enumerated this pass; the cable
         // takes over from the dongle.
@@ -1287,7 +1432,6 @@ export class DeviceManager extends Emitter {
           descriptor,
           this.eventsOf(allCollections, descriptor, id, vc),
         );
-        changed = true;
       } else if (!existing) {
         const channel = this.newChannel(
           id,
@@ -1310,21 +1454,22 @@ export class DeviceManager extends Emitter {
           lastBatteryPoll: 0,
           lastLivePoll: 0,
           liveStages: null,
-          liveProbed: false,
-          liveUnsupported: false,
           fwAttempts: 0,
+          modelChecks: MODEL_CHECKS,
           lastFwAttempt: 0,
           pingMisses: 0,
           permissionError: false,
           wedges: 0,
           lastWedge: 0,
         });
-        changed = true;
         await this.askWaiverUpFront(this.entries.get(id)!);
       }
 
       const entry = this.entries.get(id)!;
-      if (await this.refreshEntry(entry)) changed = true;
+      await this.refreshEntry(entry);
+      // What the card says, over the whole pass: a sleeping device's handle is
+      // reopened on every one, which on its own is nothing to announce.
+      if (JSON.stringify(entry.live) !== before) changed = true;
     }
 
     // On the desktop, demo mode's Settings row only renders in an unpackaged
@@ -1421,9 +1566,8 @@ export class DeviceManager extends Emitter {
           lastBatteryPoll: 0,
           lastLivePoll: 0,
           liveStages: null,
-          liveProbed: false,
-          liveUnsupported: false,
           fwAttempts: 0,
+          modelChecks: MODEL_CHECKS,
           lastFwAttempt: 0,
           pingMisses: 0,
           permissionError: false,
@@ -1475,7 +1619,7 @@ export class DeviceManager extends Emitter {
               e.live.online,
               e.live.wireless,
               e.live.battery,
-              e.descriptor.provenance,
+              e.live.provenance,
               e.permissionError,
               e.descriptor.simulated,
             );
@@ -1504,7 +1648,10 @@ export class DeviceManager extends Emitter {
       }
       const online = e.live.online;
       if (online) {
-        const profile = await e.driver.getActiveProfile();
+        const read = await e.driver.getActiveProfile();
+        // Not while something is being changed: a backup or a comparison walks
+        // through the slots, and the one it is passing is not the one in use.
+        const profile = this.turns.has(e.live.id) ? null : read;
         // A profile switch replaces the whole per-profile block, so whatever
         // the live poll last derived is stale: drop the cached stage table and
         // make the poll below run in this same pass rather than up to
@@ -1515,6 +1662,7 @@ export class DeviceManager extends Emitter {
           e.live.activeDpi = null;
         }
         e.live.activeProfile = profile ?? e.live.activeProfile;
+        if (e.modelChecks > 0) await this.checkModel(e);
         if (!e.layoutChecked) await this.checkLayout(e);
       }
 
@@ -1573,7 +1721,7 @@ export class DeviceManager extends Emitter {
       this.stopTravel(e.live.id, false, { force: true });
       await e.channel.close();
     }
-    e.live.receiverOnline = receiverOnline(e.live.wireless, e.live.online, e.channel.isOpen());
+    e.live.receiverOnline = receiverOnline(e.live);
     e.live.hint = hint(
       this.config,
       e.live.kind,
@@ -1591,43 +1739,29 @@ export class DeviceManager extends Emitter {
   // -- live device-state poll -------------------------------------------
   /**
    * Devices whose config screen is open. Only these are polled — see
-   * LIVE_POLL_MS. Session state, so a renderer reload just leaves an entry
-   * behind until `clearLiveWatches()`.
+   * LIVE_POLL_MS.
    */
   private liveWatch = new Set<string>();
-  /** In-flight and just-finished writes per device — see LIVE_WRITE_QUIET_MS. */
-  private writeQuiet = new Map<string, { at: number; inflight: number }>();
 
   setLiveWatch(deviceId: string, on: boolean): void {
     if (on) this.liveWatch.add(deviceId);
     else this.liveWatch.delete(deviceId);
   }
 
-  /** Drop every watch — called when the renderer goes away, so a reload can't
-   *  leave a device being polled with nothing on screen. */
-  clearLiveWatches(): void {
+  /**
+   * The page is gone — reloaded, closed, let go from the tray, crashed — and
+   * none of its own clean-up ran: what it had running on the devices stops
+   * here. Left alone, a board went on being polled, or learning how deep its
+   * keys go from ordinary typing, with nothing on screen to show or end it.
+   */
+  pageGone(): void {
     this.liveWatch.clear();
-  }
-
-  noteWriteStart(deviceId: string): void {
-    const w = this.writeQuiet.get(deviceId) ?? { at: 0, inflight: 0 };
-    w.inflight++;
-    w.at = Date.now();
-    this.writeQuiet.set(deviceId, w);
-  }
-
-  noteWriteEnd(deviceId: string): void {
-    const w = this.writeQuiet.get(deviceId);
-    if (!w) return;
-    w.inflight = Math.max(0, w.inflight - 1);
-    w.at = Date.now();
-    // A write may have changed the stage table; re-derive it on the next poll.
-    const e = this.entries.get(deviceId);
-    if (e) e.liveStages = null;
+    for (const id of [...this.travelRefs.keys()]) this.stopTravel(id, true, { force: true });
+    for (const e of this.entries.values()) void e.driver.endCalibration();
   }
 
   private liveDue(e: Entry, now: number): boolean {
-    if (e.liveUnsupported || !e.live.online) return false;
+    if (!e.live.online) return false;
     // A single missed ping already means the device is answering badly; adding
     // reads on top of that is how a struggling channel gets pushed into a wedge.
     if (e.pingMisses > 0 || e.wedges > 0) return false;
@@ -1635,8 +1769,8 @@ export class DeviceManager extends Emitter {
     // The travel stream drives the same serialized channel on its own 150ms
     // timer; two cadences contending would only slow both down.
     if (this.travelTimers.has(e.live.id)) return false;
-    const w = this.writeQuiet.get(e.live.id);
-    if (w && (w.inflight > 0 || now - w.at < LIVE_WRITE_QUIET_MS)) return false;
+    if (this.turns.has(e.live.id)) return false;
+    if (now - (this.changedAt.get(e.live.id) ?? 0) < LIVE_WRITE_QUIET_MS) return false;
     return now - e.lastLivePoll >= LIVE_POLL_MS;
   }
 
@@ -1650,17 +1784,13 @@ export class DeviceManager extends Emitter {
    * and inherits the online/wedge/permission handling around it.
    */
   private async pollLiveState(e: Entry, now: number): Promise<void> {
-    const first = !e.liveProbed;
-    e.liveProbed = true;
     e.lastLivePoll = now;
+    // Null: a driver with no such probe, which answers without asking the
+    // device, or a mouse that is asleep. Asked again either way. The first null
+    // used to end it, so a mouse asleep when its screen was first opened was
+    // not followed again until it was plugged back in.
     const s = await e.driver.readLiveState();
-    if (!s) {
-      // Only the FIRST null means "this driver has no cheap probe". Every
-      // later one is a device that was asleep or dropped a read, and latching
-      // on that would silently switch monitoring off for the rest of the run.
-      if (first) e.liveUnsupported = true;
-      return;
-    }
+    if (!s) return;
     e.live.activeDpiStage = s.activeDpiStage ?? e.live.activeDpiStage;
     e.live.pollRate = s.pollRate ?? e.live.pollRate;
     if (s.dpiStageCount !== null && (!e.liveStages || e.liveStages.length !== s.dpiStageCount)) {
@@ -1973,7 +2103,10 @@ export class DeviceManager extends Emitter {
     if (!e.descriptor.simulated && !(await this.ensureBackup(deviceId))) {
       throw new Error('Refusing to switch profiles: could not take a backup of the device first.');
     }
+    return this.takeTurn(deviceId, () => this.sweepProfiles(deviceId, e), { away: true });
+  }
 
+  private async sweepProfiles(deviceId: string, e: Entry): Promise<ProfileSnapshots> {
     const caps = e.descriptor.capabilities;
     const has = (c: Capability) => caps.includes(c);
     const d = e.driver;
@@ -2011,14 +2144,12 @@ export class DeviceManager extends Emitter {
     const count = e.descriptor.spec?.profileCount ?? 4;
     const slots: ProfileSnapshot[] = [];
 
-    this.noteWriteStart(deviceId);
     try {
       for (let slot = 1; slot <= count; slot++) {
         this.emit('profiles:progress', { deviceId, slot, total: count });
         const snap: ProfileSnapshot = { slot, values: {} };
         try {
-          const r = await d.setActiveProfile(slot);
-          if (!r.ok) throw new Error(r.error ?? `could not select slot ${slot}`);
+          if (!(await d.goToProfile(slot))) throw new Error(`could not select profile ${slot}`);
           for (const [field, , read] of active) {
             // One bad read must not lose the other twelve, or the three slots
             // already swept. A field that throws reads as "not available on
@@ -2031,13 +2162,7 @@ export class DeviceManager extends Emitter {
         slots.push(snap);
       }
     } finally {
-      // Always, even if a slot threw: leaving the user's board on a profile
-      // they did not choose is worse than the failed read.
-      await this.entries
-        .get(deviceId)
-        ?.driver.setActiveProfile(started)
-        .catch(() => {});
-      this.noteWriteEnd(deviceId);
+      await this.entries.get(deviceId)?.driver.returnToProfile(started);
     }
     return { slots, restoredTo: started, fields };
   }
@@ -2047,7 +2172,7 @@ export class DeviceManager extends Emitter {
    *
    * Same switch-read-switch-write shape as the sweep above, and the same
    * silence about the hops. `fields` omitted means every field this device
-   * reports.
+   * reports. Runs in its caller's turn (`takeTurn`), as the per-key copy does.
    */
   async copyProfile(
     deviceId: string,
@@ -2074,14 +2199,12 @@ export class DeviceManager extends Emitter {
     const written: ProfileField[] = [];
     const skipped: ProfileField[] = [];
 
-    this.noteWriteStart(deviceId);
     try {
-      const sel = await d.setActiveProfile(from);
-      if (!sel.ok)
+      if (!(await d.goToProfile(from)))
         return {
           ok: false,
           verified: 'unverified',
-          error: sel.error ?? `could not select profile ${from}`,
+          error: `could not select profile ${from}`,
         };
 
       // Read everything wanted BEFORE switching: after the hop the source is
@@ -2170,12 +2293,11 @@ export class DeviceManager extends Emitter {
         };
       }
 
-      const dest = await d.setActiveProfile(to);
-      if (!dest.ok)
+      if (!(await d.goToProfile(to)))
         return {
           ok: false,
           verified: 'unverified',
-          error: dest.error ?? `could not select profile ${to}`,
+          error: `could not select profile ${to}`,
         };
 
       for (const [field, write] of pending) {
@@ -2186,11 +2308,7 @@ export class DeviceManager extends Emitter {
         else skipped.push(field);
       }
     } finally {
-      await this.entries
-        .get(deviceId)
-        ?.driver.setActiveProfile(started)
-        .catch(() => {});
-      this.noteWriteEnd(deviceId);
+      await this.entries.get(deviceId)?.driver.returnToProfile(started);
     }
 
     if (!written.length)
@@ -2266,17 +2384,13 @@ export class DeviceManager extends Emitter {
     // The device's own answer, for the same reason as the sweep above.
     const started = (await d.getActiveProfile().catch(() => null)) ?? e.live.activeProfile ?? 1;
     const hop = to !== started;
-    this.noteWriteStart(deviceId);
     try {
-      if (hop) {
-        const sel = await d.setActiveProfile(to);
-        if (!sel.ok)
-          return {
-            ok: false,
-            verified: 'unverified',
-            error: sel.error ?? `could not select profile ${to}`,
-          };
-      }
+      if (hop && !(await d.goToProfile(to)))
+        return {
+          ok: false,
+          verified: 'unverified',
+          error: `could not select profile ${to}`,
+        };
       const results: WriteResult[] = [];
       /** Slots whose zones already carry the key's own binding (a Mod-tap tap). */
       const bound = new Set<number>();
@@ -2292,12 +2406,7 @@ export class DeviceManager extends Emitter {
       }
       return results.find((r) => !r.ok) ?? { ok: true, verified: 'unverified' };
     } finally {
-      if (hop)
-        await this.entries
-          .get(deviceId)
-          ?.driver.setActiveProfile(started)
-          .catch(() => {});
-      this.noteWriteEnd(deviceId);
+      if (hop) await this.entries.get(deviceId)?.driver.returnToProfile(started);
     }
   }
 

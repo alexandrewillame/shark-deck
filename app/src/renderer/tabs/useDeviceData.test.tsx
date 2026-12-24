@@ -1,12 +1,15 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LiveDevice } from '@shared/types/live';
 import {
   clearDeviceCache,
   deviceCacheKey,
   dropDeviceCache,
+  peekDeviceCache,
   putDeviceCache,
 } from '../state/deviceCache';
+import { useStore } from '../state/store';
 import { ReadFailureContext, useDeviceData } from './common';
 
 /**
@@ -172,6 +175,150 @@ describe('useDeviceData cache seeding', () => {
 
     rerender({ layer: 'fn' });
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('useDeviceData under a name that follows its dep: a keyboard’s two layers', () => {
+  const reads: Record<string, ReturnType<typeof deferred<string>>> = {};
+  const layers = () => {
+    reads.base = deferred<string>();
+    reads.fn = deferred<string>();
+    return renderHook(
+      ({ layer }: { layer: string }) =>
+        useDeviceData('devA', () => reads[layer]!.promise, '', [layer], `keys:${layer}`),
+      { initialProps: { layer: 'base' } },
+    );
+  };
+  const land = (layer: string) =>
+    act(async () => {
+      reads[layer]!.resolve(`the ${layer} layer`);
+    });
+
+  it('shows nothing until the other layer is read, not the layer before it', async () => {
+    const { result, rerender } = layers();
+    await land('base');
+    expect(result.current.data).toBe('the base layer');
+
+    rerender({ layer: 'fn' });
+    expect(result.current).toMatchObject({ data: '', loading: true, firstLoad: true });
+    await land('fn');
+    expect(result.current).toMatchObject({ data: 'the fn layer', firstLoad: false });
+  });
+
+  it('shows a layer read before at once', async () => {
+    const { result, rerender } = layers();
+    await land('base');
+    rerender({ layer: 'fn' });
+    await land('fn');
+    rerender({ layer: 'base' });
+    expect(result.current).toMatchObject({ data: 'the base layer', loading: false });
+  });
+
+  it('drops the read of a layer left before it answered', async () => {
+    putDeviceCache(deviceCacheKey('devA', 'keys:fn'), 'the fn layer');
+    const { result, rerender } = layers();
+    rerender({ layer: 'fn' });
+    await land('base');
+    expect(result.current.data).toBe('the fn layer');
+  });
+});
+
+describe('useDeviceData and a change made here', () => {
+  const opened = async (read: () => Promise<number | null>) => {
+    const hook = renderHook(() => useDeviceData<number | null>('devA', read, null, [], 'pollRate'));
+    await act(async () => undefined);
+    return hook;
+  };
+
+  it('is what the next tab shows, checked against the device', async () => {
+    const read = vi.fn(async () => 1000);
+    const first = await opened(read);
+    act(() => first.result.current.setData(8000));
+    first.unmount();
+
+    // Opened again within the time a read is trusted for: it used to come
+    // back showing 1000, and to leave it at that.
+    read.mockResolvedValue(8000);
+    const again = renderHook(() =>
+      useDeviceData<number | null>('devA', read, null, [], 'pollRate'),
+    );
+    expect(again.result.current.data).toBe(8000);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  });
+
+  it('is not undone by a read that started before it, here or in the next tab', async () => {
+    const slow = deferred<number>();
+    const { result } = await opened(() => slow.promise);
+    act(() => result.current.setData(8000));
+    expect(result.current).toMatchObject({ data: 8000, loading: false, firstLoad: false });
+    await act(async () => slow.resolve(1000));
+    expect(result.current.data).toBe(8000);
+    expect(peekDeviceCache(deviceCacheKey('devA', 'pollRate')).value).toBe(8000);
+  });
+
+  it('is not remembered as the device’s while it is not sent', async () => {
+    const { result } = await opened(async () => 1000);
+    act(() => result.current.setLocal(8000));
+    expect(result.current.data).toBe(8000);
+    expect(peekDeviceCache(deviceCacheKey('devA', 'pollRate')).value).toBe(1000);
+  });
+
+  it('is replaced by what the device holds when it did not take it', async () => {
+    const read = vi.fn<() => Promise<number | null>>(async () => 1000);
+    const { result } = await opened(read);
+    act(() => result.current.setData(8000));
+    read.mockResolvedValue(null); // asleep: no answer to show instead
+    await act(async () => result.current.refresh());
+    expect(result.current).toMatchObject({ data: 8000, loading: false });
+    read.mockResolvedValue(1000);
+    await act(async () => result.current.refresh());
+    expect(result.current.data).toBe(1000);
+  });
+
+  it('is re-read by a read of its own, not one already on its way', async () => {
+    const before = deferred<number>();
+    const read = vi.fn<() => Promise<number>>(() => before.promise);
+    const { result } = await opened(read);
+    read.mockResolvedValue(8000);
+    await act(async () => result.current.reload());
+    await act(async () => before.resolve(1000));
+    expect(result.current.data).toBe(8000);
+  });
+});
+
+describe('useDeviceData and a device that comes back', () => {
+  const being = (online: boolean) =>
+    act(() => useStore.setState({ devices: [{ id: 'devA', online } as LiveDevice] }));
+  afterEach(() => useStore.setState({ devices: [] }));
+
+  it('reads again what it did not answer, and nothing else', async () => {
+    being(true);
+    const asleep = vi.fn<() => Promise<number | null>>(async () => null);
+    const known = vi.fn(async () => 1000);
+    const a = renderHook(() => useDeviceData<number | null>('devA', asleep, null, [], 'power'));
+    const b = renderHook(() => useDeviceData<number | null>('devA', known, null, [], 'pollRate'));
+    await waitFor(() => expect(b.result.current.data).toBe(1000));
+    being(false);
+    asleep.mockResolvedValue(60);
+    being(true);
+    await waitFor(() => expect(a.result.current.data).toBe(60));
+    expect(known).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks a change it may never have taken', async () => {
+    being(true);
+    const read = vi.fn<() => Promise<number | null>>(async () => 1000);
+    const { result } = renderHook(() =>
+      useDeviceData<number | null>('devA', read, null, [], 'pollRate'),
+    );
+    await waitFor(() => expect(result.current.data).toBe(1000));
+    act(() => result.current.setData(8000));
+    read.mockResolvedValue(null);
+    await act(async () => result.current.refresh());
+    being(false);
+    read.mockResolvedValue(1000);
+    being(true);
+    await waitFor(() => expect(result.current.data).toBe(1000));
   });
 });
 

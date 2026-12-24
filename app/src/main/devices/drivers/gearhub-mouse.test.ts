@@ -120,6 +120,12 @@ describe('GearHubMouse', () => {
     expect(await drv.readPower()).toEqual({ sleepTimerSec: 60, never: false });
   });
 
+  it('has no sleep timer to show when the mouse gave none, rather than "never"', async () => {
+    const { drv, mouse } = driverFor();
+    mouse.read = () => null;
+    expect(await drv.readPower()).toBeNull();
+  });
+
   it('writes the whole block back, changing only what was asked', async () => {
     const { drv, mouse } = driverFor();
     const r = await drv.setPollRate(8000);

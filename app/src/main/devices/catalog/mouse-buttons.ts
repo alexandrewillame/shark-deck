@@ -13,7 +13,8 @@ import type { ButtonMapEntry } from '@shared/types/device';
  * Wheel, Forward, Backward, DPI. A model lists as many as it lets you remap.
  * `click` is the "Button" action's value each gives from the factory, so
  * choosing that action starts on the button's own click, not Left click (the
- * X8 PRO's owner asked, 2026-11-25).
+ * X8 PRO's owner asked, 2026-11-25). A button behind the wheel is on the
+ * photo: the R1's DPI button, the X6's DPI + and DPI − (beken-mice.ts).
  */
 export const MOUSE_BUTTON_MAP: readonly ButtonMapEntry[] = [
   {

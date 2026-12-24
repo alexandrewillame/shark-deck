@@ -47,10 +47,7 @@ export interface Platform {
    *  plausible launcher executable on this OS. */
   isGameExecutableCandidate(name: string, fullPath: string): Promise<boolean>;
 
-  /** Static per-OS facts the renderer needs (see PlatformInfo). `isDev` is
-   *  deliberately not one of them — it is a packaging fact, not an OS fact,
-   *  and is added by the getPlatformInfo IPC handler. */
-  /** Static per-OS facts. `isDev` and `appVersion` are filled in by ipc.ts —
+  /** Static per-OS facts the renderer needs. `isDev` and `appVersion` are filled in by ipc.ts —
    *  they are properties of this build, not of the platform. */
   info(): Omit<PlatformInfo, 'isDev' | 'appVersion'>;
 }

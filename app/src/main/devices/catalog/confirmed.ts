@@ -18,7 +18,7 @@ export const CONFIRMED: Readonly<Record<string, Confirmed>> = {
   // Its owner's recordings (issue #1): all but the media keys past Volume +.
   // Its media keys too since its owner's 11-23 and 11-24 recordings.
   'attack-shark-x8-pro': 'all',
-  // Its owner's recording (issue #2): all but macros, written from the X11 SE's.
+  // Its owner's recording (issue #2): all but macros, sent as the X11 SE's are.
   'attack-shark-x11': { allBut: ['macro'] },
   // Its owner's recording (issue #6, 2026-12-05): all but key response (in
   // the vendor software, not recorded) and macros, both the X11's. Its media

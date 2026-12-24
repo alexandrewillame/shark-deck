@@ -10,14 +10,14 @@ const fmtSecs = (s: number, never: string) =>
   s === 0 ? never : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
 export function PowerSection({ device }: TabProps) {
   const t = useT();
-  const { data, setData, loading } = useDeviceData<PowerSettings | null>(
+  const { data, setData, loading, refresh } = useDeviceData<PowerSettings | null>(
     device.id,
     sd.readPower,
     null,
     [],
     'power',
   );
-  const { queue, commit } = useAutoWrite(250, { deviceId: device.id });
+  const { commit } = useAutoWrite(250, { onRefused: refresh, deviceId: device.id });
   const presets = device.ui.sleepPresets?.length
     ? device.ui.sleepPresets
     : [10, 30, 60, 120, 180, 300, 600, 900];
@@ -30,18 +30,13 @@ export function PowerSection({ device }: TabProps) {
   }
   const d = data ?? { sleepTimerSec: 0 };
   const current = d.never ? 0 : d.sleepTimerSec;
-  const apply = (sec: number, opts?: { drag?: boolean }) => {
-    const next: PowerSettings = { ...d, sleepTimerSec: sec, never: sec === 0 };
-    setData(next);
-    (opts?.drag ? queue : commit)(t('power.title'), () => sd.setPower(device.id, next));
-  };
-  // A mouse with a second, deeper sleep (its radio off): the Beken mice.
-  const deepPresets = device.ui.deepSleepPresets ?? [];
-  const applyDeep = (sec: number) => {
-    const next: PowerSettings = { ...d, deepSleepSec: sec };
+  const set = (p: Partial<PowerSettings>) => {
+    const next: PowerSettings = { ...d, ...p };
     setData(next);
     commit(t('power.title'), () => sd.setPower(device.id, next));
   };
+  // A mouse with a second, deeper sleep (its radio off): the Beken mice.
+  const deepPresets = device.ui.deepSleepPresets ?? [];
   return (
     // The explanation sits on the heading's info dot with its picture, as on
     // PollRateSection — `power.sub` was already that dot's text, it just had
@@ -57,7 +52,7 @@ export function PowerSection({ device }: TabProps) {
           <button
             key={p}
             className={`btn ${p === current ? 'primary' : ''}`}
-            onClick={() => apply(p)}
+            onClick={() => set({ sleepTimerSec: p, never: p === 0 })}
           >
             {fmtSecs(p, t('power.never'))}
           </button>
@@ -69,7 +64,7 @@ export function PowerSection({ device }: TabProps) {
             <button
               key={p}
               className={`btn ${p === d.deepSleepSec ? 'primary' : ''}`}
-              onClick={() => applyDeep(p)}
+              onClick={() => set({ deepSleepSec: p })}
             >
               {fmtSecs(p, t('power.never'))}
             </button>

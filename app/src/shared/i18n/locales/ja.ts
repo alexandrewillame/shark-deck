@@ -21,18 +21,6 @@ export const ja: Partial<Messages> = {
   'tray.autoSwitchPaused': '自動切り替え: 一時停止中 (デバイスメニューを表示中)',
 
   // -- provenance --------------------------------------------------------
-  'prov.verified': '検証済み',
-  'prov.ported': '移植',
-  'prov.inferred': '推測',
-  'prov.verified.tip':
-    'ベンダーソフトウェアから取得した USB 通信のキャプチャで確認済みです。安心してご利用いただけます。',
-  'prov.ported.tip':
-    'コマンド番号とフレーム構成はベンダーアプリからそのまま移植しています。バイト列はほぼ正しいはずですが、チェックサムは独自に検証されていません — 書き込み前に必ずバックアップを取り、書き込み後は読み戻して確認します。',
-  'prov.inferred.tip':
-    '未確認のプロトコルを基にした推測による再現です。最初の書き込み前に必ず全体をバックアップし、変更のたびに読み戻して確認します。',
-  'prov.verified.caption': 'プロトコル検証済み',
-  'prov.ported.caption': '移植・未確認',
-  'prov.inferred.caption': 'ベストエフォート',
 
   // -- welcome --------------------------------------------------------
   'welcome.title': 'Attack Shark デバイスを接続してください',
@@ -57,29 +45,19 @@ export const ja: Partial<Messages> = {
   'grid.title': '接続中のデバイス',
   'grid.count': '{n} 台のデバイスを検出しました。カードをクリックして設定します。',
   'grid.count.plural': '{n} 台のデバイスを検出しました。カードをクリックして設定します。',
-  'grid.backedUp': 'バックアップ済み',
-  'grid.backedUp.tip':
-    'このデバイスの設定を完全にバックアップしたものがディスクに保存されています。最初の書き込み前に自動的に作成されます。',
-  'grid.online': 'オンライン',
-  'grid.offline': 'オフライン',
 
   // -- status-icon tooltips (device card + overview) -----------------
   'status.online.tip': 'デバイスは接続されており、応答しています。',
   'status.offline.tip':
     'デバイスが応答していません — 電源が入っているか、通信範囲内にあるかを確認するか、接続し直してください。',
-  'status.connection.tip': '接続方式: {conn}',
   'status.battery.tip': 'バッテリー残量: {pct}%',
   'status.battery.charging': '充電中',
   'status.connection.usb': '有線 (USB)',
   'status.connection.wireless': '2.4GHz ワイヤレス',
   'status.connection.bt': 'Bluetooth',
   'status.profile.tip': 'デバイスで現在有効になっているオンボードプロファイルスロットです。',
-  'status.firmware.tip': 'デバイスが現在報告しているファームウェアバージョンです。',
 
   // -- device colour/edition picker -----------------------------------
-  'color.pick': 'お使いのカラーを選択してください',
-  'color.tip':
-    '見た目だけの設定です — このデバイスの製品写真を切り替えるだけで、デバイス本体には何も反映されません。',
   'color.v8.black': 'ブラック',
   'color.v8.white': 'ホワイト',
   'color.r85he.green': 'グリーン',
@@ -108,7 +86,6 @@ export const ja: Partial<Messages> = {
   'cfg.tab.device.desc': 'ファームウェア・ペアリング・バックアップ。',
   'cfg.rail.collapse': 'アイコン表示に折りたたむ',
   'cfg.rail.expand': '展開',
-  'cfg.rail.collapseLabel': '折りたたむ',
   'cfg.offline.banner':
     'このデバイスはオフラインです — 再接続されるまで以下の設定は読み取り専用になります。',
   'cfg.offline.tip':
@@ -123,11 +100,8 @@ export const ja: Partial<Messages> = {
   'profile.sub': '以下の設定は、上で選択したプロファイルに対して、今すぐデバイスに適用されます。',
   'onboard.title': 'オンボードプロファイル',
   'onboard.slot': 'プロファイル {n}',
-  'onboard.select': '選択',
-  'onboard.active': '有効',
   'dpi.title': 'DPI ステージ',
   'dpi.range': '{min}–{max}、ステップ {step}。書き込み時にセンサーの値に合わせて調整されます。',
-  'dpi.stage': 'ステージ {n}',
   'dpi.editValue': 'ステージ {n} の DPI 値を直接入力',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': 'デバイスから読み取り中…',
@@ -184,7 +158,6 @@ export const ja: Partial<Messages> = {
   'power.never': 'なし',
   'common.na': '該当なし',
   'common.apply': '適用',
-  'common.applyAll': 'すべてに適用',
   'common.add': '追加',
   'common.save': '保存',
   'common.delete': '削除',
@@ -192,7 +165,6 @@ export const ja: Partial<Messages> = {
   'common.close': 'タブを閉じる',
   'common.cancel': 'キャンセル',
   'common.ok': 'OK',
-  'common.enabled': '有効',
   'common.effect': 'エフェクト',
   'common.brightness': '明るさ',
   'common.speed': '速度',
@@ -264,7 +236,6 @@ export const ja: Partial<Messages> = {
     'レシーバーには3つのステータス LED があります — それぞれが何を示すかを設定してください。「ポーリングレート」と「バッテリー」は下記の色分けに従います。',
 
   // -- device tab ----------------------------------------------------
-  'device.title': 'デバイス',
   'fw.title': 'ファームウェア',
   'fw.device': 'デバイスファームウェア',
   'fw.receiver': 'レシーバーファームウェア',
@@ -283,7 +254,6 @@ export const ja: Partial<Messages> = {
   'macro.addKey': 'キー',
   'macro.addMouse': 'マウス',
   'macro.record': '記録',
-  'macro.recording': '記録中… キーを押すかマウスを操作し、終わったら停止してください',
   'macro.stop': '停止',
   'macro.repeat': '繰り返し回数',
   'macro.empty': 'デバイスから読み取れたマクロはありません。',
@@ -293,21 +263,17 @@ export const ja: Partial<Messages> = {
   'macro.savedToLibrary': 'マクロライブラリに保存しました。',
   'macro.nameRequired': '保存する前にこのマクロに名前を付けてください。',
   'macro.pushToDevice': 'デバイスに書き込む',
-  'macro.pushed': '"{name}" をデバイスのオンボードマクロスロットに書き込みました。',
-  'macro.deviceSlot': '現在デバイスにあるマクロ',
   'macro.deviceSlot.hint':
     '現在デバイスに保存されている内容です。マクロを送信すると、そのスロットの内容が置き換わります。',
   'macro.libraryEmpty': '保存されたマクロはまだありません。',
   'macro.step.press': '押す',
   'macro.step.release': '離す',
   'macro.step.tap': 'タップ',
-  'macro.step.delayMs': '{ms} ms',
   'macro.search': 'キーを検索…',
   'macro.rawHex': '生の HID Usage (16進数)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     'キー操作を録音するか、ステップごとに組み立てます。ライブラリに保存してから、デバイスへ送るかボタンに割り当てます。',
-  'macro.selectPrompt': '左からマクロを選ぶか、新規作成してください。',
   'macro.save': '保存',
   'macro.revert': '元に戻す',
   'macro.unsaved': '未保存',
@@ -321,7 +287,6 @@ export const ja: Partial<Messages> = {
   'macro.delete.body':
     '「{name}」をライブラリから削除します。すでにデバイスに書き込まれたものはそのまま残ります。',
   'macro.repeat.hint': '1 回の押下でシーケンス全体を再生する回数です。',
-  'macro.rec.title': '録音',
   'macro.rec.focusHint':
     '録音中はこのウィンドウを前面に保ってください。Shark Deck は自分に届いた入力しか見えず、他のアプリへの入力は見えません。Win + Shift + S など、システムが自分で使うショートカットも届きません。それらは手順として追加してください。',
   'macro.rec.armed': '準備完了 — 任意のキーを押すと開始します。',
@@ -348,7 +313,6 @@ export const ja: Partial<Messages> = {
   'macro.steps.capacity': '{max} 中 {used} 使用',
   'macro.steps.over': 'このデバイスには長すぎます — 送信するには {n} 個減らしてください。',
   'macro.steps.near': 'ほぼ満杯です。',
-  'macro.step.hold': '長押し',
   'macro.step.holdMs': '長押し',
   'macro.step.action': '動作',
   'macro.step.unsupported': 'ポインターの移動はこのデバイスに保存できず、送信時に破棄されます。',
@@ -400,8 +364,6 @@ export const ja: Partial<Messages> = {
   'macro.step.delete.tip': 'このステップを削除します。',
   'macro.steps.capacity.tip':
     'デバイス内蔵のマクロ枠をどれだけ使うか。上限を超えた分は書き込み時に切り捨てられます。',
-  'macro.pushToDevice.tip':
-    'このマクロをデバイス内蔵の枠へ書き込み、そこにあったものを置き換えます。',
   'macro.pushToDevice.needSave':
     '先にマクロを保存してください — 書き込みは保存済みのライブラリ項目から行われます。',
   'macro.pushToDevice.needSteps': '先にステップを 1 つ以上追加してください。',
@@ -443,12 +405,9 @@ export const ja: Partial<Messages> = {
   'as.defaultHint': 'すべてのデバイスのフォールバック',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on} 個オン・{off} 個オフ',
-  'as.capture': '接続中のデバイスから新規モードを作成',
   'as.capture.hint':
     '接続中の各デバイスが現在使用しているスロットに、新しいモードを紐づけます。作成後は表の中で名前や紐づけを編集し、各スロットの内容はデバイス自身の設定画面で指定してください。',
-  'as.captureBtn': '新規モード',
   'as.newMode': '新規モード',
-  'as.capturing': '作成中…',
   'as.namePrompt': 'このモードの名前',
   'as.nameDefault': 'ゲーミング',
   'as.connectFirst': 'まずデバイスを接続してから、その現在の状態を基にモードを作成してください。',
@@ -463,7 +422,6 @@ export const ja: Partial<Messages> = {
   'as.manualPrompt': 'プロセス名 (例: {example})',
   'as.browse': '参照…',
   'as.scan': 'Steam と Epic のライブラリをスキャン',
-  'as.scanNow': '今すぐスキャン',
   'as.scanning': 'スキャン中…',
   'as.refreshRunning': '実行中のアプリを更新',
   'as.refreshing': '更新中…',
@@ -472,8 +430,6 @@ export const ja: Partial<Messages> = {
   'as.triggerEnableTip':
     '実行中の間、割り当てられたモードを自動的に有効にします。オフにすると、割り当てを保持したまま自動起動はしなくなります。',
   'as.dragReorder': 'ドラッグで並べ替え — リストの上にあるほど、同時一致時に優先されます。',
-  'as.assignedTriggers': 'ゲーム/アプリ',
-  'as.noAssigned': 'まだ何も追加されていません — 下でゲーム/アプリを追加してください。',
   'as.addBelow': '下にゲーム/アプリを追加すると、自動でモードが切り替わるようになります。',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -488,7 +444,6 @@ export const ja: Partial<Messages> = {
   'set.general': '一般',
   'set.appearance': '外観',
   'set.palette': 'カラーパレット',
-  'set.palette.hint': 'アプリ全体で使用するアクセントカラーです。',
   'set.palette.sharkCyan': 'シャークシアン',
   'set.palette.amber': 'サンセット',
   'set.palette.violet': 'バイオレット',
@@ -580,10 +535,7 @@ export const ja: Partial<Messages> = {
   'buttons.fire.times': '1押しあたりのクリック数',
   'buttons.fire.interval': '間隔 (ms)',
   'buttons.fire.hint': '0 クリック = 押している間くり返す。',
-  'buttons.macro.pick': 'マクロ',
   'buttons.macro.none': 'マクロがありません — マクロタブで作成してください',
-  'buttons.combo.title': 'コンボキー',
-  'buttons.combo.hint': '最大 3 キーを同時送信。',
   'buttons.unconfirmed':
     '* アクションバイトはハードウェア未確認 — 読み戻し確認付きで書き込みます。',
   'buttons.notVisible': 'この写真には写っていません — おおよその位置に表示しています。',
@@ -594,9 +546,7 @@ export const ja: Partial<Messages> = {
   'restore.factory': '工場出荷時に戻す',
   'restore.factoryConfirm':
     'マウスのすべての設定をメーカー既定値に戻します。最新のバックアップには影響しません。',
-  'restore.factorySent': 'リセットコマンドを送信しました。',
   'restore.saved': 'バックアップを保存しました ({n} ブロック)。',
-  'restore.restored': '復元しました ({s})。',
   'restore.restore': '復元',
   'restore.none': 'まだバックアップはありません。',
   'restore.restoring': '復元中 — スナップショットをデバイスに書き戻しています…',
@@ -616,7 +566,6 @@ export const ja: Partial<Messages> = {
   'perf.timeout': '戻るまでの時間',
   'dpidyn.title': 'DPIダイナミック感度',
   'dpidyn.hint': 'マウスが速く動くほど DPI を上げます。低速では細かい操作、高速では素早い移動。',
-  'dpidyn.mode': 'カーブ',
   'dpidyn.mode.classic': 'クラシック',
   'dpidyn.mode.natural': 'ナチュラル',
   'dpidyn.mode.jump': 'ジャンプ',
@@ -643,12 +592,9 @@ export const ja: Partial<Messages> = {
   'set.about.version': 'バージョン',
   'set.about.license':
     'オープンソース、GPL-3.0-or-later。完全にオフラインで動作し、Shark Deck がネットワーク通信を行うことは一切ありません。',
-  'set.appearance.moved':
-    'カラーパレットとテーマは、ウィンドウ上部のパレットボタンに移動しました。',
   'overlay.reason.exited': '{exe} が終了しました',
   'as.mode.current': 'モード: {name}',
   'as.mode.currentWith': 'モード: {name} — {exe}',
-  'as.mode.desktop': 'デスクトップ',
   'as.mode.active': '有効',
   'dev.colour': 'デバイスの色',
   'dev.colour.hint':
@@ -659,13 +605,11 @@ export const ja: Partial<Messages> = {
   'busy.profile': 'プロファイルを切り替え中',
   'busy.lighting': 'ライティングを適用中',
   'busy.keyboardOption': 'キーボード設定を保存中',
-  'remap.board': 'キーボード',
   'remap.reserved': '予約済み',
   'remap.remapped': 'リマップ済み',
   'remap.resetAll': 'すべてリセット',
   'remap.readFailed':
     'デバイスから現在の割り当てを読み取れませんでした。次に読み取りが成功したときに表示されます。',
-  'remap.assign': '{name} を割り当て',
   'remap.assign.empty': 'キー',
   'remap.pickKey': '上のキーボードでキーを選択して、割り当てを変更します。',
   'remap.thisKey': 'このキー',
@@ -684,21 +628,8 @@ export const ja: Partial<Messages> = {
   'remap.confirm.ok': 'リセットする',
   'act.view.keys': 'キー',
   'act.view.test': 'テスト',
-  'act.view.layouts': 'レイアウト',
-  'act.view.switches': 'スイッチ',
-  'act.groups.title': 'キーグループ',
-  'act.groups.tip':
-    '同じ設定を共有する、名前付きのキーの集まり。グループを選んでからキーボード上のキーをクリックして追加するか、キーをグループにドラッグします。',
   'act.groups.none':
     'まだグループはありません。キーボードを読み取ると表示されます。同じ設定を持つキーが 1 つのグループになります。',
-  'act.groups.add': '選択範囲から新規グループ',
-  'act.groups.addEmpty': '新規グループ',
-  'act.groups.defaultName': 'グループ {n}',
-  'act.groups.count': '{n} キー',
-  'act.groups.countOne': '1 キー',
-  'act.groups.delete': 'グループを削除',
-  'act.groups.adding': 'キーボード上のキーをクリックして {name} に追加します。',
-  'act.groups.done': '完了',
   'act.layouts.title': '保存したレイアウト',
   'act.layouts.tip': 'この PC に保存されたアクチュエーション設定。',
   'act.layouts.none': '保存したレイアウトはまだありません。',
@@ -719,30 +650,21 @@ export const ja: Partial<Messages> = {
     'スイッチを交換したら、変更したキーを選択し、取り付けたモデルを選んでください。キーボードはこれを使ってセンサーの値をミリメートルに換算します。',
   'act.sw.warn':
     'Attack Shark のハードウェアでは未確認です。このページの読み取りでは「スイッチ未割り当て」と「キーボードが無視している」を区別できないため、まず1キーだけ書き込み、読み返して確認してください。',
-  'act.sw.factory': '工場出荷時 (未設定)',
   'act.sw.pick': 'スイッチのモデル',
   'act.sw.apply': '選択した {n} キーに割り当て',
   'act.sw.applyOne': '選択した 1 キーに割り当て',
   'act.sw.selectFirst': '上のキーボードでキーを選択してから、取り付けたスイッチを選んでください。',
   'act.sw.recalibrate':
     'スイッチが変わると磁石も変わるため、キーボードを再キャリブレーションするまでストロークの数値は別の深さを示します。',
-  'act.sw.calibrate': '今すぐキャリブレーション',
   'act.sw.readFailed': 'キーボードがこの問い合わせに応答しませんでした。',
-  'act.sw.applyNone': '割り当て',
   'act.test.rate': '{n} サンプル/秒',
   'act.sel.all': 'すべて選択',
   'act.sel.none': '選択解除',
   'act.sel.count': '{n} 個選択中',
   'act.sw.selectHint':
     'クリック、Shift+クリック、またはドラッグで範囲を囲んでキーを選び、取り付けたスイッチを選んでください。',
-  'act.sw.unsupported':
-    'このキーボードのファームウェアはスイッチの割り当てを保存しないため、下のキーボードには標準スイッチが表示され、変更できません。',
-  'remap.factoryBound': '工場出荷時の Fn 割り当て',
-  'remap.firmware': 'キーボード側で処理',
   'remap.unbound': '割り当てなし',
   'act.groups.recolor': '色を変更',
-  'act.groups.addingHint':
-    'キーボード上のキーをクリックしてこのグループに移動します。終わったらもう一度グループをクリックしてください。',
   'act.groups.reading': 'キーボードを読み取り中…',
   'act.layouts.apply': '適用',
   'act.layouts.apply.tip':
@@ -764,11 +686,6 @@ export const ja: Partial<Messages> = {
   'profile.compare.tip':
     'すべてのプロファイルを読み取り、違いを表示します。デバイスを各プロファイルに順に切り替え、最後に元に戻します。',
   'profile.compare.reading': 'プロファイルを読み取り中',
-  'profile.compare.differs': '相違あり',
-  'profile.compare.none': '未設定',
-  'profile.compare.copyAll': 'すべてをこのプロファイルにコピー',
-  'profile.compare.copyOne': 'この設定だけをコピー',
-  'profile.compare.copyFrom': 'コピー元',
   'profile.compare.confirm': '{to} を {from} で上書きしますか？',
   'profile.compare.confirmOne': '{to} の {field} を {from} の値で上書きしますか？',
   'profile.compare.writing': 'プロファイルをコピー中',
@@ -786,15 +703,12 @@ export const ja: Partial<Messages> = {
   'pf.keyRemapFn': 'Fn レイヤー',
   'pf.magnetic': 'アクチュエーション',
   'pf.switchTypes': 'スイッチの種類',
-  'common.done': '完了',
   'profile.compare.between': '比較',
   'profile.compare.with': 'と',
   'profile.compare.diffKeys': '{n}/{total} キーが異なります',
   'profile.compare.diffButtons': '{n}/{total} ボタンが異なります',
   'profile.compare.diffStages': '{n}/{total} DPI ステージが異なります',
   'profile.compare.diffSettings': '{n} 件の設定が異なります',
-  'profile.compare.identical': '同一',
-  'profile.compare.unread': '読み取れませんでした',
   'profile.compare.colSetting': '設定',
   'profile.compare.colCopy': 'コピー',
   'profile.compare.copyFieldTo': '{field} を {from} から {to} にコピー',
@@ -827,7 +741,6 @@ export const ja: Partial<Messages> = {
   'light.perkey.rename': 'プリセット名を変更',
   'cfg.tab.general': '一般',
   'cfg.tab.general.desc': 'ポーリングレート、キー応答時間、Fn キーの配置。',
-  'profile.compare.colKey': 'キー',
   'remap.iso.tip':
     'ISO キーボードで Z の左にある追加キーです。AZERTY や QWERTZ 配列では < >、英国配列では \\ | を入力します。お使いのキーボードにはこのキーがないため、別のキーに割り当てて入力してください。',
   'remap.resetAll.tip': 'このレイヤーでリマップしたすべてのキーを工場出荷時の配列に戻します。',
@@ -1500,7 +1413,6 @@ export const ja: Partial<Messages> = {
   'support.topic.receiverLight': 'レシーバーのライト',
   'act.cal.handsOff':
     'しばらくキーボードに触れないでください。Shark Deck が設定をバックアップしたあと、キーボードが各キーの静止位置を学習します。',
-  'keyfn.macro': 'マクロ',
   'keyfn.macroN': 'マクロ {n}',
   'keypick.group.macro': 'マクロ',
   'keypick.macro.tip':
@@ -1524,10 +1436,6 @@ export const ja: Partial<Messages> = {
   'macro.deleteOnDevice.title': '{name} をデバイスから削除しますか？',
   'macro.deleteOnDevice.body':
     '割り当てたキーやボタンは、そのスロットに別のマクロが入るまで何もしません。',
-  'buttons.macro.oneSlot.title': 'このマウスのマクロを変更しますか？',
-  'buttons.macro.oneSlot.body':
-    'このマウスが保持できるマクロは 1 つで、ボタン {n} もそれを再生します。ボタン {n} も「{name}」を再生するようになります。',
-  'buttons.macro.oneSlot.ok': '変更する',
   'buttons.macro.full':
     'このマウスのマクロスロットはすべて別のマクロで埋まっています。「マクロ」で、このマクロを置き換えるスロットに書き込んでください。',
   'macro.switch.title': '先にこのマクロを保存しますか？',
@@ -1616,4 +1524,15 @@ export const ja: Partial<Messages> = {
   'rxLed.mode': 'ライトの表示',
   'rxLed.opt.lowBattery': 'バッテリー残量低下の警告のみ',
   'rxLed.mode.hint': 'レシーバーのライトが表示する内容。',
+  'macro.pushToDevice.tip.button':
+    'このマクロをマウスの「{slot}」に割り当てます。以後そのボタンは、今の動作の代わりにマクロを再生します。',
+  'macro.deviceSlot.hint.button':
+    '現在マウスにあるマクロです。それぞれ再生するボタンに入っています。「デバイスに送信」は選んだボタンに別のマクロを割り当てます。',
+  'macro.deleteOnDevice.tip.button':
+    'このマクロをボタンから外します。ボタンは出荷時の動作に戻ります。',
+  'macro.deleteOnDevice.body.button': '「{button}」は出荷時の動作に戻ります。',
+  'web.boot.failed':
+    'Shark Deck を起動できませんでした。ページを再読み込みして、もう一度お試しください。（{error}）',
+  'web.note.desktopOnly':
+    '次のマウスにはデスクトップ版アプリが必要です。ブラウザーからはまだ接続できません：{models}。',
 };

@@ -128,14 +128,14 @@ describe('resolveIdentity (what the firmware says)', () => {
     expect(Math.max(...fast.spec.pollRates!)).toBe(8000);
   });
 
-  it('gives a PAW3955 mouse its own DPI records and 15 macro slots', () => {
+  it('gives a PAW3955 mouse its own DPI records, and the V8’s 16 macro slots', () => {
     const d = resolveIdentity(
       { vid: 0x3554, pid: 0xf517 },
       { family: 'compx-hub', cid: 124, mid: 20, link: 5 },
     );
     expect(d.displayName).toBe('Attack Shark F1 AIR');
     expect(d.spec.dpi?.codec).toBe('paw3955');
-    expect(deviceUi(d).macroLimits?.slots).toBe(15);
+    expect(deviceUi(d).macroLimits?.slots).toBe(16);
     expect(deviceUi(ATTACK_SHARK_V8).macroLimits?.slots).toBe(16);
     // no coarser band on either: every UI step is a record the sensor stores
     expect(deviceUi(ATTACK_SHARK_V8).dpiRange?.coarseAbove).toBeUndefined();

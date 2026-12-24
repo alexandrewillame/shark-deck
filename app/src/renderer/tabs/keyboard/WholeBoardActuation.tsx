@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { EditableNumber, Panel, Row, Toggle } from '../../components/common';
 import { InfoLabel } from '../../components/InfoLabel';
 import { Gated } from '../../components/Gated';
@@ -20,14 +21,14 @@ import type { MagneticKeySettings } from '@shared/types/keyboard-settings';
 export function WholeBoardActuation({ device }: TabProps) {
   const t = useT();
   const R = travelRangesFor(device.ui.magnetic);
-  const { data, setData, loading, firstLoad } = useDeviceData<MagneticKeySettings[] | null>(
-    device.id,
-    sd.readMagnetic,
-    null,
-    [],
-    'magnetic',
-  );
-  const { queue, flush } = useAutoWrite(300, { deviceId: device.id });
+  const { data, setData, loading, firstLoad, refresh } = useDeviceData<
+    MagneticKeySettings[] | null
+  >(device.id, sd.readMagnetic, null, [], 'magnetic');
+  /** What the board holds: `null` for what is on screen, or the settings from
+   *  before a change that has yet to be sent — a second change made meanwhile
+   *  is sent with it. `'unsure'` once it did not take one. */
+  const board = useRef<MagneticKeySettings[] | 'unsure' | null>(null);
+  const { queue, flush } = useAutoWrite(300, { onRefused: refresh, deviceId: device.id });
 
   if (!loading && (data === null || data.length === 0)) {
     return (
@@ -47,10 +48,18 @@ export function WholeBoardActuation({ device }: TabProps) {
   };
 
   const set = (patch: Partial<MagneticKeySettings>) => {
-    const before = keys;
+    board.current ??= keys;
     const next = keys.map((k) => ({ ...k, ...patch }));
     setData(next);
-    queue(t('act.wholeBoard.title'), () => sd.setMagneticKeys(device.id, next, before));
+    queue(t('act.wholeBoard.title'), async () => {
+      // Told what the keys held, the driver sends only what changed.
+      const before = board.current;
+      board.current = 'unsure';
+      const known = before === 'unsure' || before === null ? undefined : before;
+      const r = await sd.setMagneticKeys(device.id, next, known);
+      if (r.ok && board.current === 'unsure') board.current = null;
+      return r;
+    });
   };
 
   const actuation = common('actuationMm', R.travel.default);

@@ -1,5 +1,6 @@
+import { KB_FN_DEFAULT_SLOTS } from '@shared/keyboard-fn-defaults';
 import { asKeyboardStores, macroSlotOf } from '@shared/keyboard-macro';
-import type { DeviceDescriptor } from '@shared/types/device';
+import type { ButtonMapEntry, DeviceDescriptor } from '@shared/types/device';
 import type {
   KeyboardOptions,
   KeyZoneBindings,
@@ -65,6 +66,12 @@ const SIM_FOREIGN_PID = 0xf5f6;
 /** How long a simulated pairing "takes" — long enough for the pane to show
  *  its in-progress state, short enough not to test the operator's patience. */
 const VIRTUAL_PAIR_MS = 4_000;
+
+/** What a mouse button does from the factory: its own click, else a DPI button's step, or its loop. */
+const factoryButton = (b: ButtonMapEntry): ButtonMapping =>
+  b.click === undefined
+    ? { actionKey: 'dpiSwitch', action: 0x02, param: b.dpi ?? 0x0100 }
+    : { actionKey: 'button', action: 0x01, param: b.click };
 
 /**
  * One descriptor per distinct device shape the app can render:
@@ -145,7 +152,6 @@ interface VirtualState {
   receiverLed: ReceiverLedSettings | null;
   dpiLed: DpiLedSettings | null;
   keyBindings: Record<'base' | 'fn', Record<number, KeyBinding>>;
-  fnLayer: Record<number, string>;
   /** Mod-tap / DKS zone bindings by slot — like the real driver's, a record of
    *  what was written rather than anything the board reports. */
   zoneBindings: KeyZoneBindings;
@@ -302,14 +308,13 @@ export class VirtualDriver extends Driver {
 
     const base: Record<number, KeyBinding> = {};
     const fn: Record<number, KeyBinding> = {};
-    const fnLayer: Record<number, string> = {};
     for (const k of keys) {
       // The Fn key holds the firmware's own Fn function, as a real board's does
       // (it is how manager.ts places a drawing's Fn key on its slot).
       const isFn = typeof k.code !== 'number' && /^fn$/i.test(k.label.trim());
       base[k.slot] = binding(k.slot, k.code ?? null, k.label, isFn ? [10, 1, 0, 0] : undefined);
-      fn[k.slot] = binding(k.slot, null, `Fn+${k.label}`);
-      fnLayer[k.slot] = `Fn+${k.label}`;
+      // The Fn layer as a board ships it (@shared/keyboard-fn-defaults).
+      fn[k.slot] = factoryFn(k.slot);
     }
 
     // A knob's turns and press hold its factory media keys, as a real board's do.
@@ -322,14 +327,12 @@ export class VirtualDriver extends Driver {
       ];
       for (const [slot, raw, label] of media) {
         base[slot] = { ...binding(slot, null, label, raw), kind: 'consumer' };
-        fn[slot] = binding(slot, null, `Fn+${label}`);
+        fn[slot] = factoryFn(slot);
       }
     }
 
     const buttons: Record<number, ButtonMapping> = {};
-    for (const b of spec.buttonMap ?? []) {
-      buttons[b.index] = { actionKey: 'button', action: 1, param: b.index + 1 };
-    }
+    for (const b of deviceUi(this.d).buttonMap ?? []) buttons[b.index] = factoryButton(b);
 
     return {
       activeProfile: 1,
@@ -399,7 +402,6 @@ export class VirtualDriver extends Driver {
         ? { effect: 1, brightness: 100, speed: 50, flagRaw: 1 }
         : null,
       keyBindings: { base, fn },
-      fnLayer,
       zoneBindings: {},
       macros: [],
       debounceMs: spec.debounceRange?.min ?? 5,
@@ -536,14 +538,15 @@ export class VirtualDriver extends Driver {
   override async readDpiLed(): Promise<DpiLedSettings | null> {
     return this.s.dpiLed;
   }
-  override async readFnLayer(): Promise<Record<number, string>> {
-    return this.s.fnLayer;
-  }
   override async readKeyBindings(layer: 'base' | 'fn'): Promise<Record<number, KeyBinding> | null> {
     return this.s.keyBindings[layer];
   }
   override async readMacros(): Promise<Macro[]> {
-    return this.s.macros;
+    // A mouse with a macro for each button has those its buttons play.
+    if (!deviceUi(this.d).macroLimits?.perButton) return this.s.macros;
+    return this.s.macros.filter(
+      (m) => this.s.buttons[macroSlotOf(m.id) ?? -1]?.actionKey === 'macro',
+    );
   }
   override async readDebounce(): Promise<number | null> {
     return this.s.debounceMs;
@@ -625,10 +628,6 @@ export class VirtualDriver extends Driver {
   override async setPower(v: PowerSettings): Promise<WriteResult> {
     this.s.power = { ...this.s.power, ...v };
     return this.ack('SET_POWER');
-  }
-  override async setButton(button: number, action: string): Promise<WriteResult> {
-    this.s.buttons[button] = { actionKey: action, action: 1, param: button };
-    return this.ack('SET_BUTTON', [button]);
   }
   override async setButtonMapping(button: number, mapping: ButtonMapping): Promise<WriteResult> {
     this.s.buttons[button] = { ...mapping };
@@ -761,7 +760,6 @@ export class VirtualDriver extends Driver {
     // key written here is "Media player" on the board, not its eight hex
     // digits, and a plain key is named rather than numbered.
     this.s.keyBindings[layer][index] = { ...decodeQuad(index, quad), provenance: 'unknown' };
-    if (layer === 'fn') this.s.fnLayer[index] = action;
     // A mod-tap key's remap is its tap (see CompxHeKeyboard.setKeyRemap).
     const entry = this.s.zoneBindings[index];
     if (layer === 'base' && isModTapEntry(entry)) {
@@ -771,20 +769,20 @@ export class VirtualDriver extends Driver {
     }
     return this.ack('SET_KEYMAP', [index]);
   }
-  override async saveMacro(m: Macro, slot?: number): Promise<WriteResult> {
+  override async saveMacro(m: Macro, slot = 0): Promise<WriteResult> {
     // A keyboard holds one macro the way its board stores it: no name, its
     // pauses held to what an event carries (shared/keyboard-macro.ts) — so the
     // demo shows under "On the device" what a real board would read back.
     if (this.d.kind === 'keyboard') {
-      // Push writes the slot it names (the first by default); the others keep
-      // what they hold. An empty macro empties its slot.
-      const id = `onboard-${slot ?? 0}`;
+      // Push writes the slot it names; the others keep what they hold. An
+      // empty macro empties its slot.
+      const id = `onboard-${slot}`;
       const rest = this.s.macros.filter((x) => x.id !== id);
       const own = m.steps.length
         ? [
             {
               id,
-              name: `Macro ${(slot ?? 0) + 1}`,
+              name: `Macro ${slot + 1}`,
               repeatCount: m.repeatCount,
               steps: asKeyboardStores(m.steps),
             },
@@ -795,28 +793,34 @@ export class VirtualDriver extends Driver {
       );
       return this.ack('SET_MACRO');
     }
-    // A mouse as its driver keeps them: the slot named, else the one holding
-    // a macro of this name, else the first empty one, under the name the mouse
-    // keeps (a V8 slot: 30 ASCII characters). A one-macro mouse: its one.
-    const slots = deviceUi(this.d).macroLimits?.slots ?? 1;
-    const name = slots > 1 ? v8MacroName(m.name) : m.name;
-    let target: number | null = slots > 1 ? (slot ?? null) : 0;
-    if (target === null) {
-      const held = this.s.macros.find((x) => x.id === m.id || x.name === name);
-      target = held ? macroSlotOf(held.id) : null;
+    const ui = deviceUi(this.d);
+    if (ui.macroLimits?.perButton) {
+      const b = ui.buttonMap?.find((x) => x.index === slot);
+      if (!b || b.locked) {
+        return { ok: false, verified: 'unverified', error: 'This button cannot play a macro.' };
+      }
+      this.s.buttons[b.index] = { actionKey: 'macro', action: 0x12, macroSlot: b.index };
+      const id = `onboard-${b.index}`;
+      this.s.macros = [...this.s.macros.filter((x) => x.id !== id), { ...m, id }].sort((x, y) =>
+        x.id.localeCompare(y.id, 'en', { numeric: true }),
+      );
+      return this.ack('SET_MACRO', [b.index]);
     }
-    const taken = new Set(this.s.macros.map((x) => macroSlotOf(x.id)));
-    for (let s = 0; s < slots && target === null; s++) if (!taken.has(s)) target = s;
-    if (target === null || target < 0 || target >= slots)
-      return { ok: false, verified: 'unverified', error: 'No free onboard macro slot' };
-    const id = `onboard-${target}`;
-    this.s.macros = [...this.s.macros.filter((x) => x.id !== id), { ...m, id, name }].sort((a, b) =>
+    // A Hub mouse, under the name its slot keeps: 30 ASCII characters.
+    if (slot < 0 || slot >= (ui.macroLimits?.slots ?? 0))
+      return { ok: false, verified: 'unverified', error: `macro slot out of range: ${slot + 1}` };
+    const id = `onboard-${slot}`;
+    const own = { ...m, id, name: v8MacroName(m.name) };
+    this.s.macros = [...this.s.macros.filter((x) => x.id !== id), own].sort((a, b) =>
       a.id.localeCompare(b.id, 'en', { numeric: true }),
     );
     return this.ack('SET_MACRO');
   }
   override async deleteMacro(id: string): Promise<WriteResult> {
     this.s.macros = this.s.macros.filter((x) => x.id !== id);
+    const ui = deviceUi(this.d);
+    const b = ui.macroLimits?.perButton && ui.buttonMap?.find((x) => x.index === macroSlotOf(id));
+    if (b) this.s.buttons[b.index] = factoryButton(b);
     return this.ack('DEL_MACRO');
   }
   override async restoreDefaults(): Promise<WriteResult> {
@@ -853,6 +857,12 @@ const HUES: [number, number, number][] = [
   [200, 80, 255],
   [255, 96, 176],
 ];
+
+/** What Fn and this key do from the factory. */
+const factoryFn = (slot: number): KeyBinding => ({
+  ...decodeQuad(slot, KB_FN_DEFAULT_SLOTS[slot]?.raw ?? [0, 0, 0, 0]),
+  provenance: 'unknown',
+});
 
 function binding(
   slot: number,

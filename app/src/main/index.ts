@@ -150,8 +150,21 @@ function trayIcon(): NativeImage {
   return img.resize({ width: 24, height: 24 });
 }
 
+/**
+ * Until startup reaches the main window, it cannot be opened: its page would
+ * call handlers nobody has registered yet, and startup would then make a
+ * second one beside it — Shark Deck opened twice in a row did both. Asked for
+ * meanwhile, it opens when startup gets there, even at a start at login.
+ */
+let starting = true;
+let wanted = false;
+
 /** Bring the main window to the front, creating it if it is gone. */
 function showMainWindow(): void {
+  if (starting) {
+    wanted = true;
+    return;
+  }
   const w = getWindow();
   if (w) {
     if (w.isMinimized()) w.restore();
@@ -552,7 +565,8 @@ async function bootstrap(): Promise<void> {
   // looking (see RELEASE_AFTER_MS). With no tray, the window is the only way
   // in, so it is made and shown whatever the start.
   await createTray();
-  if (launchedHidden() && trayReady) {
+  starting = false;
+  if (launchedHidden() && trayReady && !wanted) {
     switcher.setWindowVisible(false);
     deviceManager.setWindowVisible(false);
   } else {
@@ -612,7 +626,13 @@ if (!app.requestSingleInstanceLock()) {
     if (app.isReady()) showMainWindow();
   });
 
-  void app.whenReady().then(bootstrap).catch(reportFatalBootstrap);
+  void app
+    .whenReady()
+    .then(bootstrap)
+    .catch((err) => {
+      starting = false;
+      reportFatalBootstrap(err);
+    });
 
   app.on('window-all-closed', () => {
     // Stay alive in the tray; explicit Quit ends the process. But with NO tray

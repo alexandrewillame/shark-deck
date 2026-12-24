@@ -594,6 +594,15 @@ No separate commit command follows: the vendor reads all six `GET_USERPIC`
 chunks, writes the seven `SET_USERPIC` chunks, and moves straight on to
 `SET_LEDPARAM`.
 
+**The board then saves the picture, and must be left to.** It says so on
+interface 1 — `05 0f 01` when it starts, `05 0f` when it is done, 110–116 ms
+after the last chunk (R98 HE recording, 2026-11-21). Meanwhile `GET_USERPIC`
+and `GET_LEDPARAM` hand our own query back, which for the effect reads as Off
+at no brightness. A calibration's `1c 00` is saved the same way (107 ms; the
+vendor waits 229 ms before `1e 01`), and picture chunks sent into that save
+were lost: seen on an R98 HE, 2026-12-23. The driver waits both out
+(`USERPIC_SAVE_MS`, `CAL_SAVE_MS`).
+
 The vendor's captured frames are 67 bytes because `iot_driver` pads them; only
 bytes 0..64 are meaningful, so a 65-byte report carries the declared 56-byte
 payload exactly.

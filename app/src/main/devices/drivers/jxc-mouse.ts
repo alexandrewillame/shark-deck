@@ -196,9 +196,9 @@ export class JxcMouse extends Driver {
     });
   }
 
-  override async readPower(): Promise<PowerSettings> {
+  override async readPower(): Promise<PowerSettings | null> {
     const r = await this.read('GET_SLEEP', [await this.profile()]);
-    if (!r) return { sleepTimerSec: 0, never: true };
+    if (!r) return null;
     const s = ((r[8] ?? 0) << 8) | (r[9] ?? 0); // big-endian
     return s === SLEEP_NEVER
       ? { sleepTimerSec: 0, never: true }
@@ -395,9 +395,12 @@ export class JxcMouse extends Driver {
       }
       if (!block?.dpi) continue;
       const at = (k: string, i: number) => fromHex(block[k] ?? '')[i];
-      const switched = await this.setActiveProfile(pp);
-      if (!switched.ok) {
-        results.push(switched);
+      if (!(await this.goToProfile(pp))) {
+        results.push({
+          ok: false,
+          verified: 'unverified',
+          error: `could not select profile ${pp}`,
+        });
         continue;
       }
       const dpi = fromHex(block.dpi);
@@ -433,7 +436,7 @@ export class JxcMouse extends Driver {
       const stage = at('GET_ACTIVE_STAGE', 8);
       if (stage) results.push(await this.setActiveDpiStage(stage - 1));
     }
-    if (original) await this.setActiveProfile(original);
+    if (original) await this.returnToProfile(original);
     if (!results.length) return this.notSupported('Backup restore');
     return kbWorst(results);
   }

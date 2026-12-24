@@ -1,4 +1,4 @@
-import { type MutableRefObject, useEffect, useRef, useState } from 'react';
+import { memo, type MutableRefObject, useEffect, useRef, useState } from 'react';
 import type { KeyLayoutEntry } from '@shared/types/keys';
 import type { PerKeyColor, PerKeyLightingPreset } from '@shared/types/lighting';
 import { KB_LIGHT_STEPS } from '@shared/lighting';
@@ -485,9 +485,10 @@ function ToolButton({
  * `u` goes through KeyboardMap's own `keyU` prop. It used to be set as a CSS
  * variable on this wrapper, which never took effect: KeyboardMap sets
  * `--kb-u` inline on the board element itself, and that wins over an
- * inherited value.
+ * inherited value. Memoised: the pane around it renders with every key the
+ * brush crosses.
  */
-export function PresetBoard({
+export const PresetBoard = memo(function PresetBoard({
   layout,
   colors,
   u,
@@ -517,4 +518,4 @@ export function PresetBoard({
       />
     </span>
   );
-}
+});

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveDevice } from '@shared/types/live';
 import { sdMock } from '../../../../test/lib/sdStub';
+import { deviceCacheKey, peekDeviceCache, putDeviceCache } from '../../state/deviceCache';
 import { useStore } from '../../state/store';
 import { RestoreSection } from './RestoreSection';
 
@@ -53,6 +54,16 @@ describe('RestoreSection: backups as files', () => {
       ),
     );
     expect(clicked).toEqual([]);
+  });
+
+  it('has every tab read the device again after a restore, whatever came of it', async () => {
+    const key = deviceCacheKey('kb', 'sensor');
+    putDeviceCache(key, 'from before');
+    sdMock.restoreBackup.mockResolvedValue({ ok: false, verified: 'unverified', error: 'half' });
+    render(<RestoreSection device={device} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    await vi.waitFor(() => expect(peekDeviceCache(key).hit).toBe(false));
+    expect(sdMock.restoreBackup).toHaveBeenCalledWith('kb', BACKUP.file);
   });
 
   it('imports a picked file as one of this device’s backups, and lists it', async () => {

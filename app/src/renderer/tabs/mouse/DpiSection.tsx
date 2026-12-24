@@ -13,6 +13,7 @@ import {
 } from '../common';
 import { useT } from '../../state/i18n';
 import { Gated } from '../../components/Gated';
+import { NumberField } from '../../components/NumberField';
 import { hexToRgb, rgbToHex } from '../../colorUtil';
 import { ColorPickerField } from '../../components/ColorPickerField';
 import { InfoLabel } from '../../components/InfoLabel';
@@ -38,8 +39,10 @@ export function DpiSection({ device }: TabProps) {
   const {
     data: rawStages,
     setData,
+    setLocal,
     loading,
     firstLoad,
+    refresh,
   } = useDeviceData<DpiStage[] | null>(device.id, sd.readDpiStages, null, [], 'dpiStages');
   // Defensive clamp on top of the driver's own (see compx-mouse-8k.ts's
   // readDpiStages) — a stale read can never show, add to, or write back more
@@ -52,19 +55,22 @@ export function DpiSection({ device }: TabProps) {
     () => (rawStages ? rawStages.slice(0, maxStages) : rawStages),
     [rawStages, maxStages],
   );
-  const { queue, flush, commit } = useAutoWrite(250, { deviceId: device.id });
-
   // Which stage is actually applied to the mouse right now — distinct from
   // `active` below (that's hover/focus highlight only). Read once per
   // device; kept in sync locally on every click so the highlight moves
   // immediately instead of waiting on a re-read.
-  const { data: selected, setData: setSelected } = useDeviceData<number | null>(
-    device.id,
-    sd.readActiveDpiStage,
-    null,
-    [],
-    'activeDpiStage',
-  );
+  const {
+    data: selected,
+    setData: setSelected,
+    refresh: refreshSelected,
+  } = useDeviceData<number | null>(device.id, sd.readActiveDpiStage, null, [], 'activeDpiStage');
+  const { queue, flush, commit } = useAutoWrite(250, {
+    deviceId: device.id,
+    onRefused: () => {
+      refresh();
+      refreshSelected();
+    },
+  });
   // The mouse's own DPI button moves the active stage with no app involvement.
   // `device.activeDpiStage` is the manager's live poll of it (see
   // setLiveWatch); this adopts it into the highlight above without a re-read,
@@ -114,12 +120,10 @@ export function DpiSection({ device }: TabProps) {
     setData(next);
     write(next, debounced);
   };
-  /** Local-only update — no device write. Used by the DPI text field while the
-   *  user is still typing, so a half-typed "1" (or an empty box, `Number('')`
-   *  = 0) never reaches the hardware; the snap-and-write happens on blur/Enter. */
+  /** Local-only update — no device write: the DPI box while it is typed in. */
   const patchLocal = (i: number, p: Partial<DpiStage>) => {
     if (!stages) return;
-    setData(stages.map((x, j) => (j === i ? { ...x, ...p } : x)));
+    setLocal(stages.map((x, j) => (j === i ? { ...x, ...p } : x)));
   };
   const addStage = () => {
     if (!stages || stages.length >= maxStages) return;
@@ -138,21 +142,21 @@ export function DpiSection({ device }: TabProps) {
   const removeStage = (i: number) => {
     if (!stages || stages.length <= MIN_STAGES) return;
     const filtered = stages.filter((_, j) => j !== i).map((s, j) => ({ ...s, index: j }));
-    // Removing a stage shifts every later stage's index down by one — keep
-    // `selected` pointing at the same physical stage, or (if the removed
-    // stage was itself the active one) fall back to the nearest remaining
-    // stage and tell the device so, since its old slot no longer exists.
-    const removedWasSelected = selected === i;
-    const shifted =
-      selected === null ? 0 : removedWasSelected ? i : selected > i ? selected - 1 : selected;
-    const clamped = Math.min(Math.max(0, shifted), filtered.length - 1);
     setData(filtered);
     write(filtered);
-    if (selected !== null) {
-      if (clamped !== selected) setSelected(clamped);
-      if (removedWasSelected)
-        commit(t('dpi.active'), () => sd.setActiveDpiStage(device.id, clamped));
+    if (selected === null) return;
+    // Every stage after the removed one moves down a place. The mouse goes on
+    // with the number it was on, or the last one left: right for the stages
+    // before the removed one and for that one itself, whose neighbour takes
+    // its place — but a stage after it is now a number lower, and unless it is
+    // told so the mouse changes DPI.
+    const lands = Math.min(selected, filtered.length - 1);
+    const same = selected > i ? selected - 1 : lands;
+    if (same !== selected) {
+      setSelected(same);
+      noteStage(same);
     }
+    if (same !== lands) commit(t('dpi.active'), () => sd.setActiveDpiStage(device.id, same));
   };
 
   // Which stage's tick is hovered/focused — its tick *and* its ID label and
@@ -508,27 +512,17 @@ export function DpiSection({ device }: TabProps) {
                   </Tooltip>
                 }
               >
-                <input
-                  type="number"
+                <NumberField
                   className="mono"
                   style={{ width: 90 }}
                   min={rng.min}
                   max={rng.max}
                   step={rng.step}
                   value={s.dpi}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isFinite(n)) patchLocal(i, { dpi: n });
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                  }}
-                  onBlur={() => {
-                    // Snap into [min,max] on the step grid and write once —
-                    // the field never writes a raw keystroke to the device,
-                    // so this is where the edit actually reaches hardware.
-                    patch(i, { dpi: snapDpi(s.dpi, rng) });
-                  }}
+                  onInput={(dpi) => patchLocal(i, { dpi })}
+                  // Leaving the box writes, once and on the step grid: no raw
+                  // keystroke goes to the mouse.
+                  onCommit={(dpi) => patch(i, { dpi: snapDpi(dpi, rng) })}
                 />
                 <span style={{ color: 'var(--text-mut)', fontSize: 12 }}>DPI</span>
                 {/* Only a model whose DPI indicator shows a colour per
@@ -537,7 +531,7 @@ export function DpiSection({ device }: TabProps) {
                   <Tooltip text={t('common.colour')}>
                     <ColorPickerField
                       value={rgbToHex(s.color)}
-                      onChange={(hex) => patch(i, { color: hexToRgb(hex) })}
+                      onChange={(hex) => patch(i, { color: hexToRgb(hex) }, true)}
                     />
                   </Tooltip>
                 </Gated>

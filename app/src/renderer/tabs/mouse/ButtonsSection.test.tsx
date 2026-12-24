@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Macro } from '@shared/types/macros';
 import type { ButtonMapping } from '@shared/types/mouse-settings';
@@ -12,7 +12,7 @@ import { ButtonsSection } from './ButtonsSection';
 /**
  * A macro given to a mouse button: the slot written is the slot the button
  * plays, the picker says which macro a button plays as read back, and a mouse
- * holding one macro asks before a second button changes it.
+ * that keeps a macro for each button is given the two in one write.
  */
 const model = (id: string) => [...CATALOG, ...bekenMouseRoster()].find((d) => d.model === id)!;
 const steps: Macro['steps'] = [
@@ -95,6 +95,68 @@ describe('ButtonsSection macros', () => {
     );
   });
 
+  // The slot has no place for the count, so the button carries it.
+  it('has the button run the macro as often as it says', async () => {
+    sdMock.listMacroLibrary!.mockResolvedValue([{ ...macro('lib-a', 'Alpha'), repeatCount: 5 }]);
+    sdMock.readMacros!.mockResolvedValue([
+      { ...macro('', 'Other'), id: 'onboard-2', repeatCount: 3 },
+    ]);
+    await open('attack-shark-v8', { 3: { ...MACRO }, 4: { ...MACRO } });
+    fireEvent.change(picker(4), { target: { value: 'lib-a' } });
+    await settle();
+    expect(sdMock.setButtonMapping).toHaveBeenLastCalledWith(
+      'm',
+      3,
+      expect.objectContaining({ macroSlot: 0, macroRepeat: 5 }),
+    );
+    fireEvent.change(picker(5), { target: { value: 'onboard-2' } });
+    await settle();
+    expect(sdMock.setButtonMapping).toHaveBeenLastCalledWith(
+      'm',
+      4,
+      expect.objectContaining({ macroSlot: 2, macroRepeat: 3 }),
+    );
+  });
+
+  // "Multimedia" went out with nothing to send in it, and the list showed its
+  // first entry all the same.
+  it('starts "Multimedia" on the entry its list shows', async () => {
+    sdMock.listMacroLibrary!.mockResolvedValue([]);
+    sdMock.readMacros!.mockResolvedValue([]);
+    await open('attack-shark-v8', {});
+    const row = document.querySelectorAll('.btn-row:not(.btn-row-head)')[3]!;
+    fireEvent.change(row.querySelector('.btn-row-action select')!, {
+      target: { value: 'multimedia' },
+    });
+    await settle();
+    expect(picker(4).selectedOptions[0]!.textContent).toBe('Previous Track');
+    expect(sdMock.setButtonMapping).toHaveBeenLastCalledWith(
+      'm',
+      3,
+      expect.objectContaining({ actionKey: 'multimedia', multimedia: 0xb6 }),
+    );
+  });
+
+  it('holds rapid fire to what the mouse takes, and sends a typed value once', async () => {
+    sdMock.listMacroLibrary!.mockResolvedValue([]);
+    sdMock.readMacros!.mockResolvedValue([]);
+    const fire = { times: 3, interval: 50 };
+    await open('attack-shark-v8', { 3: { actionKey: 'firepower', action: 4, fire } });
+    const [times, interval] = document.querySelectorAll('.btn-row-fire input');
+    for (const text of ['', '5', '50', '500']) {
+      fireEvent.change(interval!, { target: { value: text } });
+    }
+    fireEvent.blur(interval!);
+    await settle();
+    fireEvent.change(times!, { target: { value: '9' } });
+    fireEvent.blur(times!);
+    await settle();
+    expect(sdMock.setButtonMapping!.mock.calls.map((c) => (c[2] as ButtonMapping).fire)).toEqual([
+      { times: 3, interval: 255 },
+      { times: 3, interval: 255 },
+    ]);
+  });
+
   it('writes nothing when every slot holds another macro', async () => {
     sdMock.listMacroLibrary!.mockResolvedValue([macro('lib-new', 'New')]);
     sdMock.readMacros!.mockResolvedValue(
@@ -168,26 +230,83 @@ describe('ButtonsSection macros', () => {
     expect(sent()).toEqual([5, expect.objectContaining({ actionKey: 'button', param: 0x0100 })]);
   });
 
-  it('asks before a mouse holding one macro plays another on every button', async () => {
+  it('starts "DPI switch" on the step of a DPI button, and on the loop everywhere else', async () => {
+    sdMock.listMacroLibrary!.mockResolvedValue([]);
+    sdMock.readMacros!.mockResolvedValue([]);
+    const off: ButtonMapping = { actionKey: 'disable', action: 0 };
+    await open('attack-shark-x6', { 1: off, 5: off, 6: off });
+    const start = async (n: number) => {
+      const row = document.querySelectorAll('.btn-row:not(.btn-row-head)')[n - 1]!;
+      const action = row.querySelector<HTMLSelectElement>('.btn-row-action select')!;
+      fireEvent.change(action, { target: { value: 'dpiSwitch' } });
+      await settle();
+      return sdMock.setButtonMapping!.mock.lastCall!.slice(1);
+    };
+    const dpi = (param: number) => ({ actionKey: 'dpiSwitch', action: 2, param });
+    // The right button's own click is 0x0200, which here would be "DPI +".
+    expect(await start(2)).toEqual([1, dpi(0x0100)]);
+    expect(await start(6)).toEqual([5, dpi(0x0200)]);
+    expect(await start(7)).toEqual([6, dpi(0x0300)]);
+  });
+
+  it('gives a Beken mouse’s button its own macro in one write, no other button’s changed', async () => {
     sdMock.listMacroLibrary!.mockResolvedValue([macro('lib-a', 'Alpha'), macro('lib-b', 'Beta')]);
-    sdMock.readMacros!.mockResolvedValue([{ ...macro('', 'Alpha'), id: 'onboard-0' }]);
+    sdMock.readMacros!.mockResolvedValue([
+      { ...macro('', 'Alpha'), id: 'onboard-3' },
+      { ...macro('', 'Deleted since'), id: 'onboard-4' },
+    ]);
     await open('attack-shark-x8-pro', {
-      3: { ...MACRO, macroSlot: 0 },
-      4: { ...MACRO, macroSlot: 0 },
+      2: { actionKey: 'button', action: 1, param: 0x0400 },
+      3: { ...MACRO, macroSlot: 3 },
+      4: { ...MACRO, macroSlot: 4 },
     });
-    // Read back as "plays its macro", named by the library macro it is.
+    // Read back as "plays its macro", named by the library macro it is; one
+    // with no library copy is offered on its own button only.
     expect(picker(4).value).toBe('lib-a');
+    expect(picker(5).value).toBe('onboard-4');
+    expect([...picker(4).options].map((o) => o.textContent)).toEqual(['Alpha', 'Beta']);
 
     fireEvent.change(picker(5), { target: { value: 'lib-b' } });
-    expect(screen.getByText('Change the macro on this mouse?')).toBeTruthy();
-    expect(sdMock.pushMacroToDevice).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Change it'));
     await settle();
-    expect(sdMock.pushMacroToDevice).toHaveBeenCalledWith('m', 'lib-b', undefined);
-    expect(sdMock.setButtonMapping).toHaveBeenCalledWith(
-      'm',
-      4,
-      expect.objectContaining({ macroId: 'lib-b', macroSlot: 0 }),
-    );
+    expect(sdMock.pushMacroToDevice!.mock.calls).toEqual([['m', 'lib-b', 4]]);
+    // The driver points the button at it: nothing else to send.
+    expect(sdMock.setButtonMapping).not.toHaveBeenCalled();
+    expect([picker(4).value, picker(5).value]).toEqual(['lib-a', 'lib-b']);
+  });
+
+  it('puts the button back to what the mouse has when the macro did not arrive', async () => {
+    sdMock.listMacroLibrary!.mockResolvedValue([macro('lib-a', 'Alpha'), macro('lib-b', 'Beta')]);
+    sdMock.readMacros!.mockResolvedValue([{ ...macro('', 'Alpha'), id: 'onboard-3' }]);
+    await open('attack-shark-x11-se', { 3: { ...MACRO, macroSlot: 3 } });
+    sdMock.pushMacroToDevice!.mockResolvedValue({
+      ok: false,
+      verified: 'unverified',
+      error: 'The mouse did not confirm the macro',
+    });
+    fireEvent.change(picker(4), { target: { value: 'lib-b' } });
+    await settle();
+    expect(picker(4).value).toBe('lib-a');
+  });
+
+  it('sends nothing for "Macro" until a macro is picked', async () => {
+    sdMock.listMacroLibrary!.mockResolvedValue([macro('lib-a', 'Alpha')]);
+    sdMock.readMacros!.mockResolvedValue([]);
+    for (const [i, id] of ['attack-shark-v8', 'attack-shark-x11-se'].entries()) {
+      clearDeviceCache();
+      document.body.innerHTML = '';
+      await open(id, {});
+      const action = document
+        .querySelectorAll('.btn-row:not(.btn-row-head)')[3]!
+        .querySelector<HTMLSelectElement>('.btn-row-action select')!;
+      fireEvent.change(action, { target: { value: 'macro' } });
+      await settle();
+      expect(picker(4).value).toBe('');
+      expect(sdMock.setButtonMapping).not.toHaveBeenCalled();
+      expect(sdMock.pushMacroToDevice).toHaveBeenCalledTimes(i);
+      fireEvent.change(picker(4), { target: { value: 'lib-a' } });
+      await settle();
+      expect(sdMock.pushMacroToDevice).toHaveBeenLastCalledWith('m', 'lib-a', i ? 3 : 0);
+      sdMock.setButtonMapping!.mockClear();
+    }
   });
 });

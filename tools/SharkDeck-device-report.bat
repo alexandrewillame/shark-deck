@@ -723,15 +723,35 @@ public static class SdShot {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
 
     public static void DpiAware() { try { SetProcessDPIAware(); } catch (Exception) { } }
 
-    static List<IntPtr> WindowsOf(uint pid) {
+    /** The window under the dialogs a window may be: itself, if it is none. */
+    static IntPtr OwnerOf(IntPtr h) {
+        for (IntPtr up; (up = GetWindow(h, 4)) != IntPtr.Zero; ) h = up; // GW_OWNER
+        return h;
+    }
+
+    /** The one window to picture (with its dialogs), when its program is a
+     *  browser: every site open in it is a window of the same program. Zero for
+     *  the vendor's own app, whose windows are all the official software's. */
+    public static IntPtr OnlyWindow(IntPtr h) {
+        h = OwnerOf(h);
+        StringBuilder kind = new StringBuilder(64);
+        GetClassName(h, kind, 64);
+        string k = kind.ToString();
+        return k.StartsWith("Chrome_WidgetWin", StringComparison.Ordinal) || k == "MozillaWindowClass" || k == "ApplicationFrameWindow" || k == "IEFrame" ? h : IntPtr.Zero;
+    }
+
+    static List<IntPtr> WindowsOf(uint pid, IntPtr only) {
         List<IntPtr> list = new List<IntPtr>();
         EnumWindows(delegate (IntPtr h, IntPtr l) {
             uint p; GetWindowThreadProcessId(h, out p);
             if (p != pid || !IsWindowVisible(h) || IsIconic(h)) return true;
+            if (only != IntPtr.Zero && OwnerOf(h) != only) return true;
             int cloaked = 0;
             try { DwmGetWindowAttribute(h, 14, out cloaked, 4); } catch (Exception) { }
             if (cloaked != 0) return true;
@@ -743,10 +763,10 @@ public static class SdShot {
         return list;
     }
 
-    public static List<string> Capture(uint pid, string dir, string stem, Dictionary<IntPtr, ulong> last) {
+    public static List<string> Capture(uint pid, IntPtr only, string dir, string stem, Dictionary<IntPtr, ulong> last) {
         List<string> files = new List<string>();
         int k = 0;
-        foreach (IntPtr h in WindowsOf(pid)) {
+        foreach (IntPtr h in WindowsOf(pid, only)) {
             RECT r;
             if (!GetWindowRect(h, out r)) continue;
             int w = r.R - r.L, hh = r.B - r.T;
@@ -774,9 +794,9 @@ public static class SdShot {
 
     /** The biggest window of a program, as a picture held in memory: what the
      *  owner is asked about before any picture is saved. Null if it has none. */
-    public static Bitmap Snapshot(uint pid) {
+    public static Bitmap Snapshot(uint pid, IntPtr only) {
         IntPtr best = IntPtr.Zero; long area = 0; RECT br = new RECT();
-        foreach (IntPtr h in WindowsOf(pid)) {
+        foreach (IntPtr h in WindowsOf(pid, only)) {
             RECT r;
             if (!GetWindowRect(h, out r)) continue;
             long a = (long)(r.R - r.L) * (r.B - r.T);
@@ -961,8 +981,9 @@ public class SdWizard : Form {
     public bool Keyboard;
     /** Where each group's settings usually are, by group name; shown under the step. */
     public readonly Dictionary<string, string> Where = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    uint softwarePid; bool picking = true, closing;
-    uint candidatePid; string candidateName = "", candidateTitle = "";
+    // What is pictured, and what may be: a program, or the one window of a browser.
+    uint softwarePid; IntPtr softwareOnly; bool picking = true, closing;
+    uint candidatePid; IntPtr candidateOnly; string candidateName = "", candidateTitle = "";
     /** The recorders whose counts the window shows. */
     public SdRecorder[] Recorders = new SdRecorder[0];
     long SentAll { get { long n = 0; foreach (SdRecorder r in Recorders) n += r.Sent; return n; } }
@@ -1530,8 +1551,9 @@ public class SdWizard : Form {
             string name = Process.GetProcessById((int)pid).ProcessName;
             if (Array.IndexOf(NotTheSoftware, name.ToLowerInvariant()) >= 0) return;
             StringBuilder title = new StringBuilder(256); GetWindowText(fg, title, 256);
-            if (pid == candidatePid && title.ToString() == candidateTitle) return;
-            candidatePid = pid; candidateName = name; candidateTitle = title.ToString();
+            IntPtr only = SdShot.OnlyWindow(fg);
+            if (pid == candidatePid && only == candidateOnly && title.ToString() == candidateTitle) return;
+            candidatePid = pid; candidateOnly = only; candidateName = name; candidateTitle = title.ToString();
             UpdateStatus();
         } catch (Exception) { }
     }
@@ -1539,8 +1561,8 @@ public class SdWizard : Form {
     /** Whether the window last clicked is the official software: asked with a
      *  picture of it, and only then pictured at each step. */
     bool ConfirmCandidate() {
-        if (!AskIsSoftware(candidatePid, candidateName, candidateTitle)) { candidatePid = 0; return false; }
-        softwarePid = candidatePid; SoftwareName = candidateName; SoftwareTitle = candidateTitle;
+        if (!AskIsSoftware(candidatePid, candidateOnly, candidateName, candidateTitle)) { candidatePid = 0; return false; }
+        softwarePid = candidatePid; softwareOnly = candidateOnly; SoftwareName = candidateName; SoftwareTitle = candidateTitle;
         SoftwarePath = ImagePath(candidatePid); picking = false;
         UpdateStatus();
         return true;
@@ -1548,9 +1570,9 @@ public class SdWizard : Form {
 
     /** The question, with the picture that would be taken: a window's name says
      *  little. The picture is only shown here, never saved. */
-    bool AskIsSoftware(uint pid, string name, string windowTitle) {
+    bool AskIsSoftware(uint pid, IntPtr only, string name, string windowTitle) {
         Bitmap shot = null;
-        try { shot = SdShot.Snapshot(pid); } catch (Exception) { }
+        try { shot = SdShot.Snapshot(pid, only); } catch (Exception) { }
         using (Form f = new Form()) {
             f.AutoScaleDimensions = new SizeF(96F, 96F); f.AutoScaleMode = AutoScaleMode.Dpi;
             f.Text = Text; f.Font = Font; f.BackColor = Color.White;
@@ -1583,7 +1605,7 @@ public class SdWizard : Form {
         candidatePid = 0; picking = true;
         UpdateStatus();
         MessageBox.Show(this, "Click once on the official software's window, then click OK here.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-        if (candidatePid != 0 && candidatePid != softwarePid) ConfirmCandidate();
+        if (candidatePid != 0 && (candidatePid != softwarePid || candidateOnly != softwareOnly)) ConfirmCandidate();
         candidatePid = 0;
         picking = softwarePid == 0 && index < steps.Count && Has(steps[index], "window");
         UpdateStatus();
@@ -1667,7 +1689,7 @@ public class SdWizard : Form {
         foreach (char c in s.Id) stem.Append(char.IsLetterOrDigit(c) || c == '.' || c == '-' ? c : '_');
         if (Has(s, "repeat")) stem.Append("-" + (attemptNo + 1));
         try {
-            foreach (string f in SdShot.Capture(softwarePid, shotsDir, stem.ToString(), lastShot)) {
+            foreach (string f in SdShot.Capture(softwarePid, softwareOnly, shotsDir, stem.ToString(), lastShot)) {
                 files.Add("screens/" + Path.GetFileName(f));
                 shotCount++;
             }
@@ -1896,6 +1918,19 @@ function IsAdmin {
 
 function SaveText([string]$path, [string[]]$lines) {
     [IO.File]::WriteAllText($path, ($lines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# The report: readable on top, exact underneath.
+function SaveReport($report, [string[]]$readable, [string]$file) {
+    $exact = $report | ConvertTo-Json -Depth 12 -Compress
+    SaveText $file (@($readable) + @('', '----- For the Shark Deck maintainer: keep everything below exactly as it is -----', $exact))
+}
+
+# The report on its own, for want of a recording to carry it.
+function SaveReportAlone($report, [string[]]$readable, [string]$file) {
+    SaveReport $report $readable $file
+    Say ''
+    Say "  Report saved: $file" Green
 }
 
 # ---- Recording ---------------------------------------------------------------------
@@ -2609,7 +2644,7 @@ function ResumeRecording([bool]$asked) {
         if ($a -match '^\s*[nN]') { ClearResume; return $false }
     }
     # The recording window clears what is saved once USBPcap is listening.
-    [void](StartRecording $state)
+    if ((StartRecording $state) -ne 'started') { SaveReportAlone $state.report $state.readable $state.reportFile }
     return $true
 }
 
@@ -2660,6 +2695,13 @@ function Pack([string]$dir, [string]$zip) {
     [IO.Compression.ZipFile]::CreateFromDirectory($dir, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 }
 
+# A recording that cannot go on: the report it would have carried is saved on
+# its own, before the owner closes the window.
+function GiveUp($state) {
+    SaveReportAlone $state.report $state.readable $state.reportFile
+    [void](Read-Host '  Press Enter to close')
+}
+
 # The second half, in the window Windows opened with administrator rights.
 function RecordingPhase([string]$token) {
     $host.UI.RawUI.WindowTitle = 'Shark Deck - recording'
@@ -2669,25 +2711,25 @@ function RecordingPhase([string]$token) {
     Say ''
     Say '  Shark Deck - recording' Cyan
     Say '  ======================' Cyan
-    if (-not (IsAdmin)) { Say '  This part needs administrator rights.' Red; [void](Read-Host '  Press Enter to close'); return }
+    if (-not (IsAdmin)) { Say '  This part needs administrator rights.' Red; GiveUp $state; return }
 
     $pcapCmd = FindUsbPcap
     $hubs = @(UsbPcapHubs $pcapCmd)
     if ($hubs.Count -eq 0) {
         # Not listening yet: say why, and restart for it when that is the cure.
         $trouble = UsbPcapTrouble
-        if ($trouble -ne 'restart') { ExplainUsbPcap $trouble }
-        else {
-            $load = UsbPcapLoadCheck
-            if (-not $load.loads) { SayRefused ([pscustomobject]@{ checked = $true; removed = $false; why = $load.why }) }
-            else {
-                SaveResume $state
-                RegisterResumeTask ''
-                Say ''
-                Say '  USBPcap is installed, but the computer has not restarted (fully) since.' White
-                RestartForUsbPcap
-            }
+        if ($trouble -ne 'restart') { ExplainUsbPcap $trouble; GiveUp $state; return }
+        $load = UsbPcapLoadCheck
+        if (-not $load.loads) {
+            SayRefused ([pscustomobject]@{ checked = $true; removed = $false; why = $load.why })
+            GiveUp $state
+            return
         }
+        SaveResume $state
+        RegisterResumeTask ''
+        Say ''
+        Say '  USBPcap is installed, but the computer has not restarted (fully) since.' White
+        RestartForUsbPcap
         [void](Read-Host '  Press Enter to close')
         return
     }
@@ -2729,7 +2771,7 @@ function RecordingPhase([string]$token) {
         Say '  Unplug the device (or its receiver).' White
         $deadline = (Get-Date).AddMinutes(3)
         while ((PresentPaths $targets.ToArray()).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 400 }
-        if ((PresentPaths $targets.ToArray()).Count -gt 0) { Say '  It is still plugged in. Run the tool again when you are ready.' Red; [void](Read-Host '  Press Enter to close'); return }
+        if ((PresentPaths $targets.ToArray()).Count -gt 0) { Say '  It is still plugged in. Run the tool again when you are ready.' Red; GiveUp $state; return }
         Say '  Unplugged.' Cyan
     }
 
@@ -2739,6 +2781,7 @@ function RecordingPhase([string]$token) {
     $pcaps = New-Object System.Collections.Generic.List[string]
     $recorders = New-Object System.Collections.Generic.List[SdRecorder]
     $plugged = @()
+    $recorded = $false
     [SdPcap]::ClearRules()
     SetPrivacyRules @(PresentPaths $targets.ToArray() | ForEach-Object { [SdHid]::Describe($_) })
     try {
@@ -2760,14 +2803,14 @@ function RecordingPhase([string]$token) {
         Start-Sleep -Milliseconds 1500
         if (@($recorders | Where-Object { -not $_.Process.HasExited }).Count -eq 0) {
             Say '  USBPcap could not start recording. Restart the computer, then run this tool again.' Red
-            [void](Read-Host '  Press Enter to close')
+            GiveUp $state
             return
         }
 
         if ($replug) {
             Say '  Plug it back in.' White
             $paths = @(WaitForDevice -Minutes 3)
-            if ($paths.Count -eq 0) { Say '  Nothing was plugged in. Run the tool again when you are ready.' Red; [void](Read-Host '  Press Enter to close'); return }
+            if ($paths.Count -eq 0) { Say '  Nothing was plugged in. Run the tool again when you are ready.' Red; GiveUp $state; return }
             $plugged = @($paths | ForEach-Object { [SdHid]::Describe($_) })
             foreach ($i in $plugged) { $n = '{0:X4}:{1:X4}' -f $i.Vid, $i.Pid; if (-not $targets.Contains($n)) { $targets.Add($n) } }
             SetPrivacyRules $plugged
@@ -2780,7 +2823,7 @@ function RecordingPhase([string]$token) {
             Say '  USBPcap has recorded nothing from it so far.' Yellow
             Say '  Plugging it straight into the computer (not into a hub, a dock or a monitor) often helps.' DarkGray
             $a = Read-Host '  Go on anyway? [y/N]'
-            if ($a -notmatch '^\s*[yYoO]') { return }
+            if ($a -notmatch '^\s*[yYoO]') { GiveUp $state; return }
         }
 
         # Shark Deck starts with Windows, maybe since the question above: closed again if so.
@@ -2803,11 +2846,13 @@ function RecordingPhase([string]$token) {
         $started = (Get-Date).ToUniversalTime()
         [void][System.Windows.Forms.Application]::Run($wizard)
         $ended = (Get-Date).ToUniversalTime()
+        $recorded = $true
     } finally {
         foreach ($r in $recorders) {
             try { if (-not $r.Process.HasExited) { $r.Process.Kill(); [void]$r.Process.WaitForExit(5000) } } catch { }
             $r.Finish()
         }
+        if (-not $recorded) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     Say ''
@@ -2868,10 +2913,7 @@ function RecordingPhase([string]$token) {
     $lines.Add("Kept $($filtered.Kept) USB messages from $(@($filtered.Devices) -join ', '); key presses blanked: $($filtered.KeyboardBlanked); mouse movements left out: $($filtered.MouseThinned).")
     if (@($filtered.Devices).Count -eq 0) { $lines.Add("USBPcap recorded no device descriptor, so nothing could be kept ($($filtered.Unidentified) messages from an unnamed device were left out).") }
     $lines.Add("Steps: $done done, $notOffered not in the software, $skipped skipped. Pictures: $shots (folder `"screens`").")
-    $lines.Add('')
-    $lines.Add('----- For the Shark Deck maintainer: keep everything below exactly as it is -----')
-    $lines.Add(($report | ConvertTo-Json -Depth 12 -Compress))
-    SaveText (Join-Path $recDir 'report.txt') $lines.ToArray()
+    SaveReport $report $lines.ToArray() (Join-Path $recDir 'report.txt')
     Remove-Item -LiteralPath $statePath -ErrorAction SilentlyContinue
 
     Say ''
@@ -3055,7 +3097,7 @@ $report = [ordered]@{
     devices = $devices
 }
 
-# ---- The report: readable on top, exact underneath -------------------------------
+# ---- The report, as it reads -----------------------------------------------------
 $lines = New-Object System.Collections.Generic.List[string]
 $lines.Add('Shark Deck device report')
 $lines.Add('========================')
@@ -3082,9 +3124,6 @@ foreach ($d in $devices) {
     else { $lines.Add("  Model question: $($id.why)") }
 }
 $readable = $lines.ToArray()
-$lines.Add('')
-$lines.Add('----- For the Shark Deck maintainer: keep everything below exactly as it is -----')
-$lines.Add(($report | ConvertTo-Json -Depth 8 -Compress))
 
 $outDir = if ($flags.Out) { $flags.Out } else { [Environment]::GetFolderPath('Desktop') }
 if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
@@ -3105,9 +3144,7 @@ if ($recording -eq 'started' -or $recording -eq 'restart') {
     if ($interactive) { Say ''; [void](Read-Host '  Press Enter to close this window') }
     exit 0
 }
-SaveText $file $lines.ToArray()
-Say ''
-Say "  Report saved: $file" Green
+SaveReportAlone $report $readable $file
 if ($interactive) {
     Start-Process explorer.exe "/select,`"$file`""
     Say ''

@@ -7,12 +7,12 @@ import type { PerformanceSettings } from '@shared/types/mouse-settings';
 // ------------------------------------------------ performance mode (future mice)
 export function PerformanceSection({ device }: TabProps) {
   const t = useT();
-  const { data, setData, loading } = useDeviceData<PerformanceSettings | null>(
+  const { data, setData, loading, refresh } = useDeviceData<PerformanceSettings | null>(
     device.id,
     sd.readPerformance,
     null,
   );
-  const { commit } = useAutoWrite(250, { deviceId: device.id });
+  const { commit } = useAutoWrite(250, { onRefused: refresh, deviceId: device.id });
   const d = data ?? { enabled: false, timeoutSec: 60 };
   const set = (p: Partial<PerformanceSettings>) => {
     const next = { ...d, ...p };

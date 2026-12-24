@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Macro } from '@shared/types/macros';
 import type { DpiStage } from '@shared/types/mouse-settings';
+import {
+  bekenMouse,
+  blockReport,
+  bytes,
+  hurried,
+  report10,
+  type BekenBlocks,
+  type BekenMouseOptions,
+} from '../../../../test/lib/bekenMouse';
 
 vi.mock('node-hid', () => ({
   default: { devicesAsync: async () => [], HIDAsync: { open: vi.fn() } },
@@ -14,109 +24,49 @@ const { bekenDescriptorFor, bekenReceiverDescriptor } = await import('../catalog
  * recordings: the V6 from the attackshark-v6-rs project's captures of the
  * vendor software on it (through the receiver FA60; facts only, no licence),
  * the X6 and the X3 from the vendor software's code (attack-shark-configurator)
- * and the X3's own software's frames (the Attack-Shark-X3 project, MIT). Every
- * frame below is from those captures, byte for byte up to its sum: the vendor
- * software handed hidapi 56 and 15 bytes, which it sends at the report's own
- * length (52, 13, as the X11 family's recordings have them on the wire).
+ * and their own software's frames (the X3's: the Attack-Shark-X3 project; the
+ * X6's: attack-shark-linux; both MIT). Every frame below is from those
+ * captures, byte for byte up to its sum: the vendor software handed hidapi 56
+ * and 15 bytes, which it sends at the report's own length (52, 13, as the X11
+ * family's recordings have them on the wire).
  */
 
-const bytes = (hex: string) =>
-  Uint8Array.from(
-    hex
-      .trim()
-      .split(/\s+/)
-      .map((h) => parseInt(h, 16)),
-  );
-const hexOf = (f: Uint8Array) => [...f].map((b) => b.toString(16).padStart(2, '0')).join(' ');
-const READY = bytes('a0 01 00 00 00 00 00 00');
 const RGB = 'ff 00 00 00 ff 00 00 00 ff ff ff 00 00 ff ff ff 00 ff ff 40 00 ff ff ff';
 const z = (n: number) => ' 00'.repeat(n);
-type Blocks = { poll: number[]; dpi: number[]; power: number[]; buttons: number[] };
 type Driver = typeof BekenV6Mouse | typeof BekenX6Mouse | typeof BekenX3Mouse | typeof BekenR1Mouse;
 
-/** Report 10 from blocks, as the X11 family answers it (parseX11Settings). */
-function report10(b: Blocks): Uint8Array {
-  const le = (x: number[]) => {
-    const sum = x.reduce((a, v) => a + v, 0) & 0xffff;
-    return [sum & 0xff, sum >> 8];
-  };
-  const r = [0x0a, 0x80, 0x01, b.poll[0]!, 0xff - b.poll[0]!, ...b.dpi, 0x00, ...le(b.dpi)];
-  r.push(...b.power, ...le(b.power), ...b.buttons, ...le(b.buttons));
-  return Uint8Array.from([...r, ...new Array<number>(128 - r.length).fill(0)]);
-}
-
-/** A block read on its own, as the R1 answers it: two bytes over the asked length. */
-function blockAnswer(id: number, b: Blocks): Uint8Array | null {
-  if (id === 0x06) return Uint8Array.from([0x06, 0x0b, 0x01, b.poll[0]!, 0xff - b.poll[0]!]);
-  const [data, pad] =
-    id === 0x04 ? [b.dpi, 4] : id === 0x05 ? [b.power, 2] : id === 0x08 ? [b.buttons, 0] : [];
-  if (!data) return null;
-  const s = data.reduce((a, v) => a + v, 0) & 0xffff;
-  const len = 3 + data.length + 2 + pad!;
-  return Uint8Array.from([id, len + 2, 0x01, ...data, s >> 8, s & 0xff, ...new Array(pad).fill(0)]);
-}
-
 /**
- * A mouse answering the mailbox from its blocks — in report 10, or a block at
- * a time (`byBlock`) — its firmware version in report 0x0B when given, and
- * keeping every block it is sent.
+ * A mouse answering the mailbox from its blocks (null: it answers no read) —
+ * in report 10, or a block at a time as the R1 does (`byBlock`) — and its
+ * firmware version in report 0x0B when given.
  */
 function rig(
   Drv: Driver,
   descriptor: ReturnType<typeof bekenReceiverDescriptor>,
-  blocks: Blocks | null,
-  { version = null as string | null, byBlock = false, events = [] as string[] } = {},
+  blocks: BekenBlocks | null,
+  {
+    version = null,
+    byBlock = false,
+    ...opts
+  }: Partial<BekenMouseOptions> & { version?: string | null; byBlock?: boolean } = {},
 ) {
-  const sent: Uint8Array[] = [];
-  const asked: number[] = [];
-  const now: Blocks | null = blocks ? { ...blocks } : null;
-  const heard = events.map(bytes);
-  const io = {
-    write: async (f: Uint8Array) => {
-      sent.push(f);
-      if (f[0] === 0xa0) asked.push(f[1]!);
-      if (!now) return;
-      const data = (n: number) => [...f.subarray(3, 3 + n)];
-      if (f[0] === 0x04) now.dpi = data(47);
-      if (f[0] === 0x05) now.power = data(8);
-      if (f[0] === 0x06) now.poll = [f[3]!];
-      if (f[0] === 0x08) now.buttons = data(54);
-    },
-    read: async () => null,
-    readFeature: async (id: number) => {
-      if (id === 0xa0) return READY;
+  const mouse = bekenMouse({
+    model: 0x10,
+    release: 0x1108,
+    blocks,
+    answer: (id, now) => {
       if (id === 0x0b) return version ? bytes(version) : null;
-      if (!now) return null;
-      if (id === 0x0a) return byBlock ? null : report10(now);
-      return byBlock ? blockAnswer(id, now) : null;
+      if (id === 0x0a) return byBlock ? null : report10(now as BekenBlocks);
+      return byBlock ? blockReport(id, now, 2) : null;
     },
-    readInput: async () => null,
-    request: async () => null,
-  };
-  const channel = {
-    transaction: <T>(fn: (x: typeof io) => Promise<T>) => fn(io),
-    write: io.write,
-    readEvent: async () => heard.shift() ?? null,
-    descriptorRelease: 0x1108,
-  };
-  const store = new Map<string, unknown>();
-  const drv = new Drv({
-    descriptor,
-    channel: channel as never,
-    onWarning: () => undefined,
-    state: {
-      get: async (k: string) => store.get(k),
-      set: async (k: string, v: unknown) => void store.set(k, v),
-    },
+    ...opts,
   });
-  Object.assign(drv as unknown as Record<string, number>, {
-    readWaitMs: 0,
-    resendMs: 0,
-    macroGapMs: 0,
-    firstBatteryWaitMs: 0,
-  });
-  const writes = () => sent.filter((f) => f[0] !== 0xa0).map(hexOf);
-  return { drv, writes, asked };
+  return {
+    drv: hurried(new Drv({ descriptor, ...mouse.ctx })),
+    ...mouse,
+    /** The reports asked for. */
+    asked: () => mouse.asks().map((a) => parseInt(a.split(' ')[1]!, 16)),
+  };
 }
 
 const withStage = (stages: DpiStage[], i: number, dpi: number) =>
@@ -131,11 +81,11 @@ describe('BekenV6Mouse, against the captures of the vendor software on a V6', ()
     '00 03 a8 00 ff 00 01 04 af 01 ' +
     `02 00 00 03 00 00 04 00 00 05 00 00 06 00 00 0d 00 00 3c 00 00 ${'01 00 00 '.repeat(9)}` +
     `0a 00 00 09 00 00 79 00${z(8)}`;
-  const START = parseX11Settings(bytes(AT_START)) as Blocks;
+  const START = parseX11Settings(bytes(AT_START)) as BekenBlocks;
   /** A captured DPI frame: the two switches, the active stage, the sum. */
   const dpi = (switches: string, active: string, sum: string) =>
     `04 38 01 ${switches} 3f 00 20 12 25 38 4b bc c7 01 01${z(8)} ${active} ${RGB} 02 ${sum}`;
-  const v6 = (blocks: Blocks | null = START, opts = {}) =>
+  const v6 = (blocks: BekenBlocks | null = START, opts = {}) =>
     rig(BekenV6Mouse, bekenReceiverDescriptor(0x24), blocks, opts);
 
   it('is the V6 behind the shared receiver (model byte 0x24), and on its cable (2224)', () => {
@@ -243,7 +193,7 @@ describe('BekenV6Mouse, against the captures of the vendor software on a V6', ()
 describe('BekenX6Mouse and BekenX3Mouse: the X3’s DPI block, the vendor software’s reads', () => {
   /** The vendor software's default DPI block for them (attack-shark-configurator). */
   const DEFAULT = `00 00 3f 00 00 0f 1f 2f 3f 63 07 00 00 00 00 00 00 00 02 00 00 02 ${RGB} 01`;
-  const START: Blocks = {
+  const START: BekenBlocks = {
     poll: [0x01],
     dpi: [...bytes(DEFAULT)],
     power: [...bytes('00 03 a8 00 ff 00 01 04')],
@@ -255,7 +205,7 @@ describe('BekenX6Mouse and BekenX3Mouse: the X3’s DPI block, the vendor softwa
     ],
   };
   const VERSION = '0b 08 01 06 00 00 00 00';
-  const x6 = (blocks: Blocks | null = START, opts: Parameters<typeof rig>[3] = {}) =>
+  const x6 = (blocks: BekenBlocks | null = START, opts: Parameters<typeof rig>[3] = {}) =>
     rig(BekenX6Mouse, bekenReceiverDescriptor(0x85), blocks, { version: VERSION, ...opts });
 
   it('is the X6 (0x85, cable 2055) and the X3 (0x4D, cable 201B), the X3 without a light', () => {
@@ -281,12 +231,20 @@ describe('BekenX6Mouse and BekenX3Mouse: the X3’s DPI block, the vendor softwa
           'mouseLighting',
         ]),
       );
+      // Seven buttons: its DPI + and DPI − too, which the X3 has not.
+      expect(d.spec.buttons).toBe(7);
+      expect(d.spec.buttonMap?.slice(5).map((b) => [b.label, b.dpi])).toEqual([
+        ['DPI +', 0x0200],
+        ['DPI -', 0x0300],
+      ]);
     }
     for (const d of [bekenReceiverDescriptor(0x4d), bekenDescriptorFor(0x201b)!]) {
       expect(d).toMatchObject({ model: 'attack-shark-x3', driver: 'beken-x3-mouse' });
       expect(d.capabilities).toContain('motionSync');
       expect(d.capabilities).not.toContain('mouseLighting');
       expect(d.spec.bodyLight).toBeUndefined();
+      expect(d.spec.buttons).toBe(5);
+      expect(d.spec.buttonMap).toHaveLength(5);
     }
   });
 
@@ -302,7 +260,7 @@ describe('BekenX6Mouse and BekenX3Mouse: the X3’s DPI block, the vendor softwa
       motionSync: false,
     });
     // Version 0x0106: report 10, as the X11 is read.
-    expect(asked).toEqual([0x0b, 0x0a]);
+    expect(asked()).toEqual([0x0b, 0x0a]);
   });
 
   it('builds the X3’s own software’s frame byte for byte (its reset: 6400 on stage 5, lift-off 2 mm)', async () => {
@@ -312,6 +270,49 @@ describe('BekenX6Mouse and BekenX3Mouse: the X3’s DPI block, the vendor softwa
     expect(writes().at(-1)).toBe(
       `04 38 01 01 00 3f 00 00 0f 1f 2f 3f 7f 07 00 00 00 00 00 00 00 02 00 00 02 ${RGB} 01 0e 9a`,
     );
+  });
+
+  // attack-shark-linux's captures of the X6's own software: its reset, then
+  // ripple control on, button 6 to a left click, and a left-click macro given
+  // to button 6, then to button 7.
+  it('starts from the X6’s own reset, and changes it as its own software does', async () => {
+    const { drv, writes } = x6(null);
+    await drv.setSensor({ rippleControl: true });
+    expect(writes()).toEqual([
+      `04 38 01 00 01 3f 00 01 0f 17 1f 3f 6f 07 00 00 00 00 00 00 00 02 00 00 02 ${RGB} 01 0e 73`,
+    ]);
+    await drv.setButtonMapping(5, { actionKey: 'button', action: 0x01, param: 0x0100 });
+    expect(writes().at(-1)).toBe(
+      `08 3b 01 02 00 00 03 00 00 04 00 00 0d 00 00 02 00 00 0f 00 00 06 00 00 05 00 00 3c 00 00 ${'01 00 00 '.repeat(7)}0a 00 00 09 00 00 00 88`,
+    );
+  });
+
+  it('gives its two DPI buttons their macros, frame for frame as its own software did', async () => {
+    const buttons = (six: string, seven: string, sum: string) =>
+      `08 3b 01 02 00 00 03 00 00 04 00 00 0d 00 00 ${six} ${seven} 06 00 00 05 00 00 3c 00 00 ${'01 00 00 '.repeat(7)}0a 00 00 09 00 00 ${sum}`;
+    const pages = (id: string) => [
+      `09 40 ${id} 00 00 00 00 00 01${z(20)} 02 01 f1 81 f1${z(30)}`,
+      `09 40 ${id} 01${z(60)}`,
+      `09 0c ${id} 02 00 00 00 00 00 00 02 67${z(52)}`,
+    ];
+    const click: Macro = {
+      id: 'lib-click',
+      name: 'Click',
+      repeatCount: 1,
+      steps: [
+        { type: 'mouse', action: 'down', value: 1 },
+        { type: 'delay', ms: 10 },
+        { type: 'mouse', action: 'up', value: 1 },
+        { type: 'delay', ms: 10 },
+      ],
+    };
+    const { drv, writes } = x6(null);
+    expect((await drv.readButtons())[5]).toMatchObject({ actionKey: 'dpiSwitch', param: 0x0200 });
+    expect((await drv.readButtons())[6]).toMatchObject({ actionKey: 'dpiSwitch', param: 0x0300 });
+    await drv.saveMacro(click, 5);
+    expect(writes()).toEqual([buttons('12 00 05', '0f 00 00', '00 9d'), ...pages('05')]);
+    await drv.saveMacro(click, 6);
+    expect(writes().slice(4)).toEqual([buttons('12 00 05', '12 00 06', '00 a6'), ...pages('06')]);
   });
 
   it('puts each switch in its own byte: lift-off, ripple, then angle snapping and motion sync after the mask', async () => {
@@ -329,19 +330,34 @@ describe('BekenX6Mouse and BekenX3Mouse: the X3’s DPI block, the vendor softwa
   it('reads a 0x10xx firmware a block at a time, as the vendor software does (the R1’s way)', async () => {
     const { drv, asked } = x6(START, { version: '0b 08 10 03 00 00 00 00', byBlock: true });
     expect((await drv.readDpiStages()).map((s) => s.dpi)[5]).toBe(26000);
-    expect(asked).toEqual([0x0b, 0x04]);
+    expect(asked()).toEqual([0x0b, 0x04]);
   });
 
   it('asks for the version again while the mouse has not given it', async () => {
     const { drv, asked } = x6(START, { version: null });
     await drv.readDpiStages();
     await drv.readPollRate();
-    expect(asked.filter((id) => id === 0x0b).length).toBeGreaterThan(1);
+    expect(asked().filter((id) => id === 0x0b).length).toBeGreaterThan(1);
   });
 
   it('reads the battery in tenths, as the vendor software reads the X6’s and the X3’s', async () => {
     const { drv } = x6(START, { events: ['03 85 40 01 09'] });
     expect(await drv.getBattery()).toMatchObject({ level: 90, charging: false });
+  });
+
+  // 03 <model> 40 <state> <level>: the states the X3's captures and the vendor software's code give.
+  it.each([
+    ['asleep, its level still good', '00 09', { level: 90, charging: false }],
+    ['charging, no level', '03 06', { level: null, charging: true }],
+    ['full, whatever its level says', '02 00', { level: 100, charging: false }],
+  ])('reads a battery %s', async (_, said, battery) => {
+    const { drv } = x6(START, { events: [`03 85 40 ${said}`] });
+    expect(await drv.getBattery()).toMatchObject(battery);
+  });
+
+  it('keeps the level it had when one is out of range', async () => {
+    const { drv } = x6(START, { events: ['03 85 40 01 08', '03 85 40 01 00', '03 85 40 01 ff'] });
+    expect(await drv.getBattery()).toMatchObject({ level: 80 });
   });
 
   it('backs up the X6’s light as unreadable, and the X3 has none to', () => {
@@ -359,18 +375,19 @@ describe('BekenR1Mouse with a mouse that keeps its DPI the X3’s way', () => {
   const R1_DPI = `00 00 3f 20 20 12 25 38 4b 75 d3 00 00 00 00 00 00 00 00 00 00 03 ${RGB} 02`;
   /** The X3's own software's block (its reset): indicator 01, 26000 as `07` and `02`. */
   const X3_DPI = `01 00 3f 00 00 0f 1f 2f 3f 7f 07 00 00 00 00 00 00 00 02 00 00 02 ${RGB} 01`;
-  const blocks = (dpi: string): Blocks => ({
+  /** `slot4`: `3c` on the R1 and the X3, which have no button there; the X6's DPI + button. */
+  const blocks = (dpi: string, slot4 = '3c'): BekenBlocks => ({
     poll: [0x01],
     dpi: [...bytes(dpi)],
     power: [...bytes('00 03 a8 00 ff 00 0a 02')],
     buttons: [
       ...bytes(
-        `02 00 00 03 00 00 04 00 00 0d 00 00 3c 00 00 0f 00 00 06 00 00 05 00 00 ` +
+        `02 00 00 03 00 00 04 00 00 0d 00 00 ${slot4} 00 00 0f 00 00 06 00 00 05 00 00 ` +
           `${'01 00 00 '.repeat(8)}09 00 00 0a 00 00`,
       ),
     ],
   });
-  const r1 = (b: Blocks | null) =>
+  const r1 = (b: BekenBlocks | null) =>
     rig(BekenR1Mouse, bekenReceiverDescriptor(0x10), b, { byBlock: true });
 
   it('tells the two blocks apart', () => {
@@ -378,6 +395,22 @@ describe('BekenR1Mouse with a mouse that keeps its DPI the X3’s way', () => {
     expect(keptTheX3Way([...bytes(X3_DPI)])).toBe(true);
     // An X3 last set by another tool, its indicator 02: its 26000 still says it.
     expect(keptTheX3Way([...bytes(X3_DPI.replace(/01$/, '02'))])).toBe(true);
+  });
+
+  // The X3's owner read it so, on hardware (attack-shark-x3-linux, issue
+  // 7): 1D57:FA60, model byte 0x10, indicator 01, factory buttons.
+  it('tells which mouse it is by its settings, and sends nothing for it', async () => {
+    const x3 = r1(blocks(X3_DPI));
+    expect(await x3.drv.trueIdentity()).toEqual({ family: 'beken', model: 0x4d });
+    expect(x3.writes()).toEqual([]);
+    const x6 = r1(blocks(X3_DPI, '0e'));
+    expect(await x6.drv.trueIdentity()).toEqual({ family: 'beken', model: 0x85 });
+    // An R1 is what it said, its buttons not even looked at.
+    const own = r1(blocks(R1_DPI));
+    expect(await own.drv.trueIdentity()).toBeNull();
+    expect(own.asked()).toEqual([0x04]);
+    // Asleep: nothing known yet, asked again later.
+    expect(await r1(null).drv.trueIdentity()).toBeUndefined();
   });
 
   it('still changes an R1’s DPI', async () => {

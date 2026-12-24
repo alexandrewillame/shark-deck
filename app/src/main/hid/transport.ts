@@ -205,22 +205,6 @@ export function sameUnit(all: HidCandidate[], vc: HidCandidate): HidCandidate[] 
 }
 
 /**
- * A thin, self-healing wrapper around one open HID collection, driven entirely
- * through node-hid's async `HIDAsync` API so a read/write never blocks the
- * main process event loop — a blocked loop is what froze frameless-window
- * dragging and produced the app's periodic ~1s "stall".
- *
- * Every operation is serialized through `gate` (a chained promise): the wire
- * protocol is stateful (a write followed by its read-back, or several chained
- * write-then-read chunks for a multi-frame payload) and depended on the old
- * synchronous API's side effect of the JS event loop being an implicit lock —
- * once reads/writes are genuinely async, two calls issued close together
- * (a scan-loop poll racing a user-initiated write, say) could otherwise
- * interleave their frames on the wire. `transaction()` lets a driver run a
- * whole multi-frame sequence (chunked reads/writes, a write + its read-back)
- * as one atomic unit against this same gate.
- */
-/**
  * How long `HidChannel.close()` waits for node-hid's own close before giving
  * up on it. A `close()` against a device that has already been yanked can sit
  * there; the caller (the manager's prune sweep) must not stall on it.
@@ -306,6 +290,22 @@ function relayFrame(command: number, args: number[], len: number): Uint8Array {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * A thin, self-healing wrapper around one open HID collection, driven entirely
+ * through node-hid's async `HIDAsync` API so a read/write never blocks the
+ * main process event loop — a blocked loop is what froze frameless-window
+ * dragging and produced the app's periodic ~1s "stall".
+ *
+ * Every operation is serialized through `gate` (a chained promise): the wire
+ * protocol is stateful (a write followed by its read-back, or several chained
+ * write-then-read chunks for a multi-frame payload) and depended on the old
+ * synchronous API's side effect of the JS event loop being an implicit lock —
+ * once reads/writes are genuinely async, two calls issued close together
+ * (a scan-loop poll racing a user-initiated write, say) could otherwise
+ * interleave their frames on the wire. `transaction()` lets a driver run a
+ * whole multi-frame sequence (chunked reads/writes, a write + its read-back)
+ * as one atomic unit against this same gate.
+ */
 export class HidChannel {
   private dev: HID.HIDAsync | null = null;
   /** The announcement collection's handle (`opts.events`), opened on the first `readEvent` or `listen`. */
@@ -568,23 +568,35 @@ export class HidChannel {
    * read, so a caller drains what it needs. Null too on a channel without one.
    */
   readEvent(timeoutMs = 0): Promise<Uint8Array | null> {
-    return this.run(async () => {
-      const ev = await this.openEvents();
-      if (!ev) return null;
-      try {
-        const data = await this.bounded('read', this.readDeadline(timeoutMs), () =>
-          ev.read(timeoutMs),
-        );
-        if (!data || data.length === 0) return null;
-        const buf = Uint8Array.from(data);
-        this.log?.('rx', this.key, toHex(buf), 'event');
-        return buf;
-      } catch (err) {
-        if (err instanceof HidWedgedError) throw err;
-        this.eventTrouble('read failed', err);
-        return null;
-      }
-    });
+    return this.run(() => this.readEventUnlocked(timeoutMs));
+  }
+
+  private async readEventUnlocked(timeoutMs = 0): Promise<Uint8Array | null> {
+    const ev = await this.openEvents();
+    if (!ev) return null;
+    try {
+      const data = await this.bounded('read', this.readDeadline(timeoutMs), () =>
+        ev.read(timeoutMs),
+      );
+      if (!data || data.length === 0) return null;
+      const buf = Uint8Array.from(data);
+      this.log?.('rx', this.key, toHex(buf), 'event');
+      return buf;
+    } catch (err) {
+      if (err instanceof HidWedgedError) throw err;
+      this.eventTrouble('read failed', err);
+      return null;
+    }
+  }
+
+  /**
+   * Whether anything the device announces can be heard at all: it has such a
+   * collection and it opens. A driver that waits for an announcement (a Beken
+   * mouse's answer to a write) asks first, so that "no way to hear it" is not
+   * taken for "the device said nothing".
+   */
+  hearsEvents(): Promise<boolean> {
+    return this.run(async () => (await this.openEvents()) !== null);
   }
 
   /**
@@ -1060,6 +1072,7 @@ export class HidChannel {
       read: (timeoutMs?: number, featureLen?: number) => Promise<Uint8Array | null>;
       readFeature: (reportId: number, len: number) => Promise<Uint8Array | null>;
       readInput: (timeoutMs?: number) => Promise<Uint8Array | null>;
+      readEvent: (timeoutMs?: number) => Promise<Uint8Array | null>;
       request: (
         query: Uint8Array,
         expectCommand: number,
@@ -1076,6 +1089,7 @@ export class HidChannel {
         read: (timeoutMs, featureLen) => this.readUnlocked(timeoutMs, featureLen),
         readFeature: (reportId, len) => this.readFeatureUnlocked(reportId, len),
         readInput: (timeoutMs) => this.readInputUnlocked(timeoutMs),
+        readEvent: (timeoutMs) => this.readEventUnlocked(timeoutMs),
         request: (
           query,
           expectCommand,

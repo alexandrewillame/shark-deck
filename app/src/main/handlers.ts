@@ -20,7 +20,6 @@ import type { ActuationLayout, KeyGroup, KeyboardOptions } from '@shared/types/k
 import type { Macro } from '@shared/types/macros';
 import { applicableDpiStages } from '@shared/mouse-wire';
 import { layoutAddressable } from '@shared/menuGates';
-import { isReadOnly } from './devices/identity';
 import { deviceManager } from './devices/manager';
 import { ioFor } from './devices/demoScope';
 import * as mstore from './macros/store';
@@ -63,13 +62,6 @@ function driverOrThrow(deviceId: string) {
   return d;
 }
 
-/**
- * The driver, for a write addressed to one key. Refused on a board whose
- * layout does not name every key's slot (shared/menuGates.ts
- * `layoutAddressable`): the renderer offers no per-key control there, and a
- * guessed slot is how a write lands on the wrong key. Whole-board writes go
- * through `driverOrThrow` as before.
- */
 /** The descriptor of a connected device, for a request about its model's records. */
 function descriptorOrThrow(deviceId: string) {
   const d = deviceManager.getDescriptor(deviceId);
@@ -77,6 +69,13 @@ function descriptorOrThrow(deviceId: string) {
   return d;
 }
 
+/**
+ * The driver, for a write addressed to one key. Refused on a board whose
+ * layout does not name every key's slot (shared/menuGates.ts
+ * `layoutAddressable`): the renderer offers no per-key control there, and a
+ * guessed slot is how a write lands on the wrong key. Whole-board writes go
+ * through `driverOrThrow` as before.
+ */
 function perKeyDriverOrThrow(deviceId: string) {
   const d = deviceManager.getDescriptor(deviceId);
   if (d?.kind === 'keyboard' && !layoutAddressable({ keyMatrix: d.spec.keyMatrix })) {
@@ -84,6 +83,8 @@ function perKeyDriverOrThrow(deviceId: string) {
   }
   return driverOrThrow(deviceId);
 }
+
+const NOT_ANSWERING = 'The device is not answering. Wake it and try again.';
 
 export function createDeviceHandlers(deps: DeviceHandlerDeps) {
   /**
@@ -94,11 +95,24 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
    * written but not fully read gets mutated with nothing to restore from. A
    * `simulated` device legitimately has nothing to back up and returns
    * `false`; let it through.
+   *
+   * The backup, then the write, each take a turn on the device
+   * (`deviceManager.takeTurn`): one change at a time, and none in the middle
+   * of a backup that is going through the profiles. `away` is for a write that
+   * goes to another profile itself.
    */
-  async function guardedWrite<T>(deviceId: string, fn: () => Promise<T>): Promise<T> {
+  async function guardedWrite<T>(
+    deviceId: string,
+    fn: () => Promise<T>,
+    opts?: { away: boolean },
+  ): Promise<T> {
     const ok = await deviceManager.ensureBackup(deviceId);
     if (!ok && !deviceManager.getDescriptor(deviceId)?.simulated) {
-      throw new Error('Refusing to write: could not take a backup of the device first.');
+      throw new Error(
+        deviceManager.isAsleep(deviceId)
+          ? NOT_ANSWERING
+          : 'Refusing to write: could not take a backup of the device first.',
+      );
     }
     // Every mutating path funnels through here, which makes it the one honest
     // answer to "did anything actually change on a device while auto-switch
@@ -106,21 +120,11 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     // needs to force the current mode back out — see `noteDeviceWrite` /
     // `dirtySinceSuspend` in profiles/switcher.ts.
     deps.onDeviceWrite();
-    // Same reason, different consumer: the live-state poll must not read a
-    // device while a write to it is in flight, or just after — a read that
-    // started first can land afterwards and push the pre-write value back into
-    // the UI the user just changed. See LIVE_WRITE_QUIET_MS in devices/manager.ts.
-    deviceManager.noteWriteStart(deviceId);
-    try {
-      return await fn();
-    } finally {
-      deviceManager.noteWriteEnd(deviceId);
-    }
+    return deviceManager.takeTurn(deviceId, fn, opts);
   }
 
   const deviceHandlers = {
     listDevices: () => deviceManager.list(),
-    refreshDevices: () => deviceManager.list(),
     getScanDiagnostic: () => deviceManager.getDiagnostic(),
     getFirmware: (id: string) => driverOrThrow(id).getFirmware(),
     // By device, not by model: a demo device's records are its own
@@ -143,7 +147,6 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     readPerKeyLighting: (id: string) => driverOrThrow(id).readPerKeyLighting(),
     readReceiverLed: (id: string) => driverOrThrow(id).readReceiverLed(),
     readDpiLed: (id: string) => driverOrThrow(id).readDpiLed(),
-    readFnLayer: (id: string) => driverOrThrow(id).readFnLayer(),
     readKeyBindings: (id: string, layer: 'base' | 'fn') => driverOrThrow(id).readKeyBindings(layer),
     readMacros: (id: string) => driverOrThrow(id).readMacros(),
     readButtons: (id: string) => driverOrThrow(id).readButtons(),
@@ -180,13 +183,11 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     // invariant holds in fact, not only in the shape the contract test can see.
     snapshotProfiles: (id: string) => deviceManager.snapshotProfiles(id),
     copyProfile: (id: string, from: number, to: number, fields?: any) =>
-      guardedWrite(id, () => deviceManager.copyProfile(id, from, to, fields)),
+      guardedWrite(id, () => deviceManager.copyProfile(id, from, to, fields), { away: true }),
     copyProfileKeys: (id: string, from: number, to: number, keys: any) =>
-      guardedWrite(id, () => deviceManager.copyProfileKeys(id, from, to, keys)),
+      guardedWrite(id, () => deviceManager.copyProfileKeys(id, from, to, keys), { away: true }),
     setSensor: (id: string, s: any) => guardedWrite(id, () => driverOrThrow(id).setSensor(s)),
     setPower: (id: string, p: any) => guardedWrite(id, () => driverOrThrow(id).setPower(p)),
-    setButton: (id: string, b: number, a: string) =>
-      guardedWrite(id, () => driverOrThrow(id).setButton(b, a)),
     setButtonMapping: (id: string, b: number, m: any) =>
       guardedWrite(id, () => driverOrThrow(id).setButtonMapping(b, m)),
     setMagneticKey: (id: string, k: any) =>
@@ -218,7 +219,6 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     setDpiLed: (id: string, l: any) => guardedWrite(id, () => driverOrThrow(id).setDpiLed(l)),
     setKeyRemap: (id: string, layer: 'base' | 'fn', index: number, action: string) =>
       guardedWrite(id, () => perKeyDriverOrThrow(id).setKeyRemap(layer, index, action)),
-    saveMacro: (id: string, m: any) => guardedWrite(id, () => driverOrThrow(id).saveMacro(m)),
     deleteMacro: (id: string, mid: string) =>
       guardedWrite(id, () => driverOrThrow(id).deleteMacro(mid)),
     restoreDefaults: (id: string) =>
@@ -235,7 +235,7 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     listMacroLibrary: () => mstore.listLibraryMacros(),
     saveMacroLibraryEntry: (m: Macro) => mstore.saveLibraryMacro(m),
     deleteMacroLibraryEntry: (mid: string) => mstore.deleteLibraryMacro(mid),
-    pushMacroToDevice: (id: string, macroId: string, slot?: number) =>
+    pushMacroToDevice: (id: string, macroId: string, slot: number) =>
       guardedWrite(id, async () => {
         const all = await mstore.listLibraryMacros();
         const m = all.find((x) => x.id === macroId);
@@ -323,27 +323,7 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     setLiveWatch: (id: string, on: boolean) => deviceManager.setLiveWatch(id, on),
 
     acknowledgeNoBackup: (id: string) => deviceManager.acknowledgeNoBackup(id),
-    backupNow: async (id: string) => {
-      const desc = deviceManager.getDescriptor(id);
-      const drv = driverOrThrow(id);
-      // A simulated device has nothing to back up, and writeBackup() would
-      // otherwise drop a file named for the *real* model — which listBackups()
-      // would then report as a backup of actual hardware.
-      if (desc?.simulated) throw new Error('simulated device: nothing to back up');
-      // Nothing is read from a device that has not said what it is, or that
-      // Shark Deck leaves alone — a file here would be named for its family.
-      if (!desc || desc.identity === 'pending' || isReadOnly(desc)) {
-        throw new Error('this device is not configured by Shark Deck: nothing to back up');
-      }
-      const blocks = await drv.backup();
-      const file = await writeBackup(desc!.model, id, blocks);
-      return {
-        file,
-        model: desc!.model,
-        createdAt: Date.now(),
-        blocks: Object.keys(blocks).length,
-      };
-    },
+    backupNow: (id: string) => deviceManager.backupNow(id),
     listBackups: async (id: string) => {
       const desc = deviceManager.getDescriptor(id);
       // A demo device carries a real model's name, and the backups area is
@@ -383,7 +363,10 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
           error: `backup is for "${b.model}", not "${desc.model}"`,
         };
       }
-      return driverOrThrow(id).restoreFromBackup(b.blocks);
+      if (deviceManager.isAsleep(id))
+        return { ok: false, verified: 'unverified', error: NOT_ANSWERING };
+      const drv = driverOrThrow(id);
+      return deviceManager.takeTurn(id, () => drv.restoreFromBackup(b.blocks), { away: true });
     },
     deleteBackup: async (id: string, file: string) => {
       // Same two guards as restoreBackup: `deleteBackupFile` rejects anything
@@ -445,7 +428,6 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     getSettings: () => getSettings(),
 
     getFrameLog: () => frameLog.all(),
-    clearFrameLog: () => frameLog.clear(),
   } satisfies HandlerTable;
 
   return deviceHandlers;
@@ -470,21 +452,11 @@ export type DeviceHandlers = ReturnType<typeof createDeviceHandlers>;
  */
 const COALESCED_READS: ReadonlySet<string> = new Set<keyof Api>([
   'readKeyBindings',
-  'readFnLayer',
   'readPerKeyLighting',
   'readMagnetic',
   'readMacros',
 ]);
 
-/**
- * Method name + arguments in, a promise of the handler's result out — what
- * each host puts behind its own transport (the `sharkdeck:invoke` IPC channel
- * on the desktop, a direct call in the browser edition).
- *
- * The handler is called synchronously, before the first `await`, so a browser
- * handler that needs the click that triggered it (WebHID's `requestDevice`)
- * still has it.
- */
 /**
  * A device call that came back empty, refused or failed, as a line in that
  * device's log. These leave no frame of their own, and they are what an owner
@@ -520,6 +492,16 @@ function noteOutcome(method: string, args: unknown[], p: Promise<unknown>): Prom
   );
 }
 
+/**
+ * Method name + arguments in, a promise of the handler's result out — what
+ * each host puts behind its own transport (the `sharkdeck:invoke` IPC channel
+ * on the desktop, a direct call in the browser edition).
+ *
+ * The handler is called synchronously, before the first `await`, so a browser
+ * handler that needs the click that triggered it (WebHID's `requestDevice`)
+ * still has it. The one exception is a read of a device that is off its
+ * profile, for a backup or a comparison: that waits until it is back.
+ */
 export function createDispatcher(
   table: HandlerTable,
 ): (method: string, args: unknown[]) => Promise<unknown> {
@@ -532,15 +514,16 @@ export function createDispatcher(
       return Promise.reject(new Error(`unknown IPC method: ${method}`));
     }
     const fn = table[method as keyof Api]!;
-    const call = (): Promise<unknown> => {
-      let p: Promise<unknown>;
-      try {
-        p = Promise.resolve(fn(...args));
-      } catch (err) {
-        p = Promise.reject(err);
-      }
-      return noteOutcome(method, args, p);
-    };
+    const run = (): unknown => fn(...args);
+    const [id] = args;
+    const call = () =>
+      noteOutcome(
+        method,
+        args,
+        method.startsWith('read') && typeof id === 'string'
+          ? deviceManager.atHome(id, run)
+          : new Promise((done) => done(run())),
+      );
     if (!COALESCED_READS.has(method)) return call();
     // Keyed on method + args so Base and Fn stay separate reads, while a second
     // caller for the *same* one joins the sweep already in flight.

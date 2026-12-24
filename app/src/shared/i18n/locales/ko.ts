@@ -21,18 +21,6 @@ export const ko: Partial<Messages> = {
   'tray.autoSwitchPaused': '자동 전환: 일시 중지됨 (장치 메뉴 보는 중)',
 
   // -- provenance --------------------------------------------------------
-  'prov.verified': '검증됨',
-  'prov.ported': '이식됨',
-  'prov.inferred': '추정됨',
-  'prov.verified.tip':
-    '제조사 소프트웨어에서 캡처한 실제 USB 통신으로 검증되었습니다. 안심하고 사용할 수 있습니다.',
-  'prov.ported.tip':
-    '명령 번호와 프레임 구조는 제조사 앱에서 그대로 가져온 것입니다. 바이트 값은 거의 확실히 맞지만 체크섬은 별도로 검증되지 않았습니다 — 모든 쓰기 작업 전에 백업을 만들고, 쓰기 후에는 값을 다시 읽어 확인합니다.',
-  'prov.inferred.tip':
-    '검증되지 않은 프로토콜을 근거를 바탕으로 추정하여 재구성한 것입니다. 첫 쓰기 전에 전체 백업을 만들고, 변경할 때마다 값을 다시 읽어 확인합니다.',
-  'prov.verified.caption': '프로토콜 검증됨',
-  'prov.ported.caption': '이식됨, 미확인',
-  'prov.inferred.caption': '최선 추정',
 
   // -- welcome --------------------------------------------------------
   'welcome.title': 'Attack Shark 장치를 연결하세요',
@@ -55,29 +43,19 @@ export const ko: Partial<Messages> = {
   'grid.title': '연결된 장치',
   'grid.count': '장치 {n}개 감지됨. 카드를 클릭하여 설정하세요.',
   'grid.count.plural': '장치 {n}개 감지됨. 카드를 클릭하여 설정하세요.',
-  'grid.backedUp': '백업됨',
-  'grid.backedUp.tip':
-    '이 장치의 전체 설정 백업이 디스크에 저장되어 있습니다. 첫 쓰기 작업 전에 자동으로 생성됩니다.',
-  'grid.online': '온라인',
-  'grid.offline': '오프라인',
 
   // -- status-icon tooltips (device card + overview) -----------------
   'status.online.tip': '장치가 연결되어 응답하고 있습니다.',
   'status.offline.tip':
     '장치가 응답하지 않습니다 — 전원이 켜져 있고 통신 범위 안에 있는지 확인하거나 다시 연결해 보세요.',
-  'status.connection.tip': '연결 방식: {conn}.',
   'status.battery.tip': '배터리 잔량: {pct}%.',
   'status.battery.charging': '충전 중',
   'status.connection.usb': '유선(USB)',
   'status.connection.wireless': '2.4GHz 무선',
   'status.connection.bt': '블루투스',
   'status.profile.tip': '현재 장치에서 활성화된 온보드 프로필 슬롯입니다.',
-  'status.firmware.tip': '현재 장치가 보고하는 펌웨어 버전입니다.',
 
   // -- device colour/edition picker -----------------------------------
-  'color.pick': '보유하신 색상을 선택하세요',
-  'color.tip':
-    '단순히 표시용입니다 — 이 장치에 보여줄 제품 사진을 선택할 뿐, 장치 자체는 전혀 변경되지 않습니다.',
   'color.v8.black': '블랙',
   'color.v8.white': '화이트',
   'color.r85he.green': '그린',
@@ -105,7 +83,6 @@ export const ko: Partial<Messages> = {
   'cfg.tab.device.desc': '펌웨어, 페어링, 백업.',
   'cfg.rail.collapse': '아이콘으로 접기',
   'cfg.rail.expand': '펼치기',
-  'cfg.rail.collapseLabel': '접기',
   'cfg.offline.banner':
     '이 장치가 오프라인 상태입니다 — 다시 연결될 때까지 아래 설정은 읽기 전용입니다.',
   'cfg.offline.tip':
@@ -120,11 +97,8 @@ export const ko: Partial<Messages> = {
   'profile.sub': '아래 설정은 위에서 선택한 프로필에 대해 지금 바로 장치에 적용됩니다.',
   'onboard.title': '온보드 프로필',
   'onboard.slot': '프로필 {n}',
-  'onboard.select': '선택',
-  'onboard.active': '활성',
   'dpi.title': 'DPI 단계',
   'dpi.range': '{min}–{max}, {step} 단위. 값은 기록 시 센서에 맞게 조정됩니다.',
-  'dpi.stage': '{n}단계',
   'dpi.editValue': '{n}단계의 정확한 DPI 값을 입력하세요',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': '장치에서 읽는 중…',
@@ -181,7 +155,6 @@ export const ko: Partial<Messages> = {
   'power.never': '사용 안 함',
   'common.na': '해당 없음',
   'common.apply': '적용',
-  'common.applyAll': '전체 적용',
   'common.add': '추가',
   'common.save': '저장',
   'common.delete': '삭제',
@@ -189,7 +162,6 @@ export const ko: Partial<Messages> = {
   'common.close': '탭 닫기',
   'common.cancel': '취소',
   'common.ok': '확인',
-  'common.enabled': '사용',
   'common.effect': '효과',
   'common.brightness': '밝기',
   'common.speed': '속도',
@@ -259,7 +231,6 @@ export const ko: Partial<Messages> = {
     '리시버에는 세 개의 상태 LED가 있습니다 — 각 LED가 무엇을 표시할지 설정하세요. "폴링 레이트"와 "배터리"는 아래에 표시된 색상 코드를 사용합니다.',
 
   // -- device tab ----------------------------------------------------
-  'device.title': '장치',
   'fw.title': '펌웨어',
   'fw.device': '장치 펌웨어',
   'fw.receiver': '리시버 펌웨어',
@@ -278,7 +249,6 @@ export const ko: Partial<Messages> = {
   'macro.addKey': '키',
   'macro.addMouse': '마우스',
   'macro.record': '녹화',
-  'macro.recording': '녹화 중… 키를 누르거나 마우스를 사용한 후 중지를 누르세요',
   'macro.stop': '중지',
   'macro.repeat': '반복 횟수',
   'macro.empty': '장치에서 읽어온 매크로가 없습니다.',
@@ -288,21 +258,17 @@ export const ko: Partial<Messages> = {
   'macro.savedToLibrary': '매크로 라이브러리에 저장했습니다.',
   'macro.nameRequired': '저장하기 전에 이 매크로에 이름을 지정하세요.',
   'macro.pushToDevice': '장치로 전송',
-  'macro.pushed': '"{name}"을(를) 장치의 온보드 매크로 슬롯으로 전송했습니다.',
-  'macro.deviceSlot': '현재 장치에 저장된 매크로',
   'macro.deviceSlot.hint':
     '지금 장치에 저장된 내용입니다. 매크로를 보내면 해당 슬롯의 내용이 바뀝니다.',
   'macro.libraryEmpty': '아직 저장된 매크로가 없습니다.',
   'macro.step.press': '누름',
   'macro.step.release': '뗌',
   'macro.step.tap': '탭',
-  'macro.step.delayMs': '{ms}ms',
   'macro.search': '키 검색…',
   'macro.rawHex': 'HID Usage 원시 값(16진수)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     '키 시퀀스를 녹화하거나 단계별로 만들어 보세요. 라이브러리에 저장한 다음 장치로 보내거나 버튼에 할당합니다.',
-  'macro.selectPrompt': '왼쪽에서 매크로를 고르거나 새로 만드세요.',
   'macro.save': '저장',
   'macro.revert': '되돌리기',
   'macro.unsaved': '저장 안 됨',
@@ -316,7 +282,6 @@ export const ko: Partial<Messages> = {
   'macro.delete.body':
     '“{name}”이(가) 라이브러리에서 제거됩니다. 이미 장치에 기록된 내용은 그대로 남습니다.',
   'macro.repeat.hint': '한 번 누를 때 전체 시퀀스를 몇 번 재생할지입니다.',
-  'macro.rec.title': '녹화',
   'macro.rec.focusHint':
     '녹화 중에는 이 창을 앞에 두세요 — Shark Deck은 자신에게 오는 입력만 볼 수 있고 다른 앱으로 가는 입력은 보지 못합니다. Win + Shift + S처럼 시스템이 자체적으로 쓰는 단축키도 전달되지 않습니다. 이런 키는 단계로 직접 추가하세요.',
   'macro.rec.armed': '준비됨 — 아무 키나 누르면 시작합니다.',
@@ -342,7 +307,6 @@ export const ko: Partial<Messages> = {
   'macro.steps.capacity': '{max}개 중 {used}개 사용',
   'macro.steps.over': '이 장치에는 너무 깁니다 — 보내려면 {n}개를 줄이세요.',
   'macro.steps.near': '거의 가득 찼습니다.',
-  'macro.step.hold': '누름 유지',
   'macro.step.holdMs': '누름 유지',
   'macro.step.action': '동작',
   'macro.step.unsupported': '포인터 이동은 이 장치에 저장할 수 없으며 전송 시 버려집니다.',
@@ -391,7 +355,6 @@ export const ko: Partial<Messages> = {
   'macro.step.delete.tip': '이 단계를 제거합니다.',
   'macro.steps.capacity.tip':
     '장치 내장 매크로 슬롯을 얼마나 채우는지. 한도를 넘는 부분은 전송할 때 잘립니다.',
-  'macro.pushToDevice.tip': '이 매크로를 장치 내장 슬롯에 써서 기존 내용을 대체합니다.',
   'macro.pushToDevice.needSave':
     '먼저 매크로를 저장하세요 — 장치에는 저장된 라이브러리 항목이 기록됩니다.',
   'macro.pushToDevice.needSteps': '먼저 단계를 하나 이상 추가하세요.',
@@ -433,12 +396,9 @@ export const ko: Partial<Messages> = {
   'as.defaultHint': '모든 장치에 적용되는 기본값',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on}개 켜짐 · {off}개 꺼짐',
-  'as.capture': '연결된 장치로 새 모드 만들기',
   'as.capture.hint':
     '연결된 각 장치가 현재 사용 중인 슬롯으로 새 모드를 연결합니다. 표에서 이름을 바꾸거나 연결을 수정하고, 각 슬롯의 실제 내용은 장치 자체의 설정에서 지정하세요.',
-  'as.captureBtn': '새 모드',
   'as.newMode': '새 모드',
-  'as.capturing': '생성 중…',
   'as.namePrompt': '이 모드의 이름을 입력하세요',
   'as.nameDefault': '게이밍',
   'as.connectFirst': '먼저 장치를 연결한 후, 현재 상태로 모드를 생성하세요.',
@@ -453,7 +413,6 @@ export const ko: Partial<Messages> = {
   'as.manualPrompt': '프로세스 이름 (예: {example})',
   'as.browse': '찾아보기…',
   'as.scan': 'Steam 및 Epic 라이브러리 검색',
-  'as.scanNow': '지금 검색',
   'as.scanning': '검색 중…',
   'as.refreshRunning': '실행 중인 앱 새로고침',
   'as.refreshing': '새로고침 중…',
@@ -462,8 +421,6 @@ export const ko: Partial<Messages> = {
   'as.triggerEnableTip':
     '이 앱이 실행 중일 때 지정된 모드를 자동으로 활성화합니다. 꺼두면 지정은 유지하되 자동 전환은 실행되지 않습니다.',
   'as.dragReorder': '드래그하여 순서를 바꾸세요 — 두 개가 동시에 일치하면 목록 위쪽이 우선합니다.',
-  'as.assignedTriggers': '게임/앱',
-  'as.noAssigned': '아직 추가된 항목이 없습니다 — 아래에서 게임/앱을 추가하세요.',
   'as.addBelow': '아래에서 게임/앱을 추가하면 자동으로 모드를 전환합니다.',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -478,7 +435,6 @@ export const ko: Partial<Messages> = {
   'set.general': '일반',
   'set.appearance': '모양',
   'set.palette': '색상 팔레트',
-  'set.palette.hint': '앱 전반에서 사용되는 강조 색상입니다.',
   'set.palette.sharkCyan': '샤크 시안',
   'set.palette.amber': '노을',
   'set.palette.violet': '바이올렛',
@@ -568,10 +524,7 @@ export const ko: Partial<Messages> = {
   'buttons.fire.times': '누름당 클릭 수',
   'buttons.fire.interval': '간격 (ms)',
   'buttons.fire.hint': '0 클릭 = 누르고 있는 동안 반복.',
-  'buttons.macro.pick': '매크로',
   'buttons.macro.none': '매크로 없음 — 매크로 탭에서 만드세요',
-  'buttons.combo.title': '조합 키',
-  'buttons.combo.hint': '최대 3개의 키를 함께 전송.',
   'buttons.unconfirmed':
     '* 동작 바이트가 하드웨어에서 아직 확인되지 않음 — 재읽기 확인과 함께 기록됩니다.',
   'buttons.notVisible': '이 사진에는 보이지 않음 — 대략적인 위치에 표시됩니다.',
@@ -582,9 +535,7 @@ export const ko: Partial<Messages> = {
   'restore.factory': '공장 초기화',
   'restore.factoryConfirm':
     '마우스의 모든 설정을 제조사 기본값으로 되돌립니다. 최근 백업에는 영향이 없습니다.',
-  'restore.factorySent': '초기화 명령을 보냈습니다.',
   'restore.saved': '백업을 저장했습니다 ({n} 블록).',
-  'restore.restored': '복원했습니다 ({s}).',
   'restore.restore': '복원',
   'restore.none': '아직 백업이 없습니다.',
   'restore.restoring': '복원 중 — 스냅샷을 장치에 다시 기록하고 있습니다…',
@@ -605,7 +556,6 @@ export const ko: Partial<Messages> = {
   'dpidyn.title': 'DPI 다이내믹 감도',
   'dpidyn.hint':
     '마우스가 빠르게 움직일수록 DPI를 높입니다. 저속에서는 정밀 제어, 고속에서는 빠른 이동.',
-  'dpidyn.mode': '곡선',
   'dpidyn.mode.classic': '클래식',
   'dpidyn.mode.natural': '내추럴',
   'dpidyn.mode.jump': '점프',
@@ -632,11 +582,9 @@ export const ko: Partial<Messages> = {
   'set.about.version': '버전',
   'set.about.license':
     '오픈 소스, GPL-3.0-or-later. 완전히 오프라인으로 작동하며 Shark Deck은 네트워크 요청을 전혀 보내지 않습니다.',
-  'set.appearance.moved': '색상 팔레트와 테마는 이제 창 상단의 팔레트 버튼에 있습니다.',
   'overlay.reason.exited': '{exe} 종료됨',
   'as.mode.current': '모드: {name}',
   'as.mode.currentWith': '모드: {name} — {exe}',
-  'as.mode.desktop': '데스크톱',
   'as.mode.active': '활성',
   'dev.colour': '장치 색상',
   'dev.colour.hint':
@@ -646,12 +594,10 @@ export const ko: Partial<Messages> = {
   'busy.profile': '프로필 전환 중',
   'busy.lighting': '조명 적용 중',
   'busy.keyboardOption': '키보드 옵션 저장 중',
-  'remap.board': '키보드',
   'remap.reserved': '예약됨',
   'remap.remapped': '리매핑됨',
   'remap.resetAll': '모두 초기화',
   'remap.readFailed': '장치에서 현재 할당을 읽을 수 없었습니다. 다음에 읽기에 성공하면 표시됩니다.',
-  'remap.assign': '{name} 할당',
   'remap.assign.empty': '키',
   'remap.pickKey': '위 키보드에서 키를 선택해 다시 할당하세요.',
   'remap.thisKey': '이 키',
@@ -670,21 +616,8 @@ export const ko: Partial<Messages> = {
   'remap.confirm.ok': '초기화',
   'act.view.keys': '키',
   'act.view.test': '테스트',
-  'act.view.layouts': '레이아웃',
-  'act.view.switches': '스위치',
-  'act.groups.title': '키 그룹',
-  'act.groups.tip':
-    '같은 설정을 공유하는, 이름이 붙은 키 묶음입니다. 그룹을 선택한 뒤 키보드에서 키를 클릭해 추가하거나, 키를 그룹으로 끌어다 놓으세요.',
   'act.groups.none':
     '아직 그룹이 없습니다. 키보드를 읽고 나면 나타납니다. 같은 설정을 공유하는 키들이 하나의 그룹이 됩니다.',
-  'act.groups.add': '선택한 키로 새 그룹',
-  'act.groups.addEmpty': '새 그룹',
-  'act.groups.defaultName': '그룹 {n}',
-  'act.groups.count': '키 {n}개',
-  'act.groups.countOne': '키 1개',
-  'act.groups.delete': '그룹 삭제',
-  'act.groups.adding': '키보드에서 키를 클릭해 {name}에 추가하세요.',
-  'act.groups.done': '완료',
   'act.layouts.title': '저장된 레이아웃',
   'act.layouts.tip': '이 컴퓨터에 저장된 액추에이션 설정입니다.',
   'act.layouts.none': '아직 저장된 레이아웃이 없습니다.',
@@ -705,30 +638,21 @@ export const ko: Partial<Messages> = {
     '스위치를 교체한 뒤 바꾼 키를 선택하고 장착한 모델을 고르세요. 키보드는 이를 이용해 센서 값을 밀리미터로 변환합니다.',
   'act.sw.warn':
     'Attack Shark 하드웨어에서 확인되지 않았습니다. 이 페이지를 읽는 것만으로는 "할당된 스위치 없음"과 "키보드가 무시함"을 구분할 수 없으므로, 먼저 키 하나만 쓰고 다시 읽어서 확인하세요.',
-  'act.sw.factory': '공장 기본값 (미설정)',
   'act.sw.pick': '스위치 모델',
   'act.sw.apply': '선택한 키 {n}개에 할당',
   'act.sw.applyOne': '선택한 키 1개에 할당',
   'act.sw.selectFirst': '위 키보드에서 키를 선택한 뒤 장착한 스위치를 고르세요.',
   'act.sw.recalibrate':
     '스위치가 다르면 자석도 다르므로, 키보드를 다시 보정할 때까지 이동 거리 수치는 다른 깊이를 의미합니다.',
-  'act.sw.calibrate': '지금 보정',
   'act.sw.readFailed': '키보드가 이 요청에 응답하지 않았습니다.',
-  'act.sw.applyNone': '할당',
   'act.test.rate': '{n} 샘플/초',
   'act.sel.all': '모두 선택',
   'act.sel.none': '선택 해제',
   'act.sel.count': '{n}개 선택됨',
   'act.sw.selectHint':
     '클릭, Shift+클릭 또는 드래그로 영역을 그려 키를 고른 뒤, 장착된 스위치를 선택하세요.',
-  'act.sw.unsupported':
-    '이 키보드의 펌웨어는 스위치 할당을 저장하지 않으므로, 아래 키보드에는 기본 스위치가 표시되며 변경할 수 없습니다.',
-  'remap.factoryBound': '공장 기본 Fn 할당',
-  'remap.firmware': '키보드에서 처리',
   'remap.unbound': '할당 없음',
   'act.groups.recolor': '색상 변경',
-  'act.groups.addingHint':
-    '키보드에서 키를 클릭해 이 그룹으로 옮기세요. 끝나면 그룹을 다시 클릭하세요.',
   'act.groups.reading': '키보드 읽는 중…',
   'act.layouts.apply': '적용',
   'act.layouts.apply.tip':
@@ -750,11 +674,6 @@ export const ko: Partial<Messages> = {
   'profile.compare.tip':
     '모든 프로필을 읽어 다른 점을 보여 줍니다. 장치를 각 프로필로 차례로 전환한 뒤 원래대로 되돌립니다.',
   'profile.compare.reading': '프로필 읽는 중',
-  'profile.compare.differs': '다름',
-  'profile.compare.none': '설정 안 됨',
-  'profile.compare.copyAll': '모두 이 프로필로 복사',
-  'profile.compare.copyOne': '이 설정만 복사',
-  'profile.compare.copyFrom': '복사할 원본',
   'profile.compare.confirm': '{to}을(를) {from}(으)로 덮어쓸까요?',
   'profile.compare.confirmOne': '{to}의 {field}을(를) {from}의 값으로 덮어쓸까요?',
   'profile.compare.writing': '프로필 복사 중',
@@ -772,15 +691,12 @@ export const ko: Partial<Messages> = {
   'pf.keyRemapFn': 'Fn 레이어',
   'pf.magnetic': '액추에이션',
   'pf.switchTypes': '스위치 종류',
-  'common.done': '완료',
   'profile.compare.between': '비교',
   'profile.compare.with': '와(과)',
   'profile.compare.diffKeys': '키 {n}/{total}개 다름',
   'profile.compare.diffButtons': '버튼 {n}/{total}개 다름',
   'profile.compare.diffStages': 'DPI 단계 {n}/{total}개 다름',
   'profile.compare.diffSettings': '설정 {n}개 다름',
-  'profile.compare.identical': '동일',
-  'profile.compare.unread': '읽을 수 없음',
   'profile.compare.colSetting': '설정',
   'profile.compare.colCopy': '복사',
   'profile.compare.copyFieldTo': '{field}을(를) {from}에서 {to}(으)로 복사',
@@ -813,7 +729,6 @@ export const ko: Partial<Messages> = {
   'light.perkey.rename': '프리셋 이름 변경',
   'cfg.tab.general': '일반',
   'cfg.tab.general.desc': '폴링 레이트, 키 응답 시간, Fn 키 배치.',
-  'profile.compare.colKey': '키',
   'remap.iso.tip':
     'ISO 키보드에서 Z 왼쪽에 있는 추가 키로, AZERTY와 QWERTZ 배열에서는 < >, 영국 배열에서는 \\ |를 입력합니다. 이 키보드에는 해당 키가 없으므로, 다른 키에 할당해 입력하세요.',
   'remap.resetAll.tip': '이 레이어에서 리매핑한 모든 키를 공장 기본 배열로 되돌립니다.',
@@ -1481,7 +1396,6 @@ export const ko: Partial<Messages> = {
   'support.topic.receiverLight': '수신기 조명',
   'act.cal.handsOff':
     '잠시 키보드를 만지지 마세요. Shark Deck이 설정을 백업한 뒤 키보드가 각 키의 기본 위치를 학습합니다.',
-  'keyfn.macro': '매크로',
   'keyfn.macroN': '매크로 {n}',
   'keypick.group.macro': '매크로',
   'keypick.macro.tip':
@@ -1503,10 +1417,6 @@ export const ko: Partial<Messages> = {
   'macro.deleteOnDevice.title': '{name}을(를) 장치에서 삭제할까요?',
   'macro.deleteOnDevice.body':
     '이 매크로가 지정된 키나 버튼은 그 슬롯에 다른 매크로가 들어올 때까지 아무 동작도 하지 않습니다.',
-  'buttons.macro.oneSlot.title': '이 마우스의 매크로를 바꿀까요?',
-  'buttons.macro.oneSlot.body':
-    '이 마우스는 매크로를 하나만 저장하며, 버튼 {n}도 그 매크로를 실행합니다. 버튼 {n}도 “{name}”을(를) 실행하게 됩니다.',
-  'buttons.macro.oneSlot.ok': '바꾸기',
   'buttons.macro.full':
     '이 마우스의 모든 매크로 슬롯에 다른 매크로가 들어 있습니다. 매크로에서 이 매크로를 대체할 슬롯으로 보내세요.',
   'macro.switch.title': '먼저 이 매크로를 저장할까요?',
@@ -1593,4 +1503,15 @@ export const ko: Partial<Messages> = {
   'rxLed.mode': '표시등 표시',
   'rxLed.opt.lowBattery': '배터리 부족 경고만',
   'rxLed.mode.hint': '리시버 표시등이 나타내는 내용.',
+  'macro.pushToDevice.tip.button':
+    '이 매크로를 마우스의 “{slot}” 버튼에 지정합니다. 이제 버튼은 지금 동작 대신 매크로를 실행합니다.',
+  'macro.deviceSlot.hint.button':
+    '지금 마우스에 있는 매크로입니다. 각각 실행하는 버튼에 있습니다. 장치로 보내기는 선택한 버튼에 다른 매크로를 지정합니다.',
+  'macro.deleteOnDevice.tip.button':
+    '이 매크로를 버튼에서 뺍니다. 버튼은 공장 기본 동작으로 돌아갑니다.',
+  'macro.deleteOnDevice.body.button': '“{button}” 버튼은 공장 기본 동작으로 돌아갑니다.',
+  'web.boot.failed':
+    'Shark Deck을 시작하지 못했습니다. 페이지를 새로 고쳐 다시 시도하세요. ({error})',
+  'web.note.desktopOnly':
+    '다음 마우스에는 데스크톱 앱이 필요합니다. 브라우저에서는 아직 연결할 수 없습니다: {models}.',
 };

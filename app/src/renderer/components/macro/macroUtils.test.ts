@@ -177,8 +177,7 @@ describe('usage spelling', () => {
 });
 
 describe('encodedStepCount', () => {
-  const kb = { maxSteps: 63, slots: 1, delaysConsumeSteps: true };
-  const v8 = { maxSteps: 76, slots: 16, nameMax: 30, delaysConsumeSteps: false };
+  const v8 = { maxSteps: 70, slots: 16, nameMax: 30 };
 
   const groups = toGroups([
     { type: 'key', action: 'down', value: '4' },
@@ -189,35 +188,40 @@ describe('encodedStepCount', () => {
     { type: 'key', action: 'up', value: '5' },
   ]);
 
-  it('charges the keyboard for each delay record as well as each event', () => {
-    // 4 key events + the 30 ms hold + the 120 ms wait row
-    expect(encodedStepCount(groups, kb)).toBe(6);
-  });
-
-  it('charges the V8 for events only, since a delay rides on the next record', () => {
+  it('counts a mouse’s events only: a pause rides on the event before it', () => {
     expect(encodedStepCount(groups, v8)).toBe(4);
   });
 
-  it('does not charge for a 0 ms wait row, which encodes to nothing', () => {
-    const withEmptyWait = toGroups([
-      { type: 'key', action: 'down', value: '4' },
-      { type: 'key', action: 'up', value: '4' },
-    ]).concat({ uid: 'x', kind: 'wait', type: 'wait', ms: 0, holdMs: 0 });
-    expect(encodedStepCount(withEmptyWait, kb)).toBe(2);
-  });
-
-  it('does not charge for move steps, which both codecs drop', () => {
+  it('does not count move steps, which no device holds', () => {
     const withMove = toGroups([
       { type: 'key', action: 'down', value: '4' },
       { type: 'key', action: 'up', value: '4' },
       { type: 'move', dx: 5, dy: 5 },
     ]);
     expect(encodedStepCount(withMove, v8)).toBe(2);
-    expect(encodedStepCount(withMove, kb)).toBe(2);
+  });
+});
+
+describe('encodedStepCount on a Beken mouse', () => {
+  const pauses = { unitMs: 10, blockMs: 200, maxMs: 50_000 };
+  const x11se = { maxSteps: 50, slots: 5, perButton: true, pauses };
+  const groups = (...waits: number[]) =>
+    toGroups([
+      { type: 'key', action: 'down', value: '4' },
+      { type: 'key', action: 'up', value: '4' },
+      ...waits.map((ms) => ({ type: 'delay' as const, ms })),
+      { type: 'key', action: 'down', value: '5' },
+    ]);
+
+  it('counts a long pause as one event more, where the mouse’s own steps end', () => {
+    expect(encodedStepCount(groups(1270), x11se)).toBe(3);
+    expect(encodedStepCount(groups(1280), x11se)).toBe(4);
+    const oneMs = { ...x11se, pauses: { ...pauses, unitMs: 1, blockMs: 100 } };
+    expect(encodedStepCount(groups(128), oneMs)).toBe(4);
   });
 
-  it('falls back to charging for delays when the device advertises no limits', () => {
-    expect(encodedStepCount(groups, undefined)).toBe(6);
+  it('adds up pauses in a row, as the mouse is sent them', () => {
+    expect(encodedStepCount(groups(700, 700), x11se)).toBe(4);
   });
 });
 
@@ -259,7 +263,7 @@ describe('retime', () => {
 
 describe('encodedStepCount on a keyboard', () => {
   // Each key event one unit, and its pause one more when it is 0 or over 127 ms.
-  const kb = { maxSteps: 110, slots: 64, delaysConsumeSteps: false, inlineWaitMs: 127 };
+  const kb = { maxSteps: 110, slots: 64, inlineWaitMs: 127 };
   it('counts a long pause, or none, as the extra room it takes', () => {
     const groups = toGroups([
       { type: 'key', action: 'down', value: '4' },

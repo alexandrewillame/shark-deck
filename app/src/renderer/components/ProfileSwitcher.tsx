@@ -33,6 +33,9 @@ function OnboardSwitcher({ device }: { device: LiveDevice }) {
   const t = useT();
   const count = device.ui.profileCount || 4;
   const [active, setActive] = useState<number>(device.activeProfile ?? 1);
+  /** The slot the device is on, whichever one was asked for. */
+  const on = useRef(1);
+  on.current = device.activeProfile ?? 1;
   const { run } = useWrite();
   const { whileBusy } = useDeviceBusy(device.id);
   const selectRef = useRef<HTMLSelectElement>(null);
@@ -58,7 +61,7 @@ function OnboardSwitcher({ device }: { device: LiveDevice }) {
     // (`noteActiveProfile`), so `device.activeProfile` changes once, through
     // the same path a physical profile button uses, and exactly one pane
     // remount follows.
-    void r;
+    if (!r.ok) setActive(on.current);
   };
   const rename = (name: string) => sd.renameOnboardProfile(device.id, active, name);
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LiveDevice } from '@shared/types/live';
 import { resetSd, sdMock } from '../../../../test/lib/sdStub';
+import { useStore } from '../../state/store';
 import { ActuationTestSection } from './ActuationTestSection';
 
 /**
@@ -29,6 +30,7 @@ const button = (name: string) => screen.getByRole('button', { name }) as HTMLBut
 
 beforeEach(() => {
   resetSd();
+  useStore.setState({ activeTabId: 'device:kb' });
 });
 
 describe('the Test view, when the stream does not run', () => {

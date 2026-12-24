@@ -538,11 +538,15 @@ function TabStrip({
   const visible = tabs.filter((tab) => tab.id !== HOME_TAB.id);
   const stripRef = useRef<HTMLDivElement>(null);
   const [underline, setUnderline] = useState<{ left: number; width: number } | null>(null);
+  /** The tabs as drawn: a tab moved, renamed or put in another language moves
+   *  the underline too. */
+  const drawn = visible.map((tab) => `${tab.id} ${tabMeta(tab, devices, t).label}`).join('\n');
 
   // Slides the active-tab underline instead of letting each tab's own
   // border-bottom snap on/off — one absolutely-positioned element measured
-  // against the active tab's actual box, re-measured whenever the active tab,
-  // the tab list, or the strip's own width changes (e.g. window resize).
+  // against the active tab's actual box, re-measured whenever the active tab
+  // or the strip's tabs change. (They sit at its left edge, so its own width
+  // does not matter.)
   useLayoutEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;
@@ -557,7 +561,7 @@ function TabStrip({
       left: activeRect.left - stripRect.left + strip.scrollLeft,
       width: activeRect.width,
     });
-  }, [activeTabId, visible.length]);
+  }, [activeTabId, drawn, t]);
 
   return (
     <div

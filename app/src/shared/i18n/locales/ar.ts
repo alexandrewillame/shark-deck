@@ -33,18 +33,6 @@ export const ar: Partial<Messages> = {
   'tray.autoSwitchPaused': 'التبديل التلقائي: متوقف مؤقتًا (عرض قائمة جهاز)',
 
   // -- provenance --------------------------------------------------------
-  'prov.verified': 'تم التحقق',
-  'prov.ported': 'منقول',
-  'prov.inferred': 'مُستنتج',
-  'prov.verified.tip':
-    'تم التأكد منه مقارنةً ببيانات USB فعلية مُلتقطة من برنامج الشركة المصنعة. يمكن الاعتماد عليه بأمان.',
-  'prov.ported.tip':
-    'أرقام الأوامر وتنسيق الإطارات منقولة من تطبيق الشركة المصنعة. من شبه المؤكد أن البايتات صحيحة، إلا أن المجموع الاختباري لم يُتحقق منه بشكل مستقل — تُؤخذ نسخة احتياطية قبل كل كتابة، وتُقرأ النتيجة بعدها للتأكد.',
-  'prov.inferred.tip':
-    'إعادة بناء مدروسة لبروتوكول غير مؤكد. تُؤخذ نسخة احتياطية كاملة قبل أول عملية كتابة، وتُقرأ نتيجة كل تغيير بعد إجرائه.',
-  'prov.verified.caption': 'تم التحقق من البروتوكول',
-  'prov.ported.caption': 'منقول، غير مؤكد',
-  'prov.inferred.caption': 'أفضل تقدير ممكن',
 
   // -- welcome --------------------------------------------------------
   'welcome.title': 'وصّل جهاز Attack Shark الخاص بك',
@@ -67,28 +55,18 @@ export const ar: Partial<Messages> = {
   'grid.title': 'الأجهزة المتصلة',
   'grid.count': 'تم اكتشاف {n} جهاز. انقر على بطاقة للإعداد.',
   'grid.count.plural': 'تم اكتشاف {n} أجهزة. انقر على بطاقة للإعداد.',
-  'grid.backedUp': 'نسخة احتياطية محفوظة',
-  'grid.backedUp.tip':
-    'توجد نسخة احتياطية كاملة من إعدادات هذا الجهاز على القرص. تُؤخذ تلقائيًا قبل أول عملية كتابة.',
-  'grid.online': 'متصل',
-  'grid.offline': 'غير متصل',
 
   // -- status-icon tooltips (device card + overview) -----------------
   'status.online.tip': 'الجهاز متصل ويستجيب.',
   'status.offline.tip': 'الجهاز لا يستجيب — تأكد من أنه قيد التشغيل وضمن النطاق، أو أعد توصيله.',
-  'status.connection.tip': 'نوع الاتصال: {conn}.',
   'status.battery.tip': 'مستوى البطارية: {pct}%.',
   'status.battery.charging': 'قيد الشحن',
   'status.connection.usb': 'سلكي (USB)',
   'status.connection.wireless': 'لاسلكي 2.4GHz',
   'status.connection.bt': 'بلوتوث',
   'status.profile.tip': 'فتحة الملف المدمج النشطة حاليًا على الجهاز.',
-  'status.firmware.tip': 'إصدار البرنامج الثابت الذي يبلّغ عنه الجهاز حاليًا.',
 
   // -- device colour/edition picker -----------------------------------
-  'color.pick': 'ما هو لون جهازك؟',
-  'color.tip':
-    'مسألة شكلية بحتة — تحدّد صورة المنتج المعروضة لهذا الجهاز فقط. لا تُغيّر أي شيء على الجهاز نفسه.',
   'color.v8.black': 'أسود',
   'color.v8.white': 'أبيض',
   'color.r85he.green': 'أخضر',
@@ -119,7 +97,6 @@ export const ar: Partial<Messages> = {
   'cfg.tab.device.desc': 'البرنامج الثابت، الاقتران، والنسخ الاحتياطية.',
   'cfg.rail.collapse': 'طيّ إلى أيقونات',
   'cfg.rail.expand': 'توسيع',
-  'cfg.rail.collapseLabel': 'طيّ',
   'cfg.offline.banner': 'هذا الجهاز غير متصل — الإعدادات أدناه للقراءة فقط حتى يُعاد الاتصال به.',
   'cfg.offline.tip':
     'توقف الجهاز عن الاستجابة منذ فتح هذه الشاشة. أعد توصيله أو تأكد من أنه قيد التشغيل؛ لا يمكن تغيير أي شيء هنا أثناء عدم اتصاله.',
@@ -133,11 +110,8 @@ export const ar: Partial<Messages> = {
   'profile.sub': 'تُطبَّق الإعدادات أدناه على الجهاز فورًا، على الملف الشخصي المحدد أعلاه.',
   'onboard.title': 'الملف المدمج',
   'onboard.slot': 'الملف {n}',
-  'onboard.select': 'تحديد',
-  'onboard.active': 'نشط',
   'dpi.title': 'مراحل DPI',
   'dpi.range': '{min}–{max}، بخطوة {step}. تُقرَّب القيم تلقائيًا وفق المستشعر عند الكتابة.',
-  'dpi.stage': 'المرحلة {n}',
   'dpi.editValue': 'اكتب قيمة DPI دقيقة للمرحلة {n}',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': 'جارٍ القراءة من الجهاز…',
@@ -194,7 +168,6 @@ export const ar: Partial<Messages> = {
   'power.never': 'أبدًا',
   'common.na': 'غير متاح',
   'common.apply': 'تطبيق',
-  'common.applyAll': 'تطبيق على الكل',
   'common.add': 'إضافة',
   'common.save': 'حفظ',
   'common.delete': 'حذف',
@@ -202,7 +175,6 @@ export const ar: Partial<Messages> = {
   'common.close': 'إغلاق التبويب',
   'common.cancel': 'إلغاء',
   'common.ok': 'موافق',
-  'common.enabled': 'مفعّل',
   'common.effect': 'التأثير',
   'common.brightness': 'السطوع',
   'common.speed': 'السرعة',
@@ -272,7 +244,6 @@ export const ar: Partial<Messages> = {
     'يحتوي المستقبل على ثلاثة مصابيح حالة — حدّد ما يُبلّغ عنه كل واحد منها. يستخدم "معدل الاستطلاع" و"البطارية" رموز الألوان الموضحة أدناه.',
 
   // -- device tab ----------------------------------------------------
-  'device.title': 'الجهاز',
   'fw.title': 'البرنامج الثابت',
   'fw.device': 'البرنامج الثابت للجهاز',
   'fw.receiver': 'البرنامج الثابت للمستقبل',
@@ -291,7 +262,6 @@ export const ar: Partial<Messages> = {
   'macro.addKey': 'مفتاح',
   'macro.addMouse': 'فأرة',
   'macro.record': 'تسجيل',
-  'macro.recording': 'جارٍ التسجيل… اضغط المفاتيح أو استخدم الفأرة، ثم اضغط إيقاف',
   'macro.stop': 'إيقاف',
   'macro.repeat': 'عدد مرات التكرار',
   'macro.empty': 'لم تتم قراءة أي وحدات ماكرو من الجهاز.',
@@ -301,20 +271,16 @@ export const ar: Partial<Messages> = {
   'macro.savedToLibrary': 'تم الحفظ في مكتبة الماكرو الخاصة بك.',
   'macro.nameRequired': 'أعطِ هذا الماكرو اسمًا قبل الحفظ.',
   'macro.pushToDevice': 'دفع إلى الجهاز',
-  'macro.pushed': 'تم دفع "{name}" إلى فتحة الماكرو المدمجة في الجهاز.',
-  'macro.deviceSlot': 'الموجود حاليًا على الجهاز',
   'macro.deviceSlot.hint': 'ما يحفظه الجهاز الآن. يستبدل إرسال ماكرو ما في خانته.',
   'macro.libraryEmpty': 'لا توجد وحدات ماكرو محفوظة بعد.',
   'macro.step.press': 'ضغط',
   'macro.step.release': 'تحرير',
   'macro.step.tap': 'نقر',
-  'macro.step.delayMs': '{ms} ميلي ثانية',
   'macro.search': 'ابحث عن مفاتيح…',
   'macro.rawHex': 'رمز HID الخام (سداسي عشري)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     'سجّل تسلسلًا من المفاتيح، أو ابنِه خطوة بخطوة. احفظه في مكتبتك، ثم أرسله إلى الجهاز أو اربطه بزر.',
-  'macro.selectPrompt': 'اختر ماكرو من اليمين، أو أنشئ واحدًا جديدًا.',
   'macro.save': 'حفظ',
   'macro.revert': 'استعادة',
   'macro.unsaved': 'غير محفوظ',
@@ -327,7 +293,6 @@ export const ar: Partial<Messages> = {
   'macro.delete.title': 'حذف هذا الماكرو؟',
   'macro.delete.body': 'سيُزال «{name}» من مكتبتك. أما ما كُتب بالفعل على الجهاز فيبقى كما هو.',
   'macro.repeat.hint': 'عدد مرات تشغيل التسلسل كاملًا عند كل ضغطة.',
-  'macro.rec.title': 'تسجيل',
   'macro.rec.focusHint':
     'أبقِ هذه النافذة في المقدمة أثناء التسجيل — لا يرى Shark Deck سوى ما يصله من إدخال، لا ما يذهب إلى التطبيقات الأخرى. ولا تصله أيضًا الاختصارات التي يحتفظ بها النظام لنفسه، مثل Win + Shift + S: أضفها كخطوات.',
   'macro.rec.armed': 'جاهز — اضغط أي مفتاح للبدء.',
@@ -353,7 +318,6 @@ export const ar: Partial<Messages> = {
   'macro.steps.capacity': '{used} من {max} مستخدمة',
   'macro.steps.over': 'أطول من طاقة هذا الجهاز — أزل {n} حتى تتمكن من إرساله.',
   'macro.steps.near': 'شارف على الامتلاء.',
-  'macro.step.hold': 'استمرار',
   'macro.step.holdMs': 'استمرار',
   'macro.step.action': 'الإجراء',
   'macro.step.unsupported': 'لا يمكن تخزين حركة المؤشر على هذا الجهاز، ويجري تجاهلها عند الإرسال.',
@@ -400,7 +364,6 @@ export const ar: Partial<Messages> = {
   'macro.step.delete.tip': 'يزيل هذه الخطوة.',
   'macro.steps.capacity.tip':
     'مقدار ما يملؤه هذا من فتحة الماكرو داخل الجهاز. وكل ما يتجاوز الحد يُسقط عند الإرسال.',
-  'macro.pushToDevice.tip': 'يكتب هذا الماكرو في فتحة الجهاز الداخلية، محلًّا محل ما فيها.',
   'macro.pushToDevice.needSave': 'احفظ الماكرو أولًا — يُكتب إلى الجهاز من مدخل المكتبة المحفوظ.',
   'macro.pushToDevice.needSteps': 'أضف خطوة واحدة على الأقل أولًا.',
   'macro.pushToDevice.tooLong': 'أطول من فتحة الجهاز الداخلية — أزل بعض الخطوات.',
@@ -441,12 +404,9 @@ export const ar: Partial<Messages> = {
   'as.defaultHint': 'الخيار الاحتياطي لكل جهاز',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on} مفعّل · {off} معطّل',
-  'as.capture': 'نمط جديد من الأجهزة المتصلة',
   'as.capture.hint':
     'يربط نمطًا جديدًا بالفتحة التي يوجد عليها كل جهاز متصل حاليًا. أعد تسميته أو عدّل روابطه في الجدول، وحدّد محتوى كل فتحة من إعدادات الجهاز نفسه.',
-  'as.captureBtn': 'نمط جديد',
   'as.newMode': 'نمط جديد',
-  'as.capturing': 'جارٍ الإنشاء…',
   'as.namePrompt': 'سمِّ هذا النمط',
   'as.nameDefault': 'الألعاب',
   'as.connectFirst': 'وصّل جهازًا أولًا، ثم أنشئ نمطًا من حالته الحالية.',
@@ -461,7 +421,6 @@ export const ar: Partial<Messages> = {
   'as.manualPrompt': 'اسم العملية (مثال: {example})',
   'as.browse': 'تصفّح…',
   'as.scan': 'فحص مكتبتَي Steam و Epic',
-  'as.scanNow': 'فحص الآن',
   'as.scanning': 'جارٍ الفحص…',
   'as.refreshRunning': 'تحديث التطبيقات قيد التشغيل',
   'as.refreshing': 'جارٍ التحديث…',
@@ -470,8 +429,6 @@ export const ar: Partial<Messages> = {
   'as.triggerEnableTip':
     'يُفعِّل النمط المُسنَد تلقائيًا أثناء تشغيل هذا العنصر. أوقفه لإبقائه مُسندًا دون أن يُفعِّل أي شيء.',
   'as.dragReorder': 'اسحب لإعادة الترتيب — الأعلى في القائمة يفوز عند تطابق أكثر من واحد.',
-  'as.assignedTriggers': 'الألعاب / التطبيقات',
-  'as.noAssigned': 'لم تتم إضافة أي شيء بعد — أضف لعبة/تطبيقًا أدناه.',
   'as.addBelow': 'أضف لعبة/تطبيقًا أدناه لتبديل الأنماط تلقائيًا.',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -486,7 +443,6 @@ export const ar: Partial<Messages> = {
   'set.general': 'عام',
   'set.appearance': 'المظهر',
   'set.palette': 'لوحة الألوان',
-  'set.palette.hint': 'لون التمييز المستخدم في أنحاء التطبيق.',
   'set.palette.sharkCyan': 'سماوي شارك',
   'set.palette.amber': 'غروب',
   'set.palette.violet': 'بنفسجي',
@@ -575,10 +531,7 @@ export const ar: Partial<Messages> = {
   'buttons.fire.times': 'نقرات لكل ضغطة',
   'buttons.fire.interval': 'الفاصل (مللي ثانية)',
   'buttons.fire.hint': '0 نقرة = كرر أثناء الضغط المستمر.',
-  'buttons.macro.pick': 'ماكرو',
   'buttons.macro.none': 'لا توجد وحدات ماكرو — أنشئ واحدة في علامة تبويب وحدات الماكرو',
-  'buttons.combo.title': 'مفاتيح مركبة',
-  'buttons.combo.hint': 'حتى ثلاثة مفاتيح تُرسل معًا.',
   'buttons.unconfirmed': '* لم يتم تأكيد بايت الإجراء على العتاد بعد — يُكتب مع فحص إعادة القراءة.',
   'buttons.notVisible': 'غير مرئي في هذه الصورة — الموضع تقريبي.',
   'restore.title': 'النسخ الاحتياطي والاستعادة',
@@ -588,9 +541,7 @@ export const ar: Partial<Messages> = {
   'restore.factory': 'إعادة ضبط المصنع',
   'restore.factoryConfirm':
     'يعيد كل إعدادات الماوس إلى إعدادات المصنّع الافتراضية. لا يتأثر أحدث نسخة احتياطية لديك.',
-  'restore.factorySent': 'تم إرسال أمر إعادة الضبط.',
   'restore.saved': 'تم حفظ النسخة الاحتياطية ({n} كتل).',
-  'restore.restored': 'تمت الاستعادة ({s}).',
   'restore.restore': 'استعادة',
   'restore.none': 'لا توجد نسخ احتياطية بعد.',
   'restore.restoring': 'جارٍ الاستعادة — تُعاد كتابة اللقطة على الجهاز…',
@@ -611,7 +562,6 @@ export const ar: Partial<Messages> = {
   'dpidyn.title': 'حساسية DPI الديناميكية',
   'dpidyn.hint':
     'يرفع DPI كلما تحرك الماوس أسرع: تحكم دقيق عند السرعة المنخفضة وانتقال سريع عند العالية.',
-  'dpidyn.mode': 'المنحنى',
   'dpidyn.mode.classic': 'كلاسيكي',
   'dpidyn.mode.natural': 'طبيعي',
   'dpidyn.mode.jump': 'قفزة',
@@ -638,11 +588,9 @@ export const ar: Partial<Messages> = {
   'set.about.version': 'الإصدار',
   'set.about.license':
     'مفتوح المصدر، GPL-3.0-or-later. يعمل دون اتصال بالكامل — لا يُرسل Shark Deck أي طلب عبر الشبكة.',
-  'set.appearance.moved': 'انتقلت لوحة الألوان والسمة إلى زر لوحة الألوان أعلى النافذة.',
   'overlay.reason.exited': 'أُغلق {exe}',
   'as.mode.current': 'النمط: {name}',
   'as.mode.currentWith': 'النمط: {name} — {exe}',
-  'as.mode.desktop': 'سطح المكتب',
   'as.mode.active': 'نشط',
   'dev.colour': 'لون الجهاز',
   'dev.colour.hint':
@@ -652,13 +600,11 @@ export const ar: Partial<Messages> = {
   'busy.profile': 'جارٍ تبديل الملف الشخصي',
   'busy.lighting': 'جارٍ تطبيق الإضاءة',
   'busy.keyboardOption': 'جارٍ حفظ خيار لوحة المفاتيح',
-  'remap.board': 'لوحة المفاتيح',
   'remap.reserved': 'محجوز',
   'remap.remapped': 'معاد تعيينه',
   'remap.resetAll': 'إعادة تعيين الكل',
   'remap.readFailed':
     'تعذّرت قراءة التعيينات الحالية من الجهاز. ستظهر بعد القراءة الناجحة التالية.',
-  'remap.assign': 'تعيين {name}',
   'remap.assign.empty': 'مفتاح',
   'remap.pickKey': 'اختر مفتاحًا على اللوحة أعلاه لإعادة تعيينه.',
   'remap.thisKey': 'هذا المفتاح',
@@ -677,21 +623,8 @@ export const ar: Partial<Messages> = {
   'remap.confirm.ok': 'إعادة تعيينها',
   'act.view.keys': 'المفاتيح',
   'act.view.test': 'الاختبار',
-  'act.view.layouts': 'التخطيطات',
-  'act.view.switches': 'السويتشات',
-  'act.groups.title': 'مجموعات المفاتيح',
-  'act.groups.tip':
-    'مجموعة مسمّاة من المفاتيح تتشارك الإعدادات نفسها. اختر مجموعة، ثم انقر المفاتيح على اللوحة لإضافتها — أو اسحب مفتاحًا إلى مجموعة.',
   'act.groups.none':
     'لا مجموعات بعد؛ تظهر بعد قراءة لوحة المفاتيح. المفاتيح ذات الإعدادات المتطابقة تشكّل مجموعة.',
-  'act.groups.add': 'مجموعة جديدة من التحديد',
-  'act.groups.addEmpty': 'مجموعة جديدة',
-  'act.groups.defaultName': 'المجموعة {n}',
-  'act.groups.count': '{n} مفاتيح',
-  'act.groups.countOne': 'مفتاح واحد',
-  'act.groups.delete': 'حذف المجموعة',
-  'act.groups.adding': 'انقر المفاتيح على اللوحة لإضافتها إلى {name}.',
-  'act.groups.done': 'تم',
   'act.layouts.title': 'التخطيطات المحفوظة',
   'act.layouts.tip': 'إعدادات التفعيل المحفوظة على هذا الحاسوب.',
   'act.layouts.none': 'لا توجد تخطيطات محفوظة بعد.',
@@ -712,30 +645,21 @@ export const ar: Partial<Messages> = {
     'بعد استبدال السويتشات، حدّد المفاتيح التي غيّرتها واختر الطراز الذي ركّبته. تستخدمه اللوحة لتحويل قراءة المستشعر إلى ملّيمترات.',
   'act.sw.warn':
     'غير مؤكد على أجهزة Attack Shark. قراءة هذه الصفحة لا تميّز بين «لم يُعيَّن سويتش» و«اللوحة تتجاهله»، لذا اكتب مفتاحًا واحدًا أولًا وتحقق من قراءته مجددًا.',
-  'act.sw.factory': 'المصنع (غير معيّن)',
   'act.sw.pick': 'طراز السويتش',
   'act.sw.apply': 'تعيين لـ {n} مفاتيح محددة',
   'act.sw.applyOne': 'تعيين لمفتاح محدد واحد',
   'act.sw.selectFirst': 'حدّد المفاتيح على اللوحة أعلاه، ثم اختر السويتش الذي ركّبته.',
   'act.sw.recalibrate':
     'لكل سويتش مغناطيس مختلف، لذا تشير أرقام مسافة الضغط إلى عمق مختلف حتى تُعاد معايرة اللوحة.',
-  'act.sw.calibrate': 'معايرة الآن',
   'act.sw.readFailed': 'لم تستجب اللوحة لهذا الاستعلام.',
-  'act.sw.applyNone': 'تعيين',
   'act.test.rate': '{n} عينة/ث',
   'act.sel.all': 'تحديد الكل',
   'act.sel.none': 'إلغاء التحديد',
   'act.sel.count': 'تم تحديد {n}',
   'act.sw.selectHint':
     'انقر، أو انقر مع Shift، أو اسحب مربعًا لاختيار المفاتيح، ثم اختر السويتش المركّب فيها.',
-  'act.sw.unsupported':
-    'لا يخزّن البرنامج الثابت لهذه اللوحة تعيينات السويتشات، لذا تعرض اللوحة أدناه السويتش الأصلي ولا يمكن تغيير الاختيار.',
-  'remap.factoryBound': 'ربط Fn من المصنع',
-  'remap.firmware': 'تتولاه لوحة المفاتيح',
   'remap.unbound': 'بلا تعيين',
   'act.groups.recolor': 'تغيير اللون',
-  'act.groups.addingHint':
-    'انقر المفاتيح على اللوحة لنقلها إلى هذه المجموعة. انقر المجموعة مرة أخرى عند الانتهاء.',
   'act.groups.reading': 'جارٍ قراءة لوحة المفاتيح…',
   'act.layouts.apply': 'تطبيق',
   'act.layouts.apply.tip':
@@ -757,11 +681,6 @@ export const ar: Partial<Messages> = {
   'profile.compare.tip':
     'قراءة كل الملفات الشخصية وعرض الفروق. يُبدَّل الجهاز إلى كل ملف بالتتابع ثم يُعاد كما كان.',
   'profile.compare.reading': 'جارٍ قراءة الملفات الشخصية',
-  'profile.compare.differs': 'مختلف',
-  'profile.compare.none': 'غير معيّن',
-  'profile.compare.copyAll': 'نسخ كل شيء إلى هذا الملف',
-  'profile.compare.copyOne': 'نسخ هذا الإعداد فقط',
-  'profile.compare.copyFrom': 'نسخ من',
   'profile.compare.confirm': 'استبدال {to} بـ {from}؟',
   'profile.compare.confirmOne': 'استبدال {field} في {to} بالقيمة من {from}؟',
   'profile.compare.writing': 'جارٍ نسخ الملف الشخصي',
@@ -779,15 +698,12 @@ export const ar: Partial<Messages> = {
   'pf.keyRemapFn': 'طبقة Fn',
   'pf.magnetic': 'التفعيل',
   'pf.switchTypes': 'أنواع السويتشات',
-  'common.done': 'تم',
   'profile.compare.between': 'مقارنة',
   'profile.compare.with': 'مع',
   'profile.compare.diffKeys': '{n}/{total} مفاتيح مختلفة',
   'profile.compare.diffButtons': '{n}/{total} أزرار مختلفة',
   'profile.compare.diffStages': '{n}/{total} مراحل DPI مختلفة',
   'profile.compare.diffSettings': '{n} إعدادات مختلفة',
-  'profile.compare.identical': 'متطابق',
-  'profile.compare.unread': 'تعذّرت القراءة',
   'profile.compare.colSetting': 'الإعداد',
   'profile.compare.colCopy': 'نسخ',
   'profile.compare.copyFieldTo': 'نسخ {field} من {from} إلى {to}',
@@ -820,7 +736,6 @@ export const ar: Partial<Messages> = {
   'light.perkey.rename': 'إعادة تسمية الإعداد المسبق',
   'cfg.tab.general': 'عام',
   'cfg.tab.general.desc': 'معدل الاستطلاع، ووقت الاستجابة، وتخطيط مفتاح Fn.',
-  'profile.compare.colKey': 'المفتاح',
   'remap.iso.tip':
     'المفتاح الإضافي يسار Z في لوحات ISO: يكتب < > في تخطيطَي AZERTY وQWERTZ، و\\ | في التخطيط البريطاني. لا يوجد هذا المفتاح في لوحتك — عيّنه لمفتاح آخر لكتابته.',
   'remap.resetAll.tip': 'إعادة كل المفاتيح المعاد تعيينها في هذه الطبقة إلى تخطيط المصنع.',
@@ -1478,7 +1393,6 @@ export const ar: Partial<Messages> = {
   'support.topic.receiverLight': 'ضوء جهاز الاستقبال',
   'act.cal.handsOff':
     'لا تلمس لوحة المفاتيح للحظة: يحفظ Shark Deck نسخة من إعداداتها، ثم تتعلّم لوحة المفاتيح موضع كل مفتاح وهو غير مضغوط.',
-  'keyfn.macro': 'ماكرو',
   'keyfn.macroN': 'ماكرو {n}',
   'keypick.group.macro': 'ماكرو',
   'keypick.macro.tip':
@@ -1500,10 +1414,6 @@ export const ar: Partial<Messages> = {
   'macro.deleteOnDevice.title': 'حذف {name} من الجهاز؟',
   'macro.deleteOnDevice.body':
     'لن يفعل المفتاح أو الزر المسند إليه شيئًا حتى يوضع ماكرو آخر في خانته.',
-  'buttons.macro.oneSlot.title': 'تغيير ماكرو هذا الفأرة؟',
-  'buttons.macro.oneSlot.body':
-    'تحفظ هذه الفأرة ماكرو واحدًا، والزر {n} يشغّله أيضًا: سيشغّل «{name}» كذلك.',
-  'buttons.macro.oneSlot.ok': 'تغييره',
   'buttons.macro.full':
     'كل خانات الماكرو في هذه الفأرة تحمل ماكرو آخر. في «وحدات الماكرو»، أرسل هذا الماكرو إلى الخانة التي يجب أن يحل محلها.',
   'macro.switch.title': 'أتريد حفظ هذا الماكرو أولًا؟',
@@ -1591,4 +1501,13 @@ export const ar: Partial<Messages> = {
   'rxLed.mode': 'يعرض ضوؤه',
   'rxLed.opt.lowBattery': 'تحذير انخفاض البطارية فقط',
   'rxLed.mode.hint': 'ما يعرضه ضوء المستقبِل.',
+  'macro.pushToDevice.tip.button':
+    'يُسند هذا الماكرو إلى زر «{slot}» في الفأرة: يشغّله الزر من الآن فصاعدًا بدلًا مما يفعله حاليًا.',
+  'macro.deviceSlot.hint.button':
+    'وحدات الماكرو الموجودة على الفأرة الآن، كلٌّ منها على الزر الذي يشغّله. «إرسال إلى الجهاز» يعطي الزر الذي تختاره ماكرو آخر.',
+  'macro.deleteOnDevice.tip.button': 'إزالة هذا الماكرو من زرّه، فيعود الزر إلى وظيفته الأصلية.',
+  'macro.deleteOnDevice.body.button': 'يعود زر «{button}» إلى وظيفته الأصلية.',
+  'web.boot.failed': 'تعذّر بدء تشغيل Shark Deck. أعد تحميل الصفحة للمحاولة مرة أخرى. ({error})',
+  'web.note.desktopOnly':
+    'تحتاج أجهزة الماوس هذه إلى تطبيق سطح المكتب، ولا يستطيع المتصفح الوصول إليها بعد: {models}.',
 };

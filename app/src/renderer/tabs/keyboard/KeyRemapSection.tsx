@@ -10,6 +10,7 @@ import {
   type TabProps,
   sd,
   useWrite,
+  useDeviceBusy,
   useDeviceData,
   useDeviceTabOnScreen,
   Loading,
@@ -67,6 +68,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
     [device.ui.keyMatrix, layer],
   );
   const { run } = useWrite();
+  const { whileBusy } = useDeviceBusy(device.id);
   const [sel, setSel] = useState<KeyRef | null>(null);
   const onScreen = useDeviceTabOnScreen(device.id);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
@@ -115,13 +117,8 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
     };
   }, [onScreen]);
 
-  // Reads the CURRENT device state for whichever layer is active — the base
-  // layer previously had no read at all (readFnLayer always returned {}, and
-  // nothing backed the base layer), so remapped keys showed blank on every
-  // app start. `readKeyBindings` returns null only when the device didn't
-  // answer; hard-wired Fn slots are flagged `locked` by the driver from the
-  // vendor's own factory-default table, regardless of what the live read
-  // shows (see KB_FN_DEFAULT_SLOTS).
+  // What the board holds now on the layer shown; null only when it did not
+  // answer. What the firmware keeps for itself comes flagged `locked`.
   const {
     data: bindings,
     loading,
@@ -206,7 +203,8 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
   const applyStaged = () => {
     if (!dirty) return;
     clearSearch();
-    void assign(pickAction(pick)).then(() => setStaged(null));
+    // Kept when the board did not take it, to be applied again.
+    void assign(pickAction(pick)).then((ok) => ok && setStaged(null));
   };
   const cancelStaged = () => {
     clearSearch();
@@ -391,18 +389,19 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
       targets.length === 1
         ? t('remap.write.resetOne')
         : t('remap.write.resetMany', { n: targets.length });
-    await run(label, async () => {
-      let last = { ok: true, verified: 'unverified' as const };
-      for (const k of targets) {
-        const slot = slotOf(layout, k);
-        const factory = resetCodeOf(factoryBinding(k, layer, slot));
-        if (slot === null || factory === null) continue;
-        const r = await sd.setKeyRemap(device.id, layer, slot, factory);
-        if (!r.ok) return r;
-        last = { ok: r.ok, verified: 'unverified' };
-      }
-      return last;
-    });
+    // Held until every key is back: a profile picked halfway got the rest.
+    await whileBusy(t('busy.resetAllKeys'), () =>
+      run(label, async () => {
+        for (const k of targets) {
+          const slot = slotOf(layout, k);
+          const factory = resetCodeOf(factoryBinding(k, layer, slot));
+          if (slot === null || factory === null) continue;
+          const r = await sd.setKeyRemap(device.id, layer, slot, factory);
+          if (!r.ok) return r;
+        }
+        return { ok: true, verified: 'unverified' };
+      }),
+    );
     reload();
   };
 
@@ -419,12 +418,15 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bindings, layout, layer]);
 
-  const changedCount = useMemo(() => {
-    if (!bindings) return 0;
-    return (layout ?? []).filter((k) => {
-      const slot = slotOf(layout, k);
-      return slot !== null && differsFromFactory(bindings[slot], k, layer, slot);
-    }).length;
+  /** The keys drawn as remapped, and those Reset all has something to put back
+   *  on: an Fn key emptied since is one of these, though its cap is blank. */
+  const [remappedCount, changedCount] = useMemo(() => {
+    const count = (is: typeof isRemapped) =>
+      (layout ?? []).filter((k) => {
+        const slot = slotOf(layout, k);
+        return slot !== null && is(bindings?.[slot], k, layer, slot);
+      }).length;
+    return bindings ? [count(isRemapped), count(differsFromFactory)] : [0, 0];
   }, [bindings, layout, layer]);
 
   /**
@@ -538,7 +540,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
         <div className="kb-legend keeps-selection">
           <span className="kb-legend-item">
             <span className="kb-legend-swatch" style={{ background: 'var(--kbkey-remap)' }} />
-            {t('remap.remapped')} {changedCount > 0 && `(${changedCount})`}
+            {t('remap.remapped')} {remappedCount > 0 && `(${remappedCount})`}
           </span>
           {/* The board's own shortcuts, unchanged — Fn+F11 is Volume -, Fn+\ is
               the lighting toggle. They were painted the same colour as a user

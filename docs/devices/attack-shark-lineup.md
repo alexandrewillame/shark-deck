@@ -183,9 +183,10 @@ owner's recording, as for the X8 SE. A Beken mouse on the generic receiver
 X11, an X11 SE, an R1, an X8 SE, a V6, an X6 or an X3; another Attack Shark
 model is named, any other is shown as not an Attack Shark device. The V6 is
 driven from a community capture of the official software, the X6 and the X3
-from that software's own code; older X3s and X6s say they are an R1, and
-Shark Deck then leaves their DPI alone (they keep it another way). The 8K receiver `1D57:FA65`
-waits the same way: the X8 PRO is driven, the X11 PRO and the X3 PRO named.
+from that software's own code and captures of theirs. Most X3s and X6s say they
+are an R1: Shark Deck tells them by the settings they hold, once they answer.
+The 8K receiver `1D57:FA65` waits the same way: the X8 PRO is driven, the
+X11 PRO and the X3 PRO named.
 
 ## Not supported
 

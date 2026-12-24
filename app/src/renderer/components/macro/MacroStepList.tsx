@@ -21,10 +21,10 @@ import {
 /**
  * The step timeline plus its capacity meter and add-step controls.
  *
- * The meter matters because both onboard slots are small (63 records on the
- * keyboard, 76 on the V8) and both codecs *silently truncate* past that — the
- * old editor let you build a 200-step macro and only lose the tail at push
- * time, with nothing on screen to say so.
+ * The meter matters because an onboard slot is small (110 events on a
+ * keyboard, 70 on a Hub mouse, 50 on a Beken one): a longer macro cannot be
+ * pushed, and the old editor let you build a 200-step one with nothing on
+ * screen to say so.
  *
  * Every seam between rows is a `<StepInserter>`: click it to add a step there,
  * or drop a dragged row or a recorded take on it. Rows themselves are drag

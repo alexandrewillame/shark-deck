@@ -8,17 +8,21 @@ import type {
 } from '@shared/types/mouse-settings';
 import type { Capability } from '@shared/types/capability';
 import type { LightingSettings } from '@shared/types/lighting';
+import { macroSlotOf } from '@shared/keyboard-macro';
+import { isLongPause, pausesAfterEvents, type MacroPauses } from '@shared/mouse-macro';
 import { applicableDpiStages } from '@shared/mouse-wire';
 import { toHex } from '../../hid/frame';
+import type { IdentityKey } from '../identity-key';
 import { Driver, delay, fmtVersion, type BackupPolicy } from './base';
 
 /**
- * The Attack Shark X8 PRO through its 8K receiver (1D57:FA65), on the Beken
- * platform — the one Beken endpoint Shark Deck drives
- * (docs/protocol/mouse-beken.md, "The X8 PRO's 8K receiver").
+ * Attack Shark mice on the Beken platform (docs/protocol/mouse-beken.md): the
+ * X8 PRO through its 8K receiver (1D57:FA65) first, then its cable, then every
+ * other model as what differs from those.
  *
- * Decoded from an owner's USB recording of the vendor's "Attack Shark
- * Software" 1.0.0.2, made with tools/SharkDeck-device-report.bat (78 steps):
+ * The 8K receiver, decoded from an owner's USB recording of the vendor's
+ * "Attack Shark Software" 1.0.0.2, made with
+ * tools/SharkDeck-device-report.bat (78 steps):
  *
  * - Every setting goes out as output report 4 on the vendor collection
  *   FF01:0002, 64 bytes: `04 <len> 00 <cmd> <inner> 01 <body…> <sum>`.
@@ -39,14 +43,13 @@ import { Driver, delay, fmtVersion, type BackupPolicy } from './base';
  * Sent, exactly as recorded and at least a second apart (how the vendor paced
  * its bursts; on other Beken receivers faster writes froze the link): 0x04
  * (DPI stages + the sensor switches), 0x05 (sleep + key response, its other
- * bytes unchanged), 0x06 (polling), 0x08 (buttons). Never anything else: 0x09
- * is the macro upload (not decoded far enough), 0x0C goes out before a whole
- * profile (meaning unknown), and on other Beken firmware 0x10 is the
- * bootloader and 0x0B unpairs the receiver.
+ * bytes unchanged), 0x06 (polling), 0x08 (buttons), 0x09 (a macro). Never
+ * anything else: 0x0C selects the profile, and on other Beken firmware 0x10 is
+ * the bootloader and 0x0B unpairs the receiver.
  *
  * provenance: ported-from-vendor — the frames below reproduce the recorded
- * ones byte for byte (beken-8k-mouse.test.ts), but no frame of Shark Deck's
- * has reached an X8 PRO yet. `inferred`: the stage mask for fewer than six
+ * ones byte for byte (beken-8k-mouse.test.ts), and its owner runs it (issue
+ * #1). `inferred`: the stage mask for fewer than six
  * stages, DPI over 12000 other than 40000, the DPI-loop, scroll-down,
  * previous-track, stop and mute codes, and the 0.5–10 min / 4–8 ms ranges'
  * inner values.
@@ -261,21 +264,81 @@ const ACT = { DISABLED: 0x01, FIRE: 0x08, EASY_AIM: 0x10, KEY: 0x11, MACRO: 0x12
 
 /**
  * The macro, as the X8 PRO's vendor software sent it (both recordings,
- * macro.assign and macro.repeat): its slot byte `0x11`, then 106 data bytes —
- * four zeros, the repeat count, the event count, two bytes an event (the
- * delay after it in ms, its top bit set on a release; the key's usage) — and
- * their 16-bit sum. The vendor's editor shows each event with its own delay
+ * macro.assign and macro.repeat): the id of the button it is for (below), then
+ * 106 data bytes — four zeros (the first says how it plays: 0, a number of
+ * times), the repeat count, the event count, two bytes an event (the delay
+ * after it in ms, its top bit set on a release; the key's usage) — and their
+ * 16-bit sum. The vendor's editor shows each event with its own delay
  * ("A Pushed 100, A Release 10, B Pushed 100, B Release 1" = `64 04 8a 04 64 05
- * 81 05`). One macro: the vendor software gave its first `0x11`, and its
- * button `12 00 11`. A mouse button goes as `f1`–`f5` (left, right, middle,
- * back, forward) in the key's place: `inferred` — in none of our recordings,
- * but in LinShark's capture of the X8 PRO's own software (all five), the X11
+ * 81 05`). A mouse button goes as `f1`–`f5` (left, right, middle, back,
+ * forward) in the key's place: `inferred` — in none of our recordings, but in
+ * LinShark's capture of the X8 PRO's own software (all five), the X11
  * community driver's and the vendor's code as attack-shark-configurator read it.
  */
-const MACRO_SLOT = 0x11;
 const MACRO_DATA = 106;
+
+/**
+ * The id a button keeps its macro under, in Shark Deck's button order (left,
+ * right, middle, button 4, button 5, the DPI button; 0: that button holds
+ * none). The button's own bytes name it (`12 00 <id>`), and so does the
+ * upload: one macro a button, and in every recording the vendor software gives
+ * each button its own id, never another's.
+ *
+ * Shark Deck kept a single macro at `11`, on whichever button, up to 0.3.16.
+ * That is button 4's on the X8 PRO, whose owner's macros worked; but button
+ * 5's on the X11 SE, whose owner's did not (issue #8), and no button's at all
+ * on the X11, the R1, the X6 and the X3, whose ids are their buttons' places in
+ * the button block, counted from 1 (`BekenX11Mouse.macroIds`).
+ *
+ * The left button holds none: it is the one that always clicks (its row in the
+ * Buttons tab is locked).
+ */
+const OLD_MACRO_ID = 0x11;
+/**
+ * The X8 family's. Recorded: button 4 at `11` (the X8 PRO, the X8 SE), button 5
+ * at `0d` (the X8 SE). Right and middle, and the V6 whole, are the
+ * shark-config-mac project's (MIT): four ids a button, counted from `01` in the
+ * button block's order, so that a long macro can run on into the next. Its
+ * table gives every id recorded here too, but it ran no macro on these mice.
+ * `inferred`: the X8 PRO's DPI button, given the left button's `01`, which
+ * Shark Deck leaves unused.
+ */
+const X8_MACRO_IDS: readonly number[] = [0, 0x05, 0x09, 0x11, 0x0d, 0x01];
+/** The X11 SE's: button 4 at `0d` and button 5 at `11` recorded, right and middle from the same table. */
+const X11_SE_MACRO_IDS: readonly number[] = [0, 0x05, 0x09, 0x0d, 0x11];
 export const BEKEN_MACRO_MAX_EVENTS = (MACRO_DATA - 6) / 2;
-const MACRO_DELAY_MAX = 0x7f;
+
+/**
+ * The pause after a macro event, by driver. One past 127 units goes as what is
+ * left of its blocks, then a second pair: the blocks, and `03`.
+ *
+ * - 1 ms, blocks of 100: the X8 PRO (its recordings: the vendor's "100" sent as
+ *   `64`). `inferred` for the X8 SE and the V6: the shark-config-mac project's
+ *   table (MIT) has them so, and the X8 SE's recording sent `0a 8a 0a 81`, the
+ *   vendor editor's default 10 with a last event of 1, as the X8 PRO's end.
+ * - 10 ms, blocks of 200: the X11 SE (its recording pictures the vendor's
+ *   editor at 10 ms an event, sent as `01`), the X11 (its community driver's
+ *   captures), the R1 (that project read `0a 05 07 03`, 1500 ms, back off one),
+ *   the X3 (its owner's tests, short pauses only). `inferred`: the X6.
+ *
+ * `ported-from-vendor`: the long form, which none of our recordings has — the
+ * X11 driver, shark-config-mac's reference values and attack-shark-configurator
+ * agree on it — with the longest pause, and the ten long ones an X6 or X3 macro
+ * holds.
+ */
+const PAUSES_1MS: MacroPauses = { unitMs: 1, blockMs: 100, maxMs: 25_599 };
+const PAUSES_10MS: MacroPauses = { unitMs: 10, blockMs: 200, maxMs: 50_000 };
+const MACRO_PAUSES: Record<string, MacroPauses> = {
+  'beken-8k-mouse': PAUSES_1MS,
+  'beken-8k-mouse-cable': PAUSES_1MS,
+  'beken-x8-se-mouse': PAUSES_1MS,
+  'beken-v6-mouse': PAUSES_1MS,
+  'beken-x6-mouse': { ...PAUSES_10MS, maxLong: 10 },
+  'beken-x3-mouse': { ...PAUSES_10MS, maxLong: 10 },
+};
+export const bekenMacroPauses = (driver: string): MacroPauses =>
+  MACRO_PAUSES[driver] ?? PAUSES_10MS;
+const LONG_PAUSE = 0x03;
 /** A mouse button in a macro: the editor's bit (1 left, 2 right, 4 middle, 8 back, 16 forward) -> its code. */
 const MACRO_MOUSE: ReadonlyMap<number, number> = new Map([
   [0x01, 0xf1],
@@ -285,23 +348,15 @@ const MACRO_MOUSE: ReadonlyMap<number, number> = new Map([
   [0x10, 0xf5],
 ]);
 
-/**
- * A macro's 106 data bytes, or why this mouse cannot hold it. A delay goes in
- * `unitMs` steps: 1 ms on the X8 PRO (its recordings: the vendor's "100" sent
- * as `64`), 10 ms on the X11 family (`encodeX11Macro`).
- */
-export function encodeBekenMacro(m: Macro, unitMs = 1): number[] | string {
-  const events: { up: boolean; usage: number; delay: number }[] = [];
+/** A macro's 106 data bytes, its pauses as `p` has them, or why this mouse cannot hold it. */
+export function encodeBekenMacro(m: Macro, p: MacroPauses = PAUSES_1MS): number[] | string {
+  const events: { up: boolean; usage: number }[] = [];
   for (const s of m.steps) {
-    if (s.type === 'delay') {
-      const last = events[events.length - 1];
-      if (last) last.delay += Math.max(0, Math.round(s.ms ?? 0));
-      continue;
-    }
+    if (s.type === 'delay') continue;
     if (s.type === 'mouse') {
       const code = MACRO_MOUSE.get(Number(s.value));
       if (code === undefined) return 'A macro on this mouse takes one mouse button at a time.';
-      events.push({ up: s.action === 'up', usage: code, delay: 0 });
+      events.push({ up: s.action === 'up', usage: code });
       continue;
     }
     if (s.type !== 'key') return 'A macro on this mouse takes keys and mouse buttons only.';
@@ -309,44 +364,59 @@ export function encodeBekenMacro(m: Macro, unitMs = 1): number[] | string {
     if (!Number.isInteger(usage) || usage <= 0 || usage > 0xe7) {
       return `This mouse cannot send the key ${String(s.value)} in a macro.`;
     }
-    events.push({ up: s.action === 'up', usage, delay: 0 });
+    events.push({ up: s.action === 'up', usage });
   }
   if (!events.length) return 'The macro has no key or button in it.';
-  if (events.length > BEKEN_MACRO_MAX_EVENTS) {
-    return `A macro on this mouse holds ${BEKEN_MACRO_MAX_EVENTS} key events at most.`;
+  const pauses = pausesAfterEvents(m.steps);
+  if (pauses.some((ms) => ms > p.maxMs)) {
+    return `A delay in a macro on this mouse is ${p.maxMs} ms at most.`;
   }
-  const longest = MACRO_DELAY_MAX * unitMs;
-  if (events.some((e) => e.delay > longest)) {
-    return `A delay in a macro on this mouse is ${longest} ms at most.`;
+  const long = pauses.filter((ms) => isLongPause(ms, p)).length;
+  if (p.maxLong !== undefined && long > p.maxLong) {
+    return `A macro on this mouse holds ${p.maxLong} delays over ${0x7f * p.unitMs} ms at most.`;
+  }
+  const count = events.length + long;
+  if (count > BEKEN_MACRO_MAX_EVENTS) {
+    return `A macro on this mouse holds ${BEKEN_MACRO_MAX_EVENTS} key events at most, and a delay over ${0x7f * p.unitMs} ms counts as one.`;
   }
   const data = new Array<number>(MACRO_DATA).fill(0);
   data[4] = Math.max(1, Math.min(0xff, Math.round(m.repeatCount || 1)));
-  data[5] = events.length;
+  data[5] = count;
+  let at = 6;
   events.forEach((e, i) => {
-    data[6 + 2 * i] = (e.up ? 0x80 : 0) | Math.max(1, Math.round(e.delay / unitMs));
-    data[7 + 2 * i] = e.usage;
+    const ms = pauses[i] ?? 0;
+    const units = Math.round(ms / p.unitMs);
+    const block = p.blockMs / p.unitMs;
+    const own = isLongPause(ms, p) ? units % block : units;
+    // Never 0, which no vendor software sends.
+    data[at++] = (e.up ? 0x80 : 0) | Math.max(1, own);
+    data[at++] = e.usage;
+    if (own !== units) {
+      data[at++] = Math.floor(units / block);
+      data[at++] = LONG_PAUSE;
+    }
   });
   return data;
 }
 
 const pad64 = (b: number[]) => Uint8Array.from([...b, ...new Array<number>(64 - b.length).fill(0)]);
 
-/** On the cable: two feature reports 9, `09 40 11 <page> <data…>`, the second ending with the sum. */
-export function bekenCableMacroFrames(data: readonly number[]): Uint8Array[] {
+/** On the cable: two feature reports 9, `09 40 <id> <page> <data…>`, the second ending with the sum. */
+export function bekenCableMacroFrames(data: readonly number[], id: number): Uint8Array[] {
   const s = sum16(data);
   return [
-    pad64([0x09, 0x40, MACRO_SLOT, 0x00, ...data.slice(0, 60)]),
-    pad64([0x09, 0x40, MACRO_SLOT, 0x01, ...data.slice(60), s >> 8, s & 0xff]),
+    pad64([0x09, 0x40, id, 0x00, ...data.slice(0, 60)]),
+    pad64([0x09, 0x40, id, 0x01, ...data.slice(60), s >> 8, s & 0xff]),
   ];
 }
 
 /**
- * Through the 8K receiver: two output reports 4, `04 40 00 09 6f 11 <data 56>`
+ * Through the 8K receiver: two output reports 4, `04 40 00 09 6f <id> <data 56>`
  * and `04 39 01 <data 50> <its sum>`, each closed by the sum of its own bytes.
  */
-export function bekenReceiverMacroFrames(data: readonly number[]): Uint8Array[] {
+export function bekenReceiverMacroFrames(data: readonly number[], id: number): Uint8Array[] {
   const ds = sum16(data);
-  const first = [0x04, 0x40, 0x00, 0x09, 0x6f, MACRO_SLOT, ...data.slice(0, 56)];
+  const first = [0x04, 0x40, 0x00, 0x09, 0x6f, id, ...data.slice(0, 56)];
   const second = [0x04, 0x39, 0x01, ...data.slice(56), ds >> 8, ds & 0xff];
   return [first, second].map((f) => {
     const fs = sum16(f);
@@ -407,8 +477,14 @@ const MEDIA_FROM = invert(MEDIA);
 
 const isModifier = (usage: number) => usage >= 0xe0 && usage <= 0xe7;
 
-/** A mapping as its slot's three bytes, or why this mouse cannot do it. */
-export function encodeBekenButton(m: ButtonMapping): [number, number, number] | string {
+/**
+ * A mapping as its slot's three bytes, or why this mouse cannot do it.
+ * `macroId`: what the button keeps its macro under (0: it holds none).
+ */
+export function encodeBekenButton(
+  m: ButtonMapping,
+  macroId = 0,
+): [number, number, number] | string {
   const pick = (table: ReadonlyMap<number, number>, v: number | undefined) =>
     v === undefined ? undefined : table.get(v);
   let action: number | undefined;
@@ -438,8 +514,7 @@ export function encodeBekenButton(m: ButtonMapping): [number, number, number] | 
       action = ACT.DISABLED;
       break;
     case 'macro':
-      if ((m.macroSlot ?? 0) !== 0) return 'This mouse holds one macro.';
-      return [ACT.MACRO, 0x00, MACRO_SLOT];
+      return macroId ? [ACT.MACRO, 0x00, macroId] : 'This button cannot play a macro.';
     case 'combo': {
       const keys = (m.combo ?? []).filter((k) => !isModifier(k));
       if (keys.length !== 1) return 'A shortcut on this mouse is one key, with any modifiers.';
@@ -454,14 +529,18 @@ export function encodeBekenButton(m: ButtonMapping): [number, number, number] | 
   return action === undefined ? 'This mouse has no such button action.' : [action, 0x00, 0x00];
 }
 
-/** A slot's bytes as a mapping the Buttons tab shows. */
-export function decodeBekenButton([action, mods, usage]: number[]): ButtonMapping {
+/** A slot's bytes as a mapping the Buttons tab shows. `button`: whose they are, a macro's slot (`readMacros`). */
+export function decodeBekenButton([action, mods, usage]: number[], button?: number): ButtonMapping {
   const a = action ?? ACT.DISABLED;
   if (a === ACT.DISABLED) return { actionKey: 'disable', action: a };
   if (a === ACT.FIRE) return { actionKey: 'firepower', action: a };
   if (a === ACT.EASY_AIM) return { actionKey: 'easyAim', action: a };
   if (a === ACT.MACRO) {
-    return { actionKey: 'macro', action: a, macroSlot: (usage ?? MACRO_SLOT) - MACRO_SLOT };
+    return {
+      actionKey: 'macro',
+      action: a,
+      ...(button === undefined ? {} : { macroSlot: button }),
+    };
   }
   if (a === ACT.KEY) {
     const combo: number[] = [];
@@ -699,7 +778,12 @@ export class Beken8kMouse extends Driver {
     const d = await this.dpiBlock();
     d[D.MASK] = (1 << live.length) - 1;
     live.forEach((s, i) => this.putStageDpi(d, i, s.dpi));
-    return this.send('dpi', d);
+    // On a stage this takes away, the mouse moves to the last one left.
+    const moves = (d[D.ACTIVE] ?? 1) > live.length;
+    if (moves) d[D.ACTIVE] = live.length;
+    const r = await this.send('dpi', d);
+    if (moves && r.ok) this.heard.stage = live.length;
+    return r;
   }
 
   /**
@@ -816,7 +900,7 @@ export class Beken8kMouse extends Driver {
     const b = await this.block('buttons');
     const out: Record<number, ButtonMapping> = {};
     this.slots.forEach((slot, i) => {
-      out[i] = decodeBekenButton(b.slice(3 * slot, 3 * slot + 3));
+      out[i] = decodeBekenButton(b.slice(3 * slot, 3 * slot + 3), i);
     });
     return out;
   }
@@ -824,7 +908,7 @@ export class Beken8kMouse extends Driver {
   override async setButtonMapping(button: number, m: ButtonMapping): Promise<WriteResult> {
     const slot = this.slots[button];
     if (slot === undefined) return this.refuse(`no button ${button + 1}`);
-    const bytes = encodeBekenButton(m);
+    const bytes = encodeBekenButton(m, this.macroIds[button]);
     if (typeof bytes === 'string') return this.refuse(bytes);
     const b = await this.block('buttons');
     b.splice(3 * slot, 3, ...bytes);
@@ -835,37 +919,67 @@ export class Beken8kMouse extends Driver {
 
   /** Its last battery report, and the stage (1-based) it last said it is on. */
   protected heard: { battery?: { level: number | null; charging: boolean }; stage?: number } = {};
+  /** The stage last kept in the DPI block (`keepStage`). */
+  private stageKept: number | undefined;
   private waitedForBattery = false;
   /** How long the first battery poll waits for a report (they come every 2 s). */
   protected firstBatteryWaitMs = 2_100;
+  /**
+   * Whether the mouse says it took a change (`03 <model> 50 00 <report>`, on
+   * its announcement collection): true once it has, false once a change was
+   * read back though it said nothing, unknown until either.
+   */
+  protected answers: boolean | undefined;
+
+  /**
+   * One announcement (input report 3, `03 <model> …`; every recording). Kept:
+   *
+   * - `40 <state> <level>`, its battery, every 2 s — `41` from the V6 (`03 24
+   *   41 01 64`, a community capture of the vendor software). State 3 is
+   *   charging, on its cable: the vendor software shows that and no level (the
+   *   X8 PRO owner's video, 11-24), and so does Shark Deck. State 2 is full,
+   *   whatever its level says, and a level out of range is passed over — how
+   *   the vendor software reads them (attack-shark-x11, attack-shark-x3-linux).
+   *   State 0 is a mouse asleep, its level still good (the X3's captures).
+   * - `10 <stage>`, when its DPI button moves.
+   *
+   * Given back: the report a `50 00 <report>` says it took.
+   */
+  protected take(r: Uint8Array): number | undefined {
+    if (r[0] !== 0x03 || r.length < 4) return undefined;
+    const [, , what, a, b] = r;
+    if (what === 0x50 && a === 0x00 && b !== undefined) {
+      this.answers = true;
+      return b;
+    }
+    if ((what === 0x40 || what === 0x41) && b !== undefined) {
+      if (a === 0x03) this.heard.battery = { level: null, charging: true };
+      else if (a === 0x02) this.heard.battery = { level: 100, charging: false };
+      else if (b >= 1 && b <= 100) {
+        this.heard.battery = { level: this.batteryPercent(b), charging: false };
+      }
+    }
+    if (what === 0x10 && a !== undefined && a >= 1 && a <= STAGES) this.heard.stage = a;
+    return undefined;
+  }
 
   /**
    * Takes what the mouse announced since the last look, on its announcement
-   * collection (DeviceDescriptor.events; both recordings): `03 <model> 40
-   * <state> <percent>` every 2 s — state 3 on the cable, charging — and `03
-   * <model> 10 <stage>` when its DPI button moves. Nothing is sent.
+   * collection (DeviceDescriptor.events). Nothing is sent.
    */
   protected async listen(): Promise<void> {
-    const before = this.heard.stage;
     for (let i = 0; i < 64; i++) {
       const r = await this.ch.readEvent(0).catch(() => null);
       if (!r) break;
-      if (r[0] !== 0x03 || r.length < 4) continue;
-      const [, , what, a, b] = r;
-      // 0x41 from the V6 (`03 24 41 01 64`, a community capture of the vendor
-      // software): the same announcement under another number.
-      if ((what === 0x40 || what === 0x41) && b !== undefined) {
-        // Charging (state 3, on its cable), the vendor software shows that and
-        // no level (the X8 PRO owner's video, 11-24); so does Shark Deck.
-        const charging = a === 0x03;
-        this.heard.battery = { level: charging ? null : this.batteryPercent(b), charging };
-      }
-      if (what === 0x10 && a !== undefined && a >= 1 && a <= STAGES) this.heard.stage = a;
+      this.take(r);
     }
     // Kept as the stage it is on, so the next start shows it before the mouse
     // says it again (it only says when the DPI button moves). Nothing is sent.
     const now = this.heard.stage;
-    if (now !== undefined && now !== before) await this.keepStage(now).catch(() => undefined);
+    if (now !== undefined && now !== this.stageKept) {
+      this.stageKept = now;
+      await this.keepStage(now).catch(() => undefined);
+    }
   }
 
   /** The battery as the announcement gives it: a percentage (`0x64` full: the X8 PRO, the X11). */
@@ -906,40 +1020,102 @@ export class Beken8kMouse extends Driver {
     return { activeDpiStage: s ? s - 1 : null, dpiStageCount: null, pollRate: null };
   }
 
-  // — its macro (report 9): never read back by the vendor software -------------
+  // — its macros (report 9): one a button, never read back by the vendor software ---
 
+  /** The id each of Shark Deck's buttons keeps its macro under (X8_MACRO_IDS); 0: it holds none. */
+  protected get macroIds(): readonly number[] {
+    return X8_MACRO_IDS;
+  }
+
+  /**
+   * Whether the macro of Shark Deck 0.3.16 and older plays: the one it kept,
+   * at `11`, on each button given it. It does on the X8 PRO (its owner's); it
+   * did not on the X11 SE (issue #8), and no one has said so of the others.
+   */
+  protected readonly playsOldMacro: boolean = true;
+
+  /** The macros Shark Deck put on the mouse, by the id each went under. */
+  private async keptMacros(): Promise<Record<number, Macro>> {
+    const read = async (key: string) => this.state?.get(key).catch(() => undefined);
+    const isMacro = (m: unknown): m is Macro => Array.isArray((m as Macro | null)?.steps);
+    const kept = await read('beken8k.macros');
+    if (kept && typeof kept === 'object') {
+      return Object.fromEntries(Object.entries(kept).filter(([, m]) => isMacro(m)));
+    }
+    const old = this.playsOldMacro ? await read('beken8k.macro') : undefined;
+    return isMacro(old) ? { [OLD_MACRO_ID]: old } : {};
+  }
+
+  /** The id of the macro button i plays, off the button block; 0: none this mouse is known to play there. */
+  private macroOn(b: readonly number[], i: number): number {
+    const at = 3 * (this.slots[i] ?? 0);
+    const id = b[at] === ACT.MACRO ? (b[at + 2] ?? 0) : 0;
+    return id === this.macroIds[i] || (this.playsOldMacro && id === OLD_MACRO_ID) ? id : 0;
+  }
+
+  /** What each button plays, as `onboard-<button>`. */
   override async readMacros(): Promise<Macro[]> {
-    const kept = (await this.state?.get('beken8k.macro').catch(() => undefined)) as
-      Macro | null | undefined;
-    return kept && Array.isArray(kept.steps) ? [{ ...kept, id: 'onboard-0' }] : [];
+    const b = await this.block('buttons');
+    const kept = await this.keptMacros();
+    return this.slots.flatMap((_, i) => {
+      const m = kept[this.macroOn(b, i)];
+      return m ? [{ ...m, id: `onboard-${i}` }] : [];
+    });
   }
 
   /** A macro as this mouse's data bytes, or why it cannot hold it. */
   protected macroData(m: Macro): number[] | string {
-    return encodeBekenMacro(m);
+    return encodeBekenMacro(m, bekenMacroPauses(this.d.driver));
   }
 
-  override async saveMacro(m: Macro): Promise<WriteResult> {
+  /**
+   * A macro put on a button, as the vendor software does it in every
+   * recording: the button first, given its own macro (`12 00 <id>`), then what
+   * it plays, under the same id. (Shark Deck sent them the other way round up
+   * to 0.3.16; the X3's community driver, tested on its mouse, sends the
+   * button first too.) A macro the mouse cannot hold is turned down before
+   * anything goes out.
+   */
+  override async saveMacro(m: Macro, button = -1): Promise<WriteResult> {
+    const slot = this.slots[button];
+    const id = this.macroIds[button];
+    if (slot === undefined || !id) {
+      return this.refuse('Pick the button that plays the macro: this mouse keeps one for each.');
+    }
     const data = this.macroData(m);
     if (typeof data === 'string') return this.refuse(data);
-    const r = await this.sendMacro(data);
-    if (r.ok)
-      await this.state?.set('beken8k.macro', { ...m, id: 'onboard-0' }).catch(() => undefined);
-    return r;
+    const b = await this.block('buttons');
+    b.splice(3 * slot, 3, ACT.MACRO, 0x00, id);
+    const given = await this.send('buttons', b);
+    if (!given.ok || given.verified === 'mismatch') return given;
+    const r = await this.sendMacro(data, id);
+    if (r.ok) {
+      const macros = { ...(await this.keptMacros()), [id]: m };
+      await this.state?.set('beken8k.macros', macros).catch(() => undefined);
+    }
+    return { ...r, frames: [...(given.frames ?? []), ...(r.frames ?? [])] };
   }
 
-  /** The vendor software only took the macro off its button: the mouse keeps the data. */
-  override async deleteMacro(): Promise<WriteResult> {
-    await this.state?.set('beken8k.macro', null).catch(() => undefined);
-    return { ok: true, verified: 'unverified' };
+  /**
+   * A macro taken off its button, which gets its factory action back. The
+   * mouse keeps the macro's data, which nothing plays then.
+   */
+  override async deleteMacro(id: string): Promise<WriteResult> {
+    const slot = this.slots[macroSlotOf(id) ?? -1];
+    const b = await this.block('buttons');
+    if (slot === undefined || b[3 * slot] !== ACT.MACRO) {
+      return this.refuse('This button plays no macro.');
+    }
+    b.splice(3 * slot, 3, ...this.seed('buttons').slice(3 * slot, 3 * slot + 3));
+    return this.send('buttons', b);
   }
 
   /**
    * Through the receiver: the two reports, a frame's gap apart; it answered
    * the first `c0` (it has it) and the second `c0` then `c1` (the mouse took it).
    */
-  protected async sendMacro(data: number[]): Promise<WriteResult> {
-    const frames = bekenReceiverMacroFrames(data);
+  protected async sendMacro(data: number[], id: number): Promise<WriteResult> {
+    const frames = bekenReceiverMacroFrames(data, id);
     const log = frames.map((f) => toHex(f));
     for (const [n, tx] of frames.entries()) {
       const last = n === frames.length - 1;
@@ -1038,6 +1214,22 @@ const CABLE_POLL_FROM = Object.fromEntries(
   Object.entries(BEKEN_CABLE_POLL).map(([hz, n]) => [n, Number(hz)]),
 );
 
+/** What a mouse said to a change it was sent (`Beken8kCableMouse.put`). */
+type Word = 'taken' | 'silent' | 'unheard';
+/** The writes and announcements of one transaction, as `put` uses them. */
+interface ReportIo {
+  write(report: Uint8Array): Promise<void>;
+}
+/** How often a change goes out before Shark Deck gives up on it. */
+const SEND_TRIES = 3;
+/** How often a report the mouse turns down is sent again. */
+const STALL_TRIES = 5;
+
+const NOT_TAKEN =
+  'The mouse did not confirm the change. Move it to wake it, or reconnect it, and try again.';
+const MACRO_NOT_TAKEN =
+  'The mouse did not confirm the macro, so it may not play. Move the mouse to wake it, and send the macro again.';
+
 /**
  * The X8 PRO on its cable (1D57:2126): the receiver's blocks, as feature
  * reports on the cable's 000B:0000 collection (`bekenCableFrame`). The cable
@@ -1047,8 +1239,14 @@ const CABLE_POLL_FROM = Object.fromEntries(
  * stage it last sent — and is read back. The buttons are never read (the
  * recording has no such read): they are kept as through the receiver.
  *
+ * The mouse says it took a report on its announcement collection, within some
+ * 50 ms (`03 08 50 00 04` for the DPI block). In every recording, through the
+ * shared receiver (FA60) too, the vendor software sends a report again every
+ * half second until it has that answer (`put`, `transmit`).
+ *
  * provenance: ported-from-vendor — every frame reproduces the 1D57:2126
- * recording of 2026-11-19 (beken-8k-mouse.test.ts); not yet run on a mouse.
+ * recording of 2026-11-19 (beken-8k-mouse.test.ts), and the X8 PRO's owner
+ * runs it (issue #1).
  */
 export class Beken8kCableMouse extends Beken8kMouse {
   /** The blocks the mouse is asked for, each at its report length. */
@@ -1069,27 +1267,89 @@ export class Beken8kCableMouse extends Beken8kMouse {
     return this.mailboxRead(key);
   }
 
-  /** A block through the mailbox: `a0 <id> <len> 00 01`, `a0 01` awaited, then the block. */
+  /** How long after a report the mouse turned down it is sent again (`out`). */
+  protected stallMs = 200;
+
+  /** How long the vendor software waits for the mouse's answer before it sends a report again. */
+  protected resendMs = 500;
+
+  /**
+   * One report, sent again while the mouse turns it down (the transfer fails).
+   * On its cable the X11 and the X11 SE refused the vendor software's first
+   * request each time and took it 200 ms later (their recordings), and an X11
+   * refused every other report, changes included (attack-shark-x11, tested).
+   */
+  private async out(io: ReportIo, report: Uint8Array): Promise<void> {
+    for (let n = 1; ; n++) {
+      try {
+        return await io.write(report);
+      } catch (e) {
+        if (n === STALL_TRIES) throw e;
+        await delay(this.stallMs);
+      }
+    }
+  }
+
+  /**
+   * Reports that make one change, `gapMs` apart, then the mouse's word for
+   * them: `taken`, or `silent` when none came in `resendMs` — it was asleep
+   * or out of reach, or a macro's reports did not all arrive. `unheard` where
+   * there is no telling: no announcement collection, or a mouse that takes its
+   * changes without a word. Nothing else goes out meanwhile.
+   */
+  private async put(reports: readonly Uint8Array[], gapMs = 0): Promise<Word> {
+    const hears = this.answers !== false && (await this.ch.hearsEvents());
+    return this.ch.transaction(async (io) => {
+      // What it said before is no answer to this.
+      for (let i = 0; hears && i < 64; i++) {
+        const r = await io.readEvent(0);
+        if (!r) break;
+        this.take(r);
+      }
+      for (const [n, report] of reports.entries()) {
+        if (n) await delay(gapMs);
+        await this.out(io, report);
+      }
+      if (!hears) return 'unheard';
+      const until = Date.now() + this.resendMs;
+      do {
+        const r = await io.readEvent(Math.max(0, Math.min(100, until - Date.now())));
+        if (r && this.take(r) === reports[0]?.[0]) return 'taken';
+        // A read that comes back empty at once must not spin.
+        if (!r) await delay(Math.min(5, this.resendMs));
+      } while (Date.now() < until);
+      return 'silent';
+    });
+  }
+
+  /**
+   * A report off the mouse, through the mailbox: `a0 <id> <len> 00 01`, `a0
+   * 01` awaited, then the report. Null if the mouse was not ready in time.
+   */
+  protected ask(id: number, len: number, take = len): Promise<Uint8Array | null> {
+    return this.ch.transaction(async (io) => {
+      await this.out(io, Uint8Array.from([CABLE_READ, id, len, 0x00, 0x01, 0x00, 0x00, 0x00]));
+      for (let i = 0; i < 10; i++) {
+        await delay(i === 0 ? this.readWaitMs : 100);
+        const st = await io.readFeature(CABLE_READ, 8);
+        if (st && st[0] === CABLE_READ && st[1] === 0x01) return io.readFeature(id, take);
+      }
+      return null;
+    });
+  }
+
+  /** A block through the mailbox, its data checked against its sum. */
   protected async mailboxRead(key: BlockKey): Promise<number[] | null> {
     const len = this.reads[key];
     if (len === undefined) return null;
     const id = key === 'poll' ? CABLE_POLL : CABLE[key].id;
-    return this.ch.transaction(async (io) => {
-      await io.write(Uint8Array.from([CABLE_READ, id, len, 0x00, 0x01, 0x00, 0x00, 0x00]));
-      let ready = false;
-      for (let i = 0; i < 10 && !ready; i++) {
-        await delay(i === 0 ? this.readWaitMs : 100);
-        const st = await io.readFeature(CABLE_READ, 8);
-        ready = !!st && st[0] === CABLE_READ && st[1] === 0x01;
-      }
-      if (!ready) return null;
-      const r = await io.readFeature(id, len);
-      if (!r || r[0] !== id || r[1] !== this.answeredLen(len) || r[2] !== 0x01) return null;
-      if (key === 'poll') return (r[3] ?? 0) + (r[4] ?? 0) === 0xff ? [r[3] ?? 0] : null;
-      const n = len - 3 - 2 - CABLE[key].pad;
-      const data = [...r.subarray(3, 3 + n)];
-      return sum16(data) === (((r[3 + n] ?? 0) << 8) | (r[4 + n] ?? 0)) ? data : null;
-    });
+    const answered = this.answeredLen(len);
+    const r = await this.ask(id, len, answered);
+    if (!r || r[0] !== id || r[1] !== answered || r[2] !== 0x01) return null;
+    if (key === 'poll') return (r[3] ?? 0) + (r[4] ?? 0) === 0xff ? [r[3] ?? 0] : null;
+    const n = len - 3 - 2 - CABLE[key].pad;
+    const data = [...r.subarray(3, 3 + n)];
+    return sum16(data) === (((r[3 + n] ?? 0) << 8) | (r[4 + n] ?? 0)) ? data : null;
   }
 
   /** The block as the mouse has it just after a change. */
@@ -1107,19 +1367,43 @@ export class Beken8kCableMouse extends Beken8kMouse {
     return super.block(key);
   }
 
-  /** The block as a feature report, then read back where the cable allows it. */
+  /**
+   * The block as a feature report, then the mouse's word for it and the block
+   * read back, where it allows either. A change it missed goes again, three
+   * times at most: a mouse that has just woken misses the first one (the
+   * recordings through FA60).
+   */
   protected override async transmit(key: BlockKey, data: number[]): Promise<WriteResult> {
     const tx = key === 'poll' ? bekenCablePollFrame(data[0] ?? 0x74) : bekenCableFrame(key, data);
-    const frames = [toHex(tx)];
-    try {
-      await this.ch.write(tx);
-    } catch (e) {
-      return { ok: false, verified: 'unverified', error: String(e), frames };
+    const frames: string[] = [];
+    for (let n = 1; ; n++) {
+      const last = n === SEND_TRIES;
+      frames.push(toHex(tx));
+      let said: Word;
+      try {
+        said = await this.put([tx]);
+      } catch (e) {
+        return { ok: false, verified: 'unverified', error: String(e), frames };
+      }
+      // It answers, and did not: it has not heard this one.
+      if (said === 'silent' && this.answers && !last) continue;
+      const back = await this.readBack(key).catch(() => null);
+      if (back && back.length === data.length && back.every((b, i) => b === data[i])) {
+        // Taken without a word: it does not answer, and is not waited for again.
+        if (said === 'silent') this.answers ??= false;
+        return { ok: true, verified: 'match', frames };
+      }
+      if (back && last) return { ok: true, verified: 'mismatch', frames };
+      if (!back) {
+        // Nothing to compare with: its word is all there is.
+        if (said === 'taken') return { ok: true, verified: 'match', frames };
+        if (said === 'silent' && this.answers) {
+          return { ok: false, verified: 'unverified', error: NOT_TAKEN, frames };
+        }
+        if (said === 'unheard' || last) return { ok: true, verified: 'unverified', frames };
+      }
+      if (said !== 'silent') await delay(this.resendMs);
     }
-    const back = await this.readBack(key).catch(() => null);
-    if (!back) return { ok: true, verified: 'unverified', frames };
-    const same = back.length === data.length && back.every((b, i) => b === data[i]);
-    return { ok: true, verified: same ? 'match' : 'mismatch', frames };
   }
 
   override async readPollRate(): Promise<number | null> {
@@ -1135,28 +1419,51 @@ export class Beken8kCableMouse extends Beken8kMouse {
   }
 
   /** The feature reports 9 that carry a macro's data. */
-  protected macroFrames(data: readonly number[]): Uint8Array[] {
-    return bekenCableMacroFrames(data);
+  protected macroFrames(data: readonly number[], id: number): Uint8Array[] {
+    return bekenCableMacroFrames(data, id);
   }
 
-  /** On the cable: the two feature reports 200 ms apart, as the vendor software sent them. */
-  protected override async sendMacro(data: number[]): Promise<WriteResult> {
-    const frames = this.macroFrames(data);
-    const log = frames.map((f) => toHex(f));
-    for (const [n, f] of frames.entries()) {
-      if (n) await delay(this.macroGapMs);
+  /**
+   * The vendor software's gap between a macro's reports: 200 ms on a cable
+   * (the X8 PRO's recording; the X3's community driver, tested on its mouse),
+   * 500 ms through the shared receiver (the X11 SE's and the X8 SE's).
+   */
+  protected macroGapMs = this.d.connection === '2.4g' ? 500 : 200;
+
+  /** The vendor software's pause between giving a button its macro and sending the macro. */
+  protected macroLeadMs = 500;
+
+  /**
+   * The macro's reports, then the mouse's word for them (`03 <model> 50 00
+   * 09`). A mouse that missed one of them says nothing and keeps the macro it
+   * had: the vendor software then sends them all again (the X8 SE's recording,
+   * twice), and so does Shark Deck, slower the second time — a community
+   * driver leaves the X3 a whole second a report through its receiver. Up to
+   * 0.3.16 they went out once, and Shark Deck said it was done.
+   */
+  protected override async sendMacro(data: number[], id: number): Promise<WriteResult> {
+    const reports = this.macroFrames(data, id);
+    const frames = reports.map((f) => toHex(f));
+    await delay(this.macroLeadMs);
+    for (let n = 1; n <= SEND_TRIES; n++) {
+      const gap = this.macroGapMs * Math.min(n, 2);
+      let said: Word;
       try {
-        await this.ch.write(f);
+        said = await this.put(reports, gap);
       } catch (e) {
-        return { ok: false, verified: 'unverified', error: String(e), frames: log };
+        return { ok: false, verified: 'unverified', error: String(e), frames };
+      }
+      if (said === 'taken') return { ok: true, verified: 'match', frames };
+      if (said === 'unheard') {
+        // Nothing says when it is done with it: leave it the time.
+        await delay(gap);
+        break;
       }
     }
-    // The mouse answers on its announcement collection only (`03 08 50 00 09`).
-    return { ok: true, verified: 'unverified', frames: log };
+    return this.answers
+      ? { ok: false, verified: 'unverified', error: MACRO_NOT_TAKEN, frames }
+      : { ok: true, verified: 'unverified', frames };
   }
-
-  /** The vendor software's gap between a macro's two reports. */
-  protected macroGapMs = 200;
 
   /** Over the cable, the release is the mouse's own firmware; through a receiver (FA60), the receiver's. */
   override async getFirmware(): Promise<FirmwareInfo> {
@@ -1340,27 +1647,26 @@ const X11_MACRO_GAP = 20;
  * macro.second.mouse): the X8 PRO's data with twenty zeros after the repeat
  * count — 126 bytes, the event count in byte 25, the events from byte 26. The
  * X11's and the R1's recordings sent none: the same vendor software, inferred.
- *
- * Its delays count in 10 ms, to 1270 ms — `inferred`: the X11 community
- * driver's captures of the vendor software on an X11 (10 ms → `01`, 1270 ms →
- * `7f`, longer ones split), and the vendor's encoder as the
- * attack-shark-configurator project read it (10 ms for every model but the
- * X8 PRO's 1 ms). Its own recordings set no delay this mouse took: they sent
- * `01` and `0a` (10 and 100 ms), unchanged by an edit.
  */
-export function encodeX11Macro(m: Macro): number[] | string {
-  const d = encodeBekenMacro(m, 10);
+export function encodeX11Macro(m: Macro, p: MacroPauses = PAUSES_10MS): number[] | string {
+  const d = encodeBekenMacro(m, p);
   if (typeof d === 'string') return d;
   return [...d.slice(0, 5), ...new Array<number>(X11_MACRO_GAP).fill(0), ...d.slice(5)];
 }
 
-/** Three feature reports 9: `09 40 11 00 <data 60>`, `09 40 11 01 <data 60>`, `09 0c 11 02 <data 6> <sum16>`. */
-export function x11MacroFrames(data: readonly number[]): Uint8Array[] {
+/**
+ * Three feature reports 9: `09 40 <id> 00 <data 60>`, `09 40 <id> 01 <data 60>`,
+ * `09 0c <id> 02 <data 6> <sum16>`. The last one counts its own twelve bytes
+ * through the receiver (the X11 SE's and the X8 SE's recordings); on a cable
+ * it says `40` like the others, as the X8 PRO's recording has it and the X3's
+ * community driver sends it (tested on its mouse, on both).
+ */
+export function x11MacroFrames(data: readonly number[], id: number, cable: boolean): Uint8Array[] {
   const s = sum16(data);
   return [
-    pad64([0x09, 0x40, MACRO_SLOT, 0x00, ...data.slice(0, 60)]),
-    pad64([0x09, 0x40, MACRO_SLOT, 0x01, ...data.slice(60, 120)]),
-    pad64([0x09, 0x0c, MACRO_SLOT, 0x02, ...data.slice(120), s >> 8, s & 0xff]),
+    pad64([0x09, 0x40, id, 0x00, ...data.slice(0, 60)]),
+    pad64([0x09, 0x40, id, 0x01, ...data.slice(60, 120)]),
+    pad64([0x09, cable ? 0x40 : 0x0c, id, 0x02, ...data.slice(120), s >> 8, s & 0xff]),
   ];
 }
 
@@ -1399,11 +1705,12 @@ const within = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, 
  * runs through its receiver (1D57:FA60, which other brands' mice share) once
  * the mouse has said it is an X11 (drivers/identify.ts BekenIdentify): the
  * receiver carries the very same reports. Its macro is the X11 SE's
- * (x11MacroFrames): its recording sent none.
+ * (x11MacroFrames) under its own ids (`macroIds`): its recording sent none.
  *
  * provenance: ported-from-vendor — every frame reproduces the 1D57:FA55 /
- * 1D57:FA60 recording (beken-8k-mouse.test.ts); not yet run on a mouse.
- * `inferred`: its macro, from the X11 SE's recording.
+ * 1D57:FA60 recording (beken-8k-mouse.test.ts), and its owner runs it (issue
+ * #2). `inferred`: its macro, from the X11 SE's recording and two community
+ * projects' tests.
  */
 export class BekenX11Mouse extends Beken8kCableMouse {
   private lastRead: {
@@ -1417,37 +1724,28 @@ export class BekenX11Mouse extends Beken8kCableMouse {
     return [0, 1, 2, 6, 7];
   }
 
-  /** How long the vendor software waited before sending a change again. */
-  protected resendMs = 500;
+  /**
+   * The button's place in the button block, counted from 1. Three community
+   * projects have it: attack-shark-x11 and attack-shark-x3-linux (1.0.5) ran
+   * their macros on an X11 and an X3 so, and attack-shark-linux captured the
+   * X6's own software giving its DPI + and DPI − buttons `05` and `06`. The
+   * R1's are `inferred` from those.
+   */
+  protected override get macroIds(): readonly number[] {
+    return this.slots.map((slot, i) => (i === 0 ? 0 : slot + 1));
+  }
+
+  protected override readonly playsOldMacro = false;
 
   /** Why a change to the power block is turned down while the mouse has not reported it. */
   protected powerUnread = X11_POWER_UNREAD;
 
-  /** The vendor software's gap between a macro's reports (the X11 SE's recording). */
-  protected override macroGapMs = 500;
-
   protected override macroData(m: Macro): number[] | string {
-    return encodeX11Macro(m);
+    return encodeX11Macro(m, bekenMacroPauses(this.d.driver));
   }
 
-  protected override macroFrames(data: readonly number[]): Uint8Array[] {
-    return x11MacroFrames(data);
-  }
-
-  /**
-   * Through the receiver a mouse that has just woken can drop a change: the
-   * vendor software sent it again 500 ms later until the mouse took it (its
-   * recording, conn.light.back). So does Shark Deck, while the mouse reads back
-   * something else — three times at most.
-   */
-  protected override async transmit(key: BlockKey, data: number[]): Promise<WriteResult> {
-    let r = await super.transmit(key, data);
-    for (let i = 1; i < 3 && r.ok && r.verified === 'mismatch'; i++) {
-      await delay(this.resendMs);
-      const again = await super.transmit(key, data);
-      r = { ...again, frames: [...(r.frames ?? []), ...(again.frames ?? [])] };
-    }
-    return r;
+  protected override macroFrames(data: readonly number[], id: number): Uint8Array[] {
+    return x11MacroFrames(data, id, this.d.connection !== '2.4g');
   }
 
   // — its light (the power block's first six bytes) ---------------------------
@@ -1502,38 +1800,14 @@ export class BekenX11Mouse extends Beken8kCableMouse {
   /** The vendor software asked whether the read was ready 300 ms after asking for it. */
   protected override readWaitMs = 300;
 
-  /**
-   * Report 10, asked for as the vendor software asks: `a0 0a 80 00 01`, again
-   * 200 ms later when the mouse turns the request down (it turned down the
-   * software's first one each time), then `a0 01` awaited.
-   */
+  /** Report 10, asked for as the vendor software asks: `a0 0a 80 00 01`. */
   private readAll(fresh: boolean): Promise<Partial<Record<BlockKey, number[]>>> {
     const now = Date.now();
     if (!fresh && this.lastRead && now - this.lastRead.at < X11_READ_FOR_MS) {
       return this.lastRead.blocks;
     }
-    const ask = Uint8Array.from([CABLE_READ, X11_ALL.id, X11_ALL.len, 0x00, 0x01, 0, 0, 0]);
-    const blocks = this.ch
-      .transaction(async (io) => {
-        for (let attempt = 1; ; attempt++) {
-          try {
-            await io.write(ask);
-            break;
-          } catch (e) {
-            if (attempt === 3) throw e;
-            await delay(200);
-          }
-        }
-        let ready = false;
-        for (let i = 0; i < 10 && !ready; i++) {
-          await delay(i === 0 ? this.readWaitMs : 100);
-          const st = await io.readFeature(CABLE_READ, 8);
-          ready = !!st && st[0] === CABLE_READ && st[1] === 0x01;
-        }
-        if (!ready) return {};
-        const r = await io.readFeature(X11_ALL.id, X11_ALL.len);
-        return r ? parseX11Settings(r) : {};
-      })
+    const blocks = this.ask(X11_ALL.id, X11_ALL.len)
+      .then((r) => (r ? parseX11Settings(r) : {}))
       .catch(() => ({}));
     this.lastRead = { at: now, blocks };
     return blocks;
@@ -1652,7 +1926,14 @@ const R1_DPI_UNREAD =
   'The mouse did not report its DPI settings. Some X3 and X6 mice answer to the R1’s name but keep their DPI another way, so Shark Deck changes it only as the mouse reports it. Wake the mouse and try again.';
 
 const R1_KEPT_THE_X3_WAY =
-  'This mouse answers to the R1’s name but keeps its DPI the way the X3 and X6 do, so it is probably one of them. Shark Deck leaves its DPI and sensor settings alone rather than set them wrong.';
+  'This mouse answers to the R1’s name but keeps its DPI the way the X3 and X6 do, so it is probably one of them. Shark Deck leaves its DPI and sensor settings alone rather than set them wrong. Reconnect its receiver, and move the mouse, to have it recognised.';
+
+/** The model bytes of the X3 and the X6 that say their own (catalog/beken-mice.ts). */
+const X3_MODEL = 0x4d;
+const X6_MODEL = 0x85;
+/** The button block's slot 4: `3c` on the X3 and the R1, which have no button there; the X6's is its DPI + button. */
+const X6_DPI_PLUS_SLOT = 4;
+const NO_BUTTON = 0x3c;
 
 /**
  * A DPI block kept the X3's way (BekenX6Mouse), where a mouse answers to the
@@ -1694,9 +1975,27 @@ export function keptTheX3Way(d: readonly number[]): boolean {
  * 12000 and 18000, key response (in the vendor software, not recorded), the
  * DPI button's remap, macros (the X11's, from the X11 SE's recording) and
  * the battery in tenths. Older X3s and X6s send 0x10 too, with the X3's DPI
- * block: see `send`.
+ * block: see `trueIdentity`.
  */
 export class BekenR1Mouse extends BekenX11Mouse {
+  /**
+   * An X3 or an X6 that gives the R1's model byte, told by its settings: the
+   * DPI block kept the X3's way (`keptTheX3Way`), then the button block, whose
+   * slot 4 only the X6 has a button in. An X3's owner read both blocks this way
+   * (attack-shark-x3-linux, issue 7: version `10 00`, indicator `01`, factory
+   * buttons). attack-shark-linux's X6 says `10` too, and ATKsoft read an X6's
+   * blocks so: the same indicator, `0e` in slot 4.
+   */
+  override async trueIdentity(): Promise<IdentityKey | null | undefined> {
+    const dpi = await this.readBlock('dpi');
+    if (!dpi) return undefined;
+    if (!keptTheX3Way(dpi)) return null;
+    const buttons = await this.readBlock('buttons');
+    if (!buttons) return undefined;
+    const x3 = buttons[3 * X6_DPI_PLUS_SLOT] === NO_BUTTON;
+    return { family: 'beken', model: x3 ? X3_MODEL : X6_MODEL };
+  }
+
   /** Left, right, middle, button 4 (slot 6: front, Forward), button 5 (slot 7:
    *  rear, Backward), the DPI button (slot 3) — the six the vendor software numbers. */
   protected override get slots(): readonly number[] {
@@ -1724,10 +2023,9 @@ export class BekenR1Mouse extends BekenX11Mouse {
   }
 
   /**
-   * Some X3 and X6 mice answer to the R1's model byte too, and keep their DPI
-   * block the X3's way (BekenX6Mouse), which this table would put wrong. So
-   * the block goes out only as the mouse has just reported it, and never when
-   * it carries the X3's marks (`keptTheX3Way`).
+   * Until `trueIdentity` has told an X3 or an X6 apart, this table would put
+   * its DPI wrong. So the block goes out only as the mouse has just reported
+   * it, and never when it carries the X3's marks (`keptTheX3Way`).
    */
   protected override async send(key: BlockKey, data: number[]): Promise<WriteResult> {
     if (key === 'dpi') {
@@ -1778,17 +2076,23 @@ const X11_SE_POWER_UNREAD =
  * - no light: the vendor software has no lighting page, so the power block's
  *   light bytes go back as the mouse reports them.
  *
- * Its macro, 126 bytes in three reports 500 ms apart (x11MacroFrames), is
- * the one the X11 and the R1 are sent too.
+ * Its macro, 126 bytes in three reports 500 ms apart (x11MacroFrames), is the
+ * one the X11 and the R1 are sent too, under its own ids: the vendor software
+ * kept button 4's at `0d` and button 5's at `11`, each button's bytes naming
+ * its own (`12 00 0d`, `12 00 11`).
  *
  * provenance: ported-from-vendor — every frame reproduces the recording
- * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: the one macro
- * slot, `0x11`, on any button — the vendor software stored a macro for
- * button 5 there and one for button 4 at `0x0d`, each button's bytes naming
- * its slot (`12 00 11`, `12 00 0d`).
+ * (beken-8k-mouse.test.ts), and its owner runs it: DPI and battery work, a
+ * macro did not up to 0.3.16 (issue #8), sent under button 5's id whichever
+ * the button, before the button, and once. `inferred`: the ids of the right
+ * and middle buttons (X11_SE_MACRO_IDS), and a macro on the cable.
  */
 export class BekenX11SeMouse extends BekenX11Mouse {
   protected override powerUnread = X11_SE_POWER_UNREAD;
+
+  protected override get macroIds(): readonly number[] {
+    return X11_SE_MACRO_IDS;
+  }
 
   protected override dpiTable = X11_SE_DPI;
 
@@ -1844,12 +2148,15 @@ const X8_SE_SEEDS: Record<BlockKey, readonly number[]> = {
  *
  * provenance: ported-from-vendor — every frame reproduces the recording
  * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: DPI between
- * 12000 and 25000 other than 25000 (the vendor's table), the cable, and the
- * macro slot on button 5 (the vendor software stored that one at `0x0d`;
- * Shark Deck uses `0x11`, button 4's, for any button).
+ * 12000 and 25000 other than 25000 (the vendor's table), the cable, the macro
+ * ids of the right and middle buttons (X8_MACRO_IDS), and a macro's 1 ms (MACRO_PAUSES).
  */
 export class BekenX8SeMouse extends BekenX11SeMouse {
   protected override dpiTable = X8_SE_DPI;
+
+  protected override get macroIds(): readonly number[] {
+    return X8_MACRO_IDS;
+  }
 
   /** Left, right, middle, button 4 (slot 5: front, Forward), button 5 (slot 4:
    *  rear, Backward) — the five the vendor software numbers and lets you remap. */
@@ -1903,7 +2210,7 @@ const V6_SEEDS: Record<BlockKey, readonly number[]> = {
  * (beken-8k-mouse.test.ts); not yet run on a mouse, nor recorded through
  * Shark Deck's tool. `inferred`: that the first switch is ripple control (the
  * only other box the vendor software shows for it), DPI other than captured,
- * the macro (the X11 family's).
+ * the macro (the X8 SE's, its ids too).
  */
 export class BekenV6Mouse extends BekenX8SeMouse {
   /** Left, right, middle, button 4 (slot 4: Forward), button 5 (slot 3: Backward). */
@@ -1937,39 +2244,58 @@ export class BekenV6Mouse extends BekenX8SeMouse {
  * the indicator byte `01`. The vendor software's own layout for both (its
  * pages 1 and 2, as attack-shark-configurator read AttackShark.exe), which
  * the X3's own software sends too (the Attack-Shark-X3 project's captures).
+ *
+ * The X6's own software, captured (attack-shark-linux): ripple control in the
+ * same byte; angle snapping in its byte and in the lift-off's too. That project
+ * takes the last switch for the lift-off; but it went out as `01` while the
+ * software showed 1 mm and motion sync on, as this layout has it.
  */
 const X6 = { LOD: 0, RIPPLE: 1, ANGLE: 3, MOTION: 4, INDICATOR: 46 } as const;
 const X6_TOP = 26000;
 /** The firmware version, asked for first: `0b 08 01 06` is 0x0106. */
 const X6_VERSION = { id: 0x0b, len: 0x08 } as const;
 
+/** A factory DPI block of theirs, on stage 2: the switches with the stage mask, then the stages' low bytes (26000 last). */
+const x6Dpi = (switches: readonly number[], lows: readonly number[]): number[] => [
+  ...switches,
+  ...[...lows, 0x07, 0x00, 0x00],
+  ...[0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00],
+  0x02,
+  ...COLOURS.flat(),
+  0x01,
+];
+/** A factory button block of theirs: what the slots 4 and 5 hold is all that differs. */
+const x6Buttons = (slot4: number, slot5: number): number[] =>
+  [
+    ...[0x02, 0x03, 0x04, 0x0d, slot4, slot5, 0x06, 0x05, 0x3c],
+    ...[0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x0a, 0x09],
+  ].flatMap((a) => [a, 0x00, 0x00]);
+
 /**
- * Their blocks until one has been read: the vendor software's defaults (its
- * page's, as attack-shark-configurator read them: 800, 1600, 2400, 3200, 5000
- * and 26000 on stage 2), the X11's power block, 1000 Hz, and the X3's factory
- * buttons (the Attack-Shark-X3 project's capture of its reset).
+ * The X6's blocks until one has been read: as its own software's reset sends
+ * them (attack-shark-linux's capture: 800, 1200, 1600, 3200, 5600 and 26000,
+ * motion sync on), with the X11's power block.
  */
 const X6_SEEDS: Record<BlockKey, readonly number[]> = {
-  dpi: [
-    ...[0x00, 0x00, 0x3f, 0x00, 0x00, 0x0f, 0x1f, 0x2f, 0x3f, 0x63, 0x07, 0x00, 0x00],
-    ...[0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00],
-    0x02,
-    ...COLOURS.flat(),
-    0x01,
-  ],
+  dpi: x6Dpi([0x00, 0x00, 0x3f, 0x00, 0x01], [0x0f, 0x17, 0x1f, 0x3f, 0x6f]),
   power: X11_SEEDS.power,
   poll: [0x01],
-  buttons: [
-    0x02, 0x03, 0x04, 0x0d, 0x3c, 0x0f, 0x06, 0x05, 0x3c, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-    0x0a, 0x09,
-  ].flatMap((a) => [a, 0x00, 0x00]),
+  buttons: x6Buttons(0x0e, 0x0f),
+};
+/** The X3's, as its own software's reset sends them (the Attack-Shark-X3
+ *  project's capture: 800, 1600, 2400, 3200, 6400 and 26000, lift-off 2 mm). */
+const X3_SEEDS: Record<BlockKey, readonly number[]> = {
+  ...X6_SEEDS,
+  dpi: x6Dpi([0x01, 0x00, 0x3f, 0x00, 0x00], [0x0f, 0x1f, 0x2f, 0x3f, 0x7f]),
+  buttons: x6Buttons(NO_BUTTON, 0x0f),
 };
 
 /**
  * The Attack Shark X6 through the shared receiver (FA60, model byte 0x85) and
  * on its cable (2055): the X11's reports, blocks, polling, power block (its
  * light in it), buttons (slot 6 Forward, slot 7 Backward) and macro, with its
- * own DPI block (X6, above) and its battery in tenths, as the vendor software
+ * own DPI block (X6, above), two buttons more — DPI + and DPI − behind the
+ * wheel, slots 4 and 5 — and its battery in tenths, as the vendor software
  * reads the X6's, the X3's and the R1's.
  *
  * Read as the vendor software reads it (attack-shark-configurator, its
@@ -1977,32 +2303,28 @@ const X6_SEEDS: Record<BlockKey, readonly number[]> = {
  * firmware a block at a time, as the R1 is read, any other in report 10, as
  * the X11 is.
  *
- * provenance: inferred — from the vendor software's code, and from the X3's
- * own software's frames (beken-8k-mouse.test.ts reproduces them); no recording
- * of an X6 or an X3 yet. Older X3s and X6s answer to the R1's model byte
- * instead (BekenR1Mouse.send).
+ * provenance: inferred — from the vendor software's code and from two
+ * projects' captures: of the X3's own software (Attack-Shark-X3) and of the
+ * X6's (attack-shark-linux: DPI, polling, buttons, macros), whose frames
+ * beken-community.test.ts reproduces. No recording of our own, and no owner's
+ * word yet. Most X3s and X6s answer to the R1's model byte instead
+ * (BekenR1Mouse.trueIdentity tells them).
  */
 export class BekenX6Mouse extends BekenX11Mouse {
   /** Whether the mouse is read a block at a time, once its version has said. */
   private split: Promise<boolean> | null = null;
 
+  /** Left, right, middle, button 4 (slot 6: Forward), button 5 (slot 7: Backward),
+   *  DPI + (slot 4), DPI − (slot 5) — the seven its own software numbers, in its order. */
+  protected override get slots(): readonly number[] {
+    return [0, 1, 2, 6, 7, 4, 5];
+  }
+
   /** The firmware version (report 0x0B), through the mailbox; null if it did not answer. */
-  private version(): Promise<number | null> {
-    const ask = [CABLE_READ, X6_VERSION.id, X6_VERSION.len, 0x00, 0x01, 0x00, 0x00, 0x00];
-    return this.ch
-      .transaction(async (io) => {
-        await io.write(Uint8Array.from(ask));
-        let ready = false;
-        for (let i = 0; i < 10 && !ready; i++) {
-          await delay(i === 0 ? this.readWaitMs : 100);
-          const st = await io.readFeature(CABLE_READ, 8);
-          ready = !!st && st[0] === CABLE_READ && st[1] === 0x01;
-        }
-        if (!ready) return null;
-        const r = await io.readFeature(X6_VERSION.id, X6_VERSION.len);
-        return r && r[0] === X6_VERSION.id ? ((r[2] ?? 0) << 8) | (r[3] ?? 0) : null;
-      })
-      .catch(() => null);
+  private async version(): Promise<number | null> {
+    const { id, len } = X6_VERSION;
+    const r = await this.ask(id, len, this.answeredLen(len)).catch(() => null);
+    return r && r[0] === id ? ((r[2] ?? 0) << 8) | (r[3] ?? 0) : null;
   }
 
   /** The vendor software's choice: version 0x10xx a block at a time. Asked again while unanswered. */
@@ -2070,13 +2392,23 @@ export class BekenX6Mouse extends BekenX11Mouse {
 
 /**
  * The Attack Shark X3 through the shared receiver (FA60, model byte 0x4D) and
- * on its cable (201B): the X6's protocol without a light (the vendor software
- * has no lighting page for it; the power block's light bytes go back as the
- * mouse reports them).
+ * on its cable (201B): the X6's protocol without its two DPI buttons, nor a
+ * light (the vendor software has no lighting page for it; the power block's
+ * light bytes go back as the mouse reports them).
  *
- * provenance: inferred — as the X6's.
+ * provenance: inferred — as the X6's; attack-shark-x3-linux has its reads
+ * through the receiver and its macros working on an X3.
  */
 export class BekenX3Mouse extends BekenX6Mouse {
+  /** Left, right, middle, button 4 (slot 6: Forward), button 5 (slot 7: Backward). */
+  protected override get slots(): readonly number[] {
+    return [0, 1, 2, 6, 7];
+  }
+
+  protected override seed(key: BlockKey): readonly number[] {
+    return X3_SEEDS[key];
+  }
+
   /** No light on the X3: what cannot be backed up is the X8 PRO's and the X11's list. */
   override backupPolicy(): BackupPolicy {
     const base = super.backupPolicy();

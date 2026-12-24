@@ -7,12 +7,12 @@ import type { DpiDynamicSettings } from '@shared/types/mouse-settings';
 // ---------------------------------------- DPI dynamic sensitivity (future mice)
 export function DpiDynamicSection({ device }: TabProps) {
   const t = useT();
-  const { data, setData, loading } = useDeviceData<DpiDynamicSettings | null>(
+  const { data, setData, loading, refresh } = useDeviceData<DpiDynamicSettings | null>(
     device.id,
     sd.readDpiDynamic,
     null,
   );
-  const { commit } = useAutoWrite(250, { deviceId: device.id });
+  const { commit } = useAutoWrite(250, { onRefused: refresh, deviceId: device.id });
   const d = data ?? { mode: 1 };
   const set = (p: Partial<DpiDynamicSettings>) => {
     const next = { ...d, ...p };

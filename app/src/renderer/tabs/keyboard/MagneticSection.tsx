@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyGroup, MagneticKeySettings } from '@shared/types/keyboard-settings';
-import type { KeyLayoutEntry } from '@shared/types/keys';
+import type { KeyBinding, KeyLayoutEntry } from '@shared/types/keys';
 import type { WriteResult } from '@shared/types/live';
 import { ConfirmDialog, Panel, Row, Segmented, Slider, Tooltip } from '../../components/common';
 import { RapidTriggerMedia } from '../../components/tooltipMedia';
@@ -13,17 +13,20 @@ import {
   type TabProps,
   sd,
   useWrite,
-  useAutoWrite,
   useDeviceBusy,
   useDeviceTabOnScreen,
+  usePageHidden,
   useIsDev,
   Loading,
 } from '../common';
 import { setKeyCaptureActive } from '../../state/shortcuts';
+import { deviceCacheKey, loadThroughCache, peekDeviceCache } from '../../state/deviceCache';
 import { DevNote } from '../common';
 import { InfoLabel } from '../../components/InfoLabel';
 import { useStore } from '../../state/store';
 import { SwitchTravelStage } from './SwitchTravelStage';
+import { takesKeys, typedBy, useKeysUnderTest } from './keysUnderTest';
+import { CALIBRATION_PAINT_MS, putBack, readShown, type Shown } from './calibrationLights';
 import { judgeKey, rtInitial, rtThresholds, type RtState } from './rapidTrigger';
 import { slotOf } from '../../keyLayout';
 import { distinctValues, isFactoryDefault, mixedFields } from './magneticSelection';
@@ -66,7 +69,7 @@ import { withDefault } from './defaultTip';
 import { NAVIGATION_SURFACES } from '../../state/leaveGuard';
 import { KB_TRAVEL_RANGE, releaseDefaultFor, travelRangesFor } from '@shared/keyboard-travel';
 import { gate } from '@shared/menuGates';
-import type { LightingSettings } from '@shared/types/lighting';
+import type { PerKeyLightingOpts } from '@shared/types/lighting';
 
 /**
  * The factory values every "Restore to default" writes.
@@ -239,19 +242,13 @@ const labelOf = (layout: KeyLayoutEntry[] | undefined, k: KeyRef): string =>
  */
 const CALIBRATION_POLL_MS = 400;
 
-/**
- * How often the guidance lighting may be repainted during calibration.
- *
- * Each repaint is 7 chunked feature writes even on the streaming path, and it
- * runs alongside the travel stream on the same wedge-prone endpoint. Coalescing
- * to this interval keeps the board responsive; a key going dark a third of a
- * second after it is pressed still reads as immediate.
- */
-const CALIBRATION_PAINT_MS = 350;
-
 /** Guidance colours: white = still to do, off = done. */
 const CALIB_TODO: [number, number, number] = [255, 255, 255];
 const CALIB_DONE: [number, number, number] = [0, 0, 0];
+
+/** Per device: its lighting on its way back after a calibration. The next one
+ *  waits for it, or would take the guidance for what the board showed. */
+const comingBack = new Map<string, Promise<void>>();
 
 /**
  * Rapid-trigger sensitivity: a slider in its own row, or two (press, release).
@@ -301,6 +298,10 @@ function RtSensitivity({
           unit=" mm"
           ariaLabel={label}
           onChange={(v) => onSlide(field, v)}
+          onCommit={(v) => {
+            onSlide(field, v);
+            onDone();
+          }}
         />
       </div>
     </Row>
@@ -384,14 +385,30 @@ function CalibrationOverlay({
   // has always been shown, so it stays the fallback.
   const os = useStore((s) => s.platformInfo?.os);
   const { run } = useWrite();
+  const toast = useStore((s) => s.toast);
   const [phase, setPhase] = useState<'starting' | 'pressing' | 'finishing'>('starting');
   const [failed, setFailed] = useState<string | null>(null);
   const [seen, setSeen] = useState<Set<number>>(new Set());
   const [streamOk, setStreamOk] = useState(false);
-  /** The board's lighting before we took it over, to be put back on exit. */
-  const priorLighting = useRef<LightingSettings | null>(null);
+  /** What the board showed before we took it over, to be put back on exit. */
+  const prior = useRef<Shown | null>(null);
   /** The board is learning how deep its keys go: begun, not finished yet. */
   const learning = useRef(false);
+  /** What is sent on the way out, with nobody waiting for it: said only when
+   *  it did not go through. */
+  const onTheWayOut = (label: string, send: () => Promise<WriteResult>) =>
+    send()
+      .then((r) => {
+        if (!r.ok) throw new Error(r.error ?? t('write.failed'));
+      })
+      .catch((e: Error) => toast('err', t('write.error', { label, error: e.message })));
+  /** The end of the learning, when it was sent on the way out. */
+  const ending = useRef<Promise<void>>(Promise.resolve());
+  const endLearning = () => {
+    ending.current = onTheWayOut(t('act.cal.finishLabel'), () =>
+      sd.setMagneticCalibration(deviceId, 'max'),
+    );
+  };
   /** Last painted set, so an unchanged `seen` never repaints. */
   const paintedRef = useRef<string>('');
   // `seen` mirrored into a ref so the painter below reads the current set
@@ -422,12 +439,26 @@ function CalibrationOverlay({
     };
   }, [onClose]);
 
+  /** The keys to light, as text: `layout` is a new array each time the
+   *  device's state is published, and starting the guidance again on one of
+   *  those put the old lighting back in the middle of it. */
+  const slotList = (layout ?? []).flatMap((k) => (k.slot === undefined ? [] : [k.slot])).join(',');
+
   // Begin, then watch the travel stream so a key pressed to the bottom can be
   // marked. The board reports no per-key calibration signal we have captured,
   // so this is DERIVED from travel — hence the dev-only caveat below.
   useEffect(() => {
     let stopped = false;
     void (async () => {
+      // What to put back is read before the calibration begins: a board is not
+      // to be asked while it saves, which it does at each of its steps (see the
+      // driver's CAL_SAVE_MS), and the guidance is not lit until it is known.
+      if (perKeyLighting && slotList) {
+        await comingBack.get(deviceId);
+        const slots = new Set(slotList.split(',').map(Number));
+        prior.current = await readShown(deviceId, slots, () => stopped);
+        if (stopped) return;
+      }
       // The first write of a session goes through `guardedWrite` ->
       // `ensureBackup()`, which on this board is a ~70-chunk paged sweep. That
       // is several seconds during which the dialog would otherwise sit there
@@ -441,7 +472,7 @@ function CalibrationOverlay({
       );
       if (stopped) {
         // Closed while it began: end the depth learning it has just started.
-        if (r.ok) void sd.setMagneticCalibration(deviceId, 'max');
+        if (r.ok) endLearning();
         return;
       }
       if (!r.ok) {
@@ -478,7 +509,7 @@ function CalibrationOverlay({
       // same, as Finish does, rather than leave the board in it.
       if (learning.current) {
         learning.current = false;
-        void sd.setMagneticCalibration(deviceId, 'max');
+        endLearning();
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -487,8 +518,12 @@ function CalibrationOverlay({
   /**
    * Light every key white, and extinguish each one as it is calibrated, so
    * "which keys still need pressing" is visible on the board itself rather
-   * than only on the screen. The board's previous lighting is captured first
-   * and restored on the way out, including the Escape and Cancel paths.
+   * than only on the screen. The board's previous lighting was read before the
+   * calibration began (above) and is put back on the way out, including the
+   * Escape and Cancel paths. That is two things: the effect it was on, and the
+   * colours painted on its keys, which the guidance overwrites whatever the
+   * effect is. A board that did not tell both is not painted, the screen being
+   * guidance enough.
    *
    * Repaints are coalesced (CALIBRATION_PAINT_MS) and use the streaming
    * per-key path — no read-back, no effect re-assertion — because this runs
@@ -496,55 +531,55 @@ function CalibrationOverlay({
    * sustained traffic.
    */
   useEffect(() => {
-    if (!perKeyLighting || !layout || phase === 'starting' || failed) return;
+    const was = prior.current;
+    if (!was || phase === 'starting') return;
+    const slots = slotList.split(',').map(Number);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    /** The guidance sent last, settled once the board has it. */
+    let sent: Promise<unknown> = Promise.resolve();
+    const light = (done: ReadonlySet<number>, opts: PerKeyLightingOpts) => {
+      const colors = slots.map((slot) => ({
+        index: slot,
+        color: done.has(slot) ? CALIB_DONE : CALIB_TODO,
+      }));
+      sent = sent
+        .then(() => (stopped ? undefined : sd.setPerKeyLighting(deviceId, colors, opts)))
+        .catch(() => undefined);
+      return sent;
+    };
 
-    const paint = async () => {
-      if (stopped) return;
+    const paint = () => {
       const key = [...seenRef.current].sort((a, b) => a - b).join(',');
       if (key === paintedRef.current) return;
       paintedRef.current = key;
-      const colors = layout
-        .map((k) => k.slot)
-        .filter((slot): slot is number => slot !== undefined)
-        .map((slot) => ({
-          index: slot,
-          color: seenRef.current.has(slot) ? CALIB_DONE : CALIB_TODO,
-        }));
-      await sd.setPerKeyLighting(deviceId, colors, { brightness: 100, streaming: true });
+      void light(seenRef.current, { brightness: 100, streaming: true });
     };
 
     void (async () => {
-      // Capture what to put back, then take the board over. The FIRST paint is
-      // a normal (non-streaming) write: it is what flips the board onto the
-      // per-key layer, which every streaming repaint after it relies on.
-      // Captured ONCE. If this effect ever re-ran, the board would already be
-      // showing our white guidance, and re-reading would "restore" that.
-      if (!priorLighting.current) {
-        const before = await sd.readLighting(deviceId);
-        if (stopped) return;
-        priorLighting.current = before[0] ?? null;
-      }
-      const all = layout
-        .map((k) => k.slot)
-        .filter((slot): slot is number => slot !== undefined)
-        .map((slot) => ({ index: slot, color: CALIB_TODO }));
-      await sd.setPerKeyLighting(deviceId, all, { brightness: 100 });
+      // The FIRST paint is a normal (non-streaming) write: it is what flips the
+      // board onto the per-key layer, which every streaming repaint after it
+      // relies on.
+      await light(new Set(), { brightness: 100 });
+      if (stopped) return;
       paintedRef.current = '';
-      timer = setInterval(() => void paint(), CALIBRATION_PAINT_MS);
+      timer = setInterval(paint, CALIBRATION_PAINT_MS);
     })();
 
     return () => {
       stopped = true;
       if (timer) clearInterval(timer);
-      const prior = priorLighting.current;
-      // Put the board back. Deliberately not awaited — this runs from an
-      // unmount, and the write outliving the component is the point.
-      if (prior) void sd.setLighting(deviceId, prior);
+      // Once the learning is over, and after the guidance sent last: two
+      // writes under way are not promised to land in the order they were sent,
+      // and that one landing second would leave the keys black.
+      const back = onTheWayOut(t('light.title'), async () => {
+        await Promise.all([sent, ending.current]);
+        return putBack(deviceId, was, new Set(slots));
+      });
+      comingBack.set(deviceId, back);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deviceId, perKeyLighting, layout, phase === 'starting', failed]);
+  }, [deviceId, slotList, phase === 'starting']);
 
   const finish = async () => {
     setPhase('finishing');
@@ -639,7 +674,7 @@ export function MagneticSection({
   const releaseDefault = releaseDefaultFor(device.ui.magnetic);
   const defaultKey = (row: number, col: number) => DEFAULT_KEY(row, col, releaseDefault);
 
-  const { queue, commit, flush } = useAutoWrite(250, { deviceId: device.id });
+  const { run } = useWrite();
   const { busy, whileBusy } = useDeviceBusy(device.id);
   const onScreen = useDeviceTabOnScreen(device.id);
 
@@ -675,29 +710,19 @@ export function MagneticSection({
   //     button or the window regaining focus tries again. Retrying on its own
   //     would just repeat a failing read against a wedge-prone endpoint.
   /**
-   * Test keys: press keys on the keyboard and watch them, with nothing
-   * reaching the app.
+   * Test keys: press any key on the keyboard and watch it, with nothing
+   * reaching the app. A button you turn on, a line that says it is on, and
+   * Escape or the button to turn it off.
    *
-   * Pressing keys to watch them is what this tab is for, and a key under test
-   * still does its normal job: Tab moves focus, Enter presses whatever is
-   * focused, the arrows scroll. Those presses used to be swallowed whenever a
-   * key was SELECTED — an invisible mode that also took Tab and Enter from
-   * anyone working the app from the keyboard (Escape was the only way out,
-   * and nothing said so). Now it is a button you turn on, a line that says it
-   * is on, and Escape or the button to turn it off. A selection still shows
-   * its key live; it just no longer holds the keyboard.
+   * A selection shows its keys live too, and holds back only those: taking
+   * every key for as long as anything was selected left Tab and Enter dead
+   * for anyone working the app from the keyboard (see keysUnderTest.ts).
    */
   const [testing, setTesting] = useState(false);
   const [liveFailed, setLiveFailed] = useState(false);
   const [liveLost, setLiveLost] = useState(false);
   const [blurred, setBlurred] = useState(false);
-  /** The window is out of sight — minimised or hidden to the tray. */
-  const [pageHidden, setPageHidden] = useState(() => document.visibilityState === 'hidden');
-  useEffect(() => {
-    const onVis = () => setPageHidden(document.visibilityState === 'hidden');
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, []);
+  const pageHidden = usePageHidden();
   const [liveBySlot, setLiveBySlot] = useState<Record<number, number>>({});
   /** The last slot seen being pressed. With nothing selected the stage shows
    *  this key instead of a resting switch and an empty panel — "what is the
@@ -731,8 +756,33 @@ export function MagneticSection({
    */
   const [readOk, setReadOk] = useState(false);
 
+  /**
+   * The latest `byKey`, readable synchronously: two patches fired from ONE
+   * event handler (the linked rapid-trigger slider's press and release) both
+   * started from the `byKey` of the last render otherwise, and the second
+   * silently discarded the first — a handle that snapped straight back.
+   */
   const byKeyRef = useRef(byKey);
   byKeyRef.current = byKey;
+
+  /**
+   * A write parked until the gesture that produced it ends.
+   *
+   * Dragging used to be sent on every move, 250 ms after it, which on a slow
+   * drag is not one write but a write every time the hand paused. Each is a
+   * multi-page burst to a board that is still being aimed at, so the device
+   * spent the whole gesture taking values nobody asked it to keep. The value
+   * the user means is the one they let go on; that is the only one sent.
+   */
+  const heldRef = useRef<{
+    label: string;
+    list: MagneticKeySettings[];
+    /** What the board held before this gesture started, per key id. */
+    prev: Record<string, MagneticKeySettings>;
+  } | null>(null);
+  /** Writes sent and answered, and whether the board has turned one down
+   *  since it was last read: what is on screen is then not what it holds. */
+  const writes = useRef({ sent: 0, answered: 0, unsure: false });
 
   /**
    * Read the board's per-key settings.
@@ -743,10 +793,14 @@ export function MagneticSection({
    * mixture of old and new is worse than slow — it is the app reporting a
    * success it has not checked. (Reported as "restore finished and every key
    * had different settings", which is what a half-landed batch looks like.)
+   *
+   * A change made while it runs stands: the read is from before it.
    */
   const reloadKeys = useCallback(async () => {
+    const { sent } = writes.current;
     try {
       const list = await sd.readMagnetic(device.id);
+      if (sent !== writes.current.sent || heldRef.current) return;
       // An empty list is "I could not read the board", not "the board is
       // empty" — the driver returns it when the pages that define a key did
       // not answer. Taking it literally wiped `byKey`, every key fell back to
@@ -756,6 +810,7 @@ export function MagneticSection({
       if (!list.length) return;
       const map: Record<string, MagneticKeySettings> = {};
       for (const k of list) map[`${k.row}:${k.col}`] = k;
+      writes.current.unsure = false;
       byKeyRef.current = map;
       setByKey(map);
       setReadOk(true);
@@ -801,6 +856,32 @@ export function MagneticSection({
   }, [device.id, whileBusy]);
 
   /**
+   * What each key types: a remapped one, something else than its cap says.
+   * The Remap tab's read, from its cache where there is one; otherwise asked
+   * for once the board's settings are in, and never waited on.
+   */
+  const [bindings, setBindings] = useState<Record<number, KeyBinding> | null>(null);
+  const remappable = device.capabilities.includes('keyRemap');
+  useEffect(() => {
+    if (loading || !remappable) return;
+    const cacheKey = deviceCacheKey(device.id, 'keyBindings:base');
+    const known = peekDeviceCache<Record<number, KeyBinding>>(cacheKey);
+    if (known.hit) {
+      setBindings(known.value ?? null);
+      return;
+    }
+    let stale = false;
+    loadThroughCache(cacheKey, () => sd.readKeyBindings(device.id, 'base'))
+      .then((b) => {
+        if (!stale && b) setBindings(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [loading, remappable, device.id]);
+
+  /**
    * The travel stream is on whenever a key is selected, and while testing.
    *
    * Selecting a key IS a request to watch it — the switch diagram's whole job
@@ -812,9 +893,11 @@ export function MagneticSection({
    * Focus only matters to a selection. Test keys keeps running while another
    * window has the focus — pressing keys in a game or an editor and watching
    * them here is what it is for, as the Test view already did (the owner's
-   * report, 11-29). Out of sight (minimised, in the tray) nothing runs.
+   * report, 11-29). Out of sight (minimised, in the tray, behind another tab
+   * of the app) nothing runs.
    */
-  const live = !liveFailed && !liveLost && !pageHidden && (testing || (!blurred && sel.size > 0));
+  const live =
+    !liveFailed && !liveLost && !pageHidden && onScreen && (testing || (!blurred && sel.size > 0));
   /** Every key's live depth on its gauge — whenever the stream runs. */
   const boardTint = live;
 
@@ -1092,72 +1175,32 @@ export function MagneticSection({
   countFramesRef.current = isDev;
 
   /**
-   * While testing, swallow key events (see `testing`).
-   *
-   * The key under test still does its normal job otherwise, so testing Tab
-   * would move focus through the UI, Enter press whatever is focused, and the
-   * arrows scroll. Suppressed at the capture phase, plus
-   * `setKeyCaptureActive` so the app's own Ctrl+W / Ctrl+Tab chords stay quiet
-   * too (the same mechanism the macro recorder and calibration use).
-   *
-   * Text fields are excluded, or the click-to-type value boxes on this very
-   * tab would stop accepting digits. So is every other tab: the selection
-   * survives switching away (the tab stays mounted, hidden), but the capture
-   * must not — it is let go while this tab is off screen and taken back when
-   * it returns.
-   *
-   * The Windows key, Alt+Tab and Ctrl+Alt+Del are reserved by the OS and
-   * cannot be intercepted from Electron without a native hook — see the note
-   * in CalibrationOverlay.
+   * The keys pressed to be watched, kept from acting on the app: all of them
+   * while testing, the selected ones otherwise. Only while this tab is on
+   * screen: the selection survives a switch to another tab (this one stays
+   * mounted, hidden), and must not hold a key there.
    */
-  useEffect(() => {
-    if (!testing || !onScreen) return;
-    setKeyCaptureActive(true);
-    /** Keys that belong to a control, not to the keyboard under test: typing
-     *  in a field, the Mode list's own arrows and Escape, anything in a dialog
-     *  this tab opened (the key chooser). */
-    const passesThrough = () => {
-      const el = document.activeElement as HTMLElement | null;
-      if (!el) return false;
-      const tag = el.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable) return true;
-      return el.getAttribute('role') === 'combobox' || !!el.closest('[role="dialog"]');
-    };
-    const swallow = (e: KeyboardEvent) => {
-      if (passesThrough()) return;
-      // Escape is the one key that means something to this tab rather than to
-      // the keyboard under test, so it is read before the rest are dropped:
-      // it stops testing.
-      if (e.type === 'keydown' && e.key === 'Escape') setTesting(false);
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener('keydown', swallow, true);
-    window.addEventListener('keyup', swallow, true);
-    return () => {
-      window.removeEventListener('keydown', swallow, true);
-      window.removeEventListener('keyup', swallow, true);
-      setKeyCaptureActive(false);
-    };
-  }, [testing, onScreen]);
+  const held = useMemo(() => {
+    if (!onScreen) return null;
+    if (testing) return 'all' as const;
+    if (!sel.size) return null;
+    const entries = (layout ?? []).filter((k) => sel.has(keyId(k)));
+    return typedBy(
+      entries.map((entry) => ({ entry, mode: byKey[keyId(entry)]?.mode })),
+      bindings,
+    );
+  }, [onScreen, testing, sel, layout, byKey, bindings]);
+  useKeysUnderTest(held, testing ? () => setTesting(false) : undefined);
 
   /**
-   * Escape, when not testing: drop the selection — what the capture above
-   * used to do for every selection. Bubble phase, so a dialog or menu that
-   * handles Escape for itself (and stops it) closes without also clearing the
-   * board.
+   * Escape, when not testing: drop the selection. Bubble phase, so a dialog or
+   * menu that handles Escape for itself (and stops it) closes without also
+   * clearing the board.
    */
   useEffect(() => {
     if (testing || !onScreen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (
-        el?.closest(
-          'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
-        )
-      )
-        return;
+      if (e.key !== 'Escape' || e.defaultPrevented || takesKeys(document.activeElement)) return;
       setSel((prev) => (prev.size ? new Set<string>() : prev));
     };
     window.addEventListener('keydown', onKey);
@@ -1176,56 +1219,36 @@ export function MagneticSection({
   }, [anchorId]);
 
   /**
-   * The latest `byKey`, readable synchronously.
-   *
-   * `patch` used to build its next state from the `byKey` captured at render
-   * time, so two patches fired from ONE event handler both started from the
-   * same base and the second silently discarded the first. That is not
-   * hypothetical: the linked rapid-trigger slider called
-   * `onRtPressChange` then `onRtReleaseChange`, the second patch threw away
-   * `rtPressMm` — which is the value the slider renders — and the handle
-   * therefore snapped straight back on every drag, looking like a dead
-   * control. Reading the base from a ref makes consecutive patches compose,
-   * whatever the caller does.
-   */
-  /**
-   * A write parked until the gesture that produced it ends.
-   *
-   * Dragging used to `queue` on every move — a 250 ms debounce, which on a
-   * slow drag is not one write but a write every time the hand paused. Each is
-   * a multi-page burst to a board that is still being aimed at, so the device
-   * spent the whole gesture taking values nobody asked it to keep. The value
-   * the user means is the one they let go on; that is the only one sent.
-   */
-  const heldRef = useRef<{
-    label: string;
-    list: MagneticKeySettings[];
-    /** What the board held before this gesture started, per key id. */
-    prev: Record<string, MagneticKeySettings>;
-  } | null>(null);
-
-  /**
    * Write some keys, telling the driver what they held before.
    *
    * `previous` is what lets it send only the pages that actually changed — the
    * difference between eight frames per key and one or two. Passed only when
    * every key has one: a partial list would have to be positional anyway, and a
    * missing entry is exactly the case (a key not yet read) where guessing
-   * "unchanged" would drop a page the board never got.
+   * "unchanged" would drop a page the board never got. Nor after a write the
+   * board turned down, until it has been read again — which is done at once,
+   * so the panel does not go on showing what the board did not take.
    */
   const writeKeys = useCallback(
-    (list: MagneticKeySettings[], prev?: Record<string, MagneticKeySettings>) => {
-      const previous = prev ? list.map((k) => prev[keyId(k)]) : [];
-      const known = previous.length === list.length && previous.every(Boolean);
-      return list.length > 1
-        ? sd.setMagneticKeys(
-            device.id,
-            list,
-            known ? (previous as MagneticKeySettings[]) : undefined,
-          )
-        : sd.setMagneticKey(device.id, list[0]!);
+    async (list: MagneticKeySettings[], prev: Record<string, MagneticKeySettings>) => {
+      const w = writes.current;
+      const previous = list.flatMap((k) => prev[keyId(k)] ?? []);
+      const known = !w.unsure && previous.length === list.length;
+      w.sent++;
+      let taken = false;
+      try {
+        const r = await (list.length > 1
+          ? sd.setMagneticKeys(device.id, list, known ? previous : undefined)
+          : sd.setMagneticKey(device.id, list[0]!));
+        taken = r.ok && r.verified !== 'mismatch';
+        return r;
+      } finally {
+        w.answered++;
+        if (!taken) w.unsure = true;
+        if (w.unsure && w.answered === w.sent) void reloadKeys();
+      }
     },
-    [device.id],
+    [device.id, reloadKeys],
   );
 
   const patch = (p: Partial<MagneticKeySettings>, drag?: boolean) => {
@@ -1257,15 +1280,15 @@ export function MagneticSection({
       return;
     }
     heldRef.current = null;
-    void commit(label, () => writeKeys(nextList, prev));
+    void run(label, () => writeKeys(nextList, prev));
   };
 
   /** Send whatever the gesture ended on. */
   const commitHeld = useCallback(() => {
     const h = heldRef.current;
     heldRef.current = null;
-    if (h) void commit(h.label, () => writeKeys(h.list, h.prev));
-  }, [commit, writeKeys]);
+    if (h) void run(h.label, () => writeKeys(h.list, h.prev));
+  }, [run, writeKeys]);
 
   /** Every key's settings, the default standing in for a key not read yet —
    *  what the mode planners (magneticModes.ts) work from. */
@@ -1281,19 +1304,21 @@ export function MagneticSection({
   }, [byKey, layout]);
 
   /**
-   * Show a plan on the board, then write it — in one batch, so the two halves
-   * of a snap-tap pair land together and the driver can refuse a pair that
-   * disagrees with itself.
+   * Show these keys on the board, then write them — in one batch, so the two
+   * halves of a snap-tap pair land together and the driver can refuse a pair
+   * that disagrees with itself. A slider's value still held goes first.
    */
-  const applyPlan = async (label: string, plan: Plan): Promise<WriteResult | void> => {
-    if (!plan.length) return;
+  const applyKeys = (label: string, list: MagneticKeySettings[]): Promise<WriteResult> => {
+    commitHeld();
     const before = byKeyRef.current;
-    const next = { ...byKeyRef.current };
-    for (const k of plan) next[keyId(k)] = k;
+    const next = { ...before };
+    for (const k of list) next[keyId(k)] = k;
     byKeyRef.current = next;
     setByKey(next);
-    heldRef.current = null;
-    return commit(label, () => writeKeys(plan, before));
+    return run(label, () => writeKeys(list, before));
+  };
+  const applyPlan = async (label: string, plan: Plan): Promise<WriteResult | void> => {
+    if (plan.length) return applyKeys(label, plan);
   };
 
   /**
@@ -1320,29 +1345,18 @@ export function MagneticSection({
    * Put every key back to DEFAULT_KEY.
    *
    * One paced bulk write (`setMagneticKeys`), not 79 separate ones — the same
-   * reason `patch` uses it for a multi-key selection. Local state is updated
-   * from the same list that goes to the wire, so the board and the panel
-   * cannot disagree while the read settles.
+   * reason `patch` uses it for a multi-key selection.
    */
   const restoreDefaults = async () => {
     setConfirmRestore(false);
     if (!layout) return;
     const list = layout.map((k) => defaultKey(k.row, k.col));
-    const before = byKeyRef.current;
-    const next: Record<string, MagneticKeySettings> = {};
-    for (const k of list) next[keyId(k)] = k;
-    byKeyRef.current = next;
-    setByKey(next);
-    // A slider value still held from the gesture before this would land on
-    // top of the defaults we are about to write.
-    heldRef.current = null;
-    await flush();
     // Held open until the paced bulk write actually lands. It used to be
     // fire-and-forget, so the panel snapped to the defaults instantly while
     // the board was still taking them — the reported "looks immediate, feels
     // like the keyboard has stopped responding".
     await whileBusy(t('busy.resetAllKeys'), async () => {
-      await commit(t('act.write.resetAll'), () => writeKeys(list, before));
+      await applyKeys(t('act.write.resetAll'), list);
       // Read back: the panel must show what the BOARD holds, not what we asked
       // it to hold. Also what re-derives the groups, which is how "every key is
       // the same now" becomes one row in the rail.
@@ -1364,17 +1378,10 @@ export function MagneticSection({
     // Through the planner: a key reset out of a snap-tap pair releases its
     // partner too, instead of leaving it naming a key that no longer agrees.
     const list = planReset(fullMap(), selectedRefs, (r) => defaultKey(r.row, r.col));
-    const before = byKeyRef.current;
-    const next = { ...byKeyRef.current };
-    for (const k of list) next[keyId(k)] = k;
-    byKeyRef.current = next;
-    setByKey(next);
-    heldRef.current = null;
-    await flush();
     await whileBusy(t('busy.resetSelectedKeys'), async () => {
       const n = selectedRefs.length;
       const label = n === 1 ? t('act.write.resetOne') : t('act.write.resetMany', { n });
-      await commit(label, () => writeKeys(list, before));
+      await applyKeys(label, list);
       await reloadKeys();
     });
   };
@@ -1497,16 +1504,10 @@ export function MagneticSection({
     if (!donor) return;
     // Never the donor's snap-tap partner or bindings — see settingsForCopy.
     const list = planCopy(fullMap(), donor, refs);
-    if (!list.length) return;
-    const before = byKeyRef.current;
-    const next = { ...byKeyRef.current };
-    for (const k of list) next[keyId(k)] = k;
-    byKeyRef.current = next;
-    setByKey(next);
     // The base group's stored name is the untranslated 'Default' — name it as
     // the rail does.
     const name = isBaseGroup(g) ? t('act.groups.default') : g.name;
-    queue(t('act.write.applyGroup', { name }), () => writeKeys(list, before));
+    void applyPlan(t('act.write.applyGroup', { name }), list);
   };
 
   /**
@@ -1523,13 +1524,7 @@ export function MagneticSection({
     // Never the source's snap-tap partner or bindings — see settingsForCopy —
     // and a key copied over leaves its own pair cleanly.
     const list = planCopy(fullMap(), src, [to]);
-    if (!list.length) return;
-    const before = byKeyRef.current;
-    const next = { ...byKeyRef.current };
-    for (const k of list) next[keyId(k)] = k;
-    byKeyRef.current = next;
-    setByKey(next);
-    queue(t('act.write.copyTo', { key: labelOf(layout, to) }), () => writeKeys(list, before));
+    void applyPlan(t('act.write.copyTo', { key: labelOf(layout, to) }), list);
   };
 
   /** Swap the whole group list for a saved layout's — one write, so the old
@@ -1606,7 +1601,7 @@ export function MagneticSection({
           labelOf: (k) => labelOf(layout, k),
           colorOf: capColorOf,
           applyPlan,
-          write: commit,
+          write: run,
         }
       : null;
   /** What the Mode list shows: a pending choice wins over the key's mode. */
@@ -1757,7 +1752,6 @@ export function MagneticSection({
               onClick={() =>
                 void whileBusy(t('busy.readingKeyboard'), async () => {
                   commitHeld();
-                  await flush();
                   await reloadKeys();
                 })
               }

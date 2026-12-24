@@ -40,6 +40,7 @@ import {
   useDeviceData,
   useAutoWrite,
   useDeviceBusy,
+  useDeviceTabSeen,
   useWrite,
   ReadFailed,
   Loading,
@@ -162,6 +163,7 @@ function EffectPicker({
   effects,
   layout,
   strip,
+  animate,
 }: {
   value: string;
   /** Fallback colour, for an effect that has never been used. */
@@ -198,10 +200,12 @@ function EffectPicker({
    *  continuous bar instead — see `EffectThumb`. */
   layout?: KeyLayoutEntry[];
   strip?: boolean;
+  /** Off behind another tab, where the pane stays mounted. */
+  animate: boolean;
 }) {
   const t = useT();
   // Its OWN phase — never the board's. See PICKER_PERIOD_MS.
-  const phase = useEffectPhase(PICKER_PERIOD_MS, true);
+  const phase = useEffectPhase(PICKER_PERIOD_MS, animate);
   const list = effects ?? GLOBAL_PICKER_EFFECTS;
   return (
     <div className="effect-grid" role="listbox" aria-label={t('light.effects.aria')}>
@@ -554,7 +558,8 @@ function GlobalEffectPane({
   const options = isOff ? undefined : spec?.options;
   const layout = device.ui.keyMatrix?.layout;
   const isStatic = isStaticEffect(cur.effect);
-  const phase = useEffectPhase(boardPeriodMs(cur.speed), cur.enabled && !isStatic);
+  const seen = useDeviceTabSeen(device.id);
+  const phase = useEffectPhase(boardPeriodMs(cur.speed), seen && cur.enabled && !isStatic);
   const bounds = useMemo(() => {
     const xs = layout?.map((k) => k.x) ?? [0];
     const ys = layout?.map((k) => k.y) ?? [0];
@@ -655,6 +660,7 @@ function GlobalEffectPane({
               rainbow={!!cur.dazzle}
               option={cur.option ?? 0}
               layout={layout}
+              animate={seen}
               recall={(label) => recallPreset(settings, device, BOARD_ZONE, label)}
               onPick={(label) => edit(withEffect(cur, label))}
             />
@@ -739,6 +745,7 @@ function GlobalEffectPane({
  */
 function UnderglowPane({ device }: TabProps) {
   const t = useT();
+  const seen = useDeviceTabSeen(device.id);
   const { data: loaded, reload } = useDeviceData<SideLightingSettings | null>(
     device.id,
     sd.readSideLighting,
@@ -857,6 +864,7 @@ function UnderglowPane({ device }: TabProps) {
               // One long LED bar across the front of the case, so its tiles
               // are one continuous rectangle rather than a second keyboard.
               strip
+              animate={seen}
               option={0}
               recall={(label) => recallPreset(settings, device, SIDE_ZONE, label)}
               onPick={(label) => edit(withEffect(cur, label))}
@@ -925,32 +933,27 @@ function UnderglowPane({ device }: TabProps) {
 // between them doesn't duplicate or re-fade the mouse photo itself.
 function DpiLedPane({ device }: TabProps) {
   const t = useT();
-  const {
-    data: loaded,
-    loading,
-    firstLoad,
-    reload,
-  } = useDeviceData<DpiLedSettings | null>(device.id, sd.readDpiLed, null, [], 'dpiLed');
-  // Re-read the device once each write settles, and re-seat the mirror below
-  // from that read. Without it this panel showed what was *requested* forever:
-  // `setL(next)` is optimistic and `loaded` never changed again, so a value the
-  // firmware clamped, ignored, or overrode kept rendering as if it had taken.
-  const { queue, commit, flush } = useAutoWrite(250, {
-    onSettled: () => reload(),
-    deviceId: device.id,
-  });
-  const [l, setL] = useState<DpiLedSettings | null>(null);
-  useEffect(() => setL(loaded), [loaded]);
-  if (!loading && loaded === null && l === null) {
+  const { data, setData, loading, firstLoad, refresh } = useDeviceData<DpiLedSettings | null>(
+    device.id,
+    sd.readDpiLed,
+    null,
+    [],
+    'dpiLed',
+  );
+  // Re-read the device once each write settles. Without it this panel showed
+  // what was *requested* forever: a value the firmware clamped, ignored, or
+  // overrode kept rendering as if it had taken.
+  const { queue, commit, flush } = useAutoWrite(250, { onSettled: refresh, deviceId: device.id });
+  if (!loading && data === null) {
     return (
       <Panel>
         <ReadFailed />
       </Panel>
     );
   }
-  const cur: DpiLedSettings = l ?? { effect: 1, brightness: 100 };
+  const cur: DpiLedSettings = data ?? { effect: 1, brightness: 100 };
   const edit = (next: DpiLedSettings, drag?: boolean) => {
-    setL(next);
+    setData(next);
     (drag ? queue : commit)(t('dpiLed.title'), () => sd.setDpiLed(device.id, next));
   };
   // Off (0): neither control. Steady (1): brightness. Breathing (2): speed.
@@ -1082,27 +1085,21 @@ function ReceiverLedKey() {
  */
 function ReceiverLedPane({ device }: TabProps) {
   const t = useT();
-  const {
-    data: loaded,
-    firstLoad,
-    reload,
-  } = useDeviceData<ReceiverLedSettings | null>(
+  const { data, setData, firstLoad, refresh } = useDeviceData<ReceiverLedSettings | null>(
     device.id,
     sd.readReceiverLed,
     null,
     [],
     'receiverLed',
   );
-  const { commit } = useAutoWrite(250, { onSettled: () => reload(), deviceId: device.id });
-  const [l, setL] = useState<ReceiverLedSettings | null>(null);
-  useEffect(() => setL(loaded), [loaded]);
-  const cur: ReceiverLedSettings = l ?? { indications: [0, 0, 0], source: 'unreadable' };
+  const { commit } = useAutoWrite(250, { onSettled: refresh, deviceId: device.id });
+  const cur: ReceiverLedSettings = data ?? { indications: [0, 0, 0], source: 'unreadable' };
   const unread = cur.source === 'unreadable';
   const setLed = (i: 0 | 1 | 2, value: number) => {
     const next: [number, number, number] = [...cur.indications];
     next[i] = value;
     const nextCur: ReceiverLedSettings = { ...cur, indications: next, source: 'lastWrite' };
-    setL(nextCur);
+    setData(nextCur);
     commit(t('rxLed.title'), () => sd.setReceiverLed(device.id, nextCur));
   };
   return (
@@ -1146,9 +1143,10 @@ function ReceiverLedPane({ device }: TabProps) {
 function ReceiverModePane({ device }: TabProps) {
   const t = useT();
   const {
-    data: loaded,
+    data: l,
+    setData,
     firstLoad,
-    reload,
+    refresh,
   } = useDeviceData<ReceiverLedSettings | null>(
     device.id,
     sd.readReceiverLed,
@@ -1156,13 +1154,11 @@ function ReceiverModePane({ device }: TabProps) {
     [],
     'receiverLed',
   );
-  const { commit } = useAutoWrite(250, { onSettled: () => reload(), deviceId: device.id });
-  const [l, setL] = useState<ReceiverLedSettings | null>(null);
-  useEffect(() => setL(loaded), [loaded]);
+  const { commit } = useAutoWrite(250, { onSettled: refresh, deviceId: device.id });
   const unread = l?.mode === undefined;
   const pick = (mode: number) => {
     const next: ReceiverLedSettings = { indications: [0, 0, 0], mode, source: 'lastWrite' };
-    setL(next);
+    setData(next);
     commit(t('rxLed.title'), () => sd.setReceiverLed(device.id, next));
   };
   return (
@@ -1190,36 +1186,29 @@ function ReceiverModePane({ device }: TabProps) {
 // -------------------------------------------- mouse: body light strip (future mice)
 function BodyLightPane({ device }: TabProps) {
   const t = useT();
-  const { data, loading } = useDeviceData<LightingSettings[]>(
+  const { data, setData, firstLoad, refresh } = useDeviceData<LightingSettings[]>(
     device.id,
     sd.readLighting,
     [],
     [],
     'lighting',
   );
-  const { commit } = useAutoWrite(250, { deviceId: device.id });
-  const loaded = data.find((z) => z.zone === 'body');
-  const [l, setL] = useState<LightingSettings | null>(null);
-  useEffect(
-    () =>
-      setL(
-        loaded ?? {
-          zone: 'body',
-          effect: '1',
-          brightness: 80,
-          speed: 50,
-          color: [61, 248, 232],
-          enabled: true,
-        },
-      ),
-    [loaded],
-  );
-  if (loading) return <Loading />;
-  if (!l) return null;
-  const set = (p: Partial<LightingSettings>) => {
+  const { queue, commit, flush } = useAutoWrite(250, { onRefused: refresh, deviceId: device.id });
+  if (firstLoad) return <Loading />;
+  const l: LightingSettings = data.find((z) => z.zone === 'body') ?? {
+    zone: 'body',
+    effect: '1',
+    brightness: 80,
+    speed: 50,
+    color: [61, 248, 232],
+    enabled: true,
+  };
+  /** `drag`: a slider or the colour picker, held until it rests — each step
+   *  of one was a write of its own. */
+  const set = (p: Partial<LightingSettings>, drag?: boolean) => {
     const next = { ...l, ...p };
-    setL(next);
-    commit(t('light.body.title'), () => sd.setLighting(device.id, next));
+    setData([...data.filter((z) => z.zone !== 'body'), next]);
+    (drag ? queue : commit)(t('light.body.title'), () => sd.setLighting(device.id, next));
   };
   // A model with effects of its own (the X11's) shows, per effect, only the
   // controls that effect has, and no idle-off rows; else the V8 family's list.
@@ -1231,41 +1220,48 @@ function BodyLightPane({ device }: TabProps) {
     : LIGHT_MODES.map((m) => ({ value: String(m.value), label: m.label }));
   return (
     <Panel>
-      <Row label={t('common.effect')}>
-        <Select value={l.effect} options={effects} onChange={(v) => set({ effect: v })} />
-      </Row>
-      {shows('brightness') && (
-        <Row label={t('common.brightness')}>
-          <Slider value={l.brightness} min={0} max={100} onChange={(v) => set({ brightness: v })} />
+      <div onPointerUp={flush} onBlur={flush}>
+        <Row label={t('common.effect')}>
+          <Select value={l.effect} options={effects} onChange={(v) => set({ effect: v })} />
         </Row>
-      )}
-      {shows('speed') && (
-        <Row label={t('common.speed')}>
-          <Slider value={l.speed} min={0} max={100} onChange={(v) => set({ speed: v })} />
-        </Row>
-      )}
-      {shows('color') && (
-        <Row label={t('common.colour')}>
-          <ColorField value={l.color} onChange={(color) => set({ color })} />
-        </Row>
-      )}
-      {!own && (
-        <>
-          <Row label={t('light.body.moveOff')}>
-            <Toggle on={!!l.offWhenMoving} onChange={(v) => set({ offWhenMoving: v })} />
-          </Row>
-          <Row label={t('light.body.offAfter')}>
-            <Select
-              value={l.offTimeoutSec ?? 0}
-              options={[
-                { value: 0, label: t('power.never') },
-                ...LIGHT_OFF_TIMEOUTS.map((o) => ({ value: o.value * 10, label: o.label })),
-              ]}
-              onChange={(v) => set({ offTimeoutSec: Number(v) })}
+        {shows('brightness') && (
+          <Row label={t('common.brightness')}>
+            <Slider
+              value={l.brightness}
+              min={0}
+              max={100}
+              onChange={(v) => set({ brightness: v }, true)}
             />
           </Row>
-        </>
-      )}
+        )}
+        {shows('speed') && (
+          <Row label={t('common.speed')}>
+            <Slider value={l.speed} min={0} max={100} onChange={(v) => set({ speed: v }, true)} />
+          </Row>
+        )}
+        {shows('color') && (
+          <Row label={t('common.colour')}>
+            <ColorField value={l.color} onChange={(color) => set({ color }, true)} />
+          </Row>
+        )}
+        {!own && (
+          <>
+            <Row label={t('light.body.moveOff')}>
+              <Toggle on={!!l.offWhenMoving} onChange={(v) => set({ offWhenMoving: v })} />
+            </Row>
+            <Row label={t('light.body.offAfter')}>
+              <Select
+                value={l.offTimeoutSec ?? 0}
+                options={[
+                  { value: 0, label: t('power.never') },
+                  ...LIGHT_OFF_TIMEOUTS.map((o) => ({ value: o.value * 10, label: o.label })),
+                ]}
+                onChange={(v) => set({ offTimeoutSec: Number(v) })}
+              />
+            </Row>
+          </>
+        )}
+      </div>
     </Panel>
   );
 }

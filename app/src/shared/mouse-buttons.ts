@@ -175,6 +175,8 @@ export function actionKeyFromWire(wire: number): string {
   return guess?.key ?? 'button';
 }
 
+const byte = (v: number): number => Math.max(0, Math.min(0xff, Math.round(v)));
+
 interface RegionAButton {
   actionKey?: string;
   action?: number;
@@ -189,15 +191,15 @@ interface RegionAButton {
  * appends the companion). Encodings are from the captures:
  *   button / dpi-switch / scroll : p1 = param >> 8   (`01 10 00` = Forward)
  *   firepower                    : p1 = interval, p2 = times   (`04 0a 03`)
- *   macro                        : p1 = slot, p2 = repeat      (`06 05 fe`)
+ *   macro                        : p1 = slot, p2 = runs        (`06 05 fe`: while held)
  *   dpi-lock                     : p1 = 0x0f (vendor constant) (`0a 0f 00`)
  *   combo / multimedia           : p1 = p2 = 0 (payload is region B)
  */
 export function encodeButtonRegionA(m: RegionAButton): [number, number, number] {
   const def = m.actionKey ? BUTTON_ACTION_BY_KEY[m.actionKey] : undefined;
   const action = m.action ?? (m.actionKey ? actionWireByte(m.actionKey) : 0);
-  if (def?.fire && m.fire) return [action, m.fire.interval & 0xff, m.fire.times & 0xff];
-  if (def?.macro) return [action, (m.macroSlot ?? 1) & 0xff, (m.macroRepeat ?? 0xfe) & 0xff];
+  if (def?.fire && m.fire) return [action, byte(m.fire.interval), byte(m.fire.times)];
+  if (def?.macro) return [action, byte(m.macroSlot ?? 0), byte(m.macroRepeat ?? 1)];
   if (m.actionKey === 'dpiLock') return [action, 0x0f, 0x00];
   if (def?.combo || def?.multimedia) return [action, 0x00, 0x00];
   if (def?.children && m.param !== undefined)

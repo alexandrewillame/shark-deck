@@ -9,8 +9,9 @@
  * The rules that matter:
  *  - Same origin, GET only. A request for anywhere else is never touched; the
  *    page's CSP allows none anyway (`connect-src 'none'`).
- *  - Cache first, from one versioned cache filled at install. The network is
- *    only reached for a file of this origin that is not in the build.
+ *  - Cache first, from one versioned cache filled at install — from the
+ *    version before it for the files both have. The network is only reached
+ *    for a file of this origin that is not in the build.
  *  - An update never takes over by itself. It waits until the page tells it
  *    to (web/pwa.ts), which happens only when the user chooses to restart and
  *    no device write is in flight — swapping the code under a running write is
@@ -48,12 +49,34 @@ const scope = new URL(self.registration.scope);
 /** The one page: every navigation inside the scope gets it. */
 const SHELL = new URL('index.html', scope).href;
 
+/** A file named by the hash of what is in it: the same name is the same file. */
+const HASHED = /^assets\/.+-[\w-]{8}\.\w+$/;
+
 self.addEventListener('install', (event) => {
-  // `cache: 'reload'` skips the HTTP cache: GitHub Pages lets files be cached
-  // for ten minutes, and an install that picked up the previous index.html
-  // would point at hashed files the new deploy no longer has.
-  const files = __SD_PRECACHE__.map((f) => new Request(new URL(f, scope), { cache: 'reload' }));
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(files)));
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      // Most of the build is the device photos, some 8 MB that hardly ever
+      // change: a new version downloads only what is new in it.
+      const kept = await Promise.all(
+        __SD_PRECACHE__.map(async (file) => {
+          if (!HASHED.test(file)) return false;
+          const url = new URL(file, scope).href;
+          const before = await caches.match(url, { ignoreVary: true });
+          if (before) await cache.put(url, before);
+          return !!before;
+        }),
+      );
+      // `cache: 'reload'` skips the HTTP cache: GitHub Pages lets files be
+      // cached for ten minutes, and an install that picked up the previous
+      // index.html would point at hashed files the new deploy no longer has.
+      await cache.addAll(
+        __SD_PRECACHE__
+          .filter((_, i) => !kept[i])
+          .map((file) => new Request(new URL(file, scope), { cache: 'reload' })),
+      );
+    })(),
+  );
   // No skipWaiting() here — see the header: the page decides when.
 });
 

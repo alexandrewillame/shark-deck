@@ -4,6 +4,7 @@ import type { MacroLimits } from '@shared/types/live';
 import { macroSlotOf } from '@shared/keyboard-macro';
 import { InfoDot, Tooltip } from '../common';
 import { Icon } from '../icons';
+import type { MessageKey } from '@shared/i18n';
 import { useT } from '../../state/i18n';
 import { holdsMacro } from './macroUtils';
 
@@ -29,6 +30,7 @@ export function MacroLibraryList({
   onImport,
   onDelete,
   onRemove,
+  slotLabel,
 }: {
   library: Macro[];
   onDevice: Macro[];
@@ -38,11 +40,13 @@ export function MacroLibraryList({
   onSelect: (m: Macro) => void;
   onNew: () => void;
   /** copy a macro the device holds into the library, to edit it */
-  onImport?: (m: Macro) => void;
-  /** take a macro off the device (where it has slots to empty) */
-  onDelete?: (m: Macro) => void;
+  onImport: (m: Macro) => void;
+  /** take a macro off the device (asked first) */
+  onDelete: (m: Macro) => void;
   /** take a macro out of the library (asked first) */
-  onRemove?: (m: Macro) => void;
+  onRemove: (m: Macro) => void;
+  /** a device slot's name: "Macro 2", or the button it is */
+  slotLabel: (slot: number) => string;
 }) {
   const t = useT();
   const [search, setSearch] = useState('');
@@ -58,13 +62,20 @@ export function MacroLibraryList({
   const same = (lib: Macro, dev: Macro) => holdsMacro(dev, lib, keyboard);
   const onDeviceNow = (m: Macro) => onDevice.some((d) => same(m, d));
   /** A keyboard's macros by their number (the key binding's "Macro 2"), the
-   *  library macro it matches beside it. */
+   *  library macro it matches beside it; a mouse's own button's, by the button,
+   *  its name beside it; another mouse's by name. */
+  const perButton = !!limits?.perButton;
   const slotName = (d: Macro) => {
-    const slot = keyboard ? macroSlotOf(d.id) : null;
-    return slot === null ? d.name : t('keyfn.macroN', { n: String(slot + 1) });
+    const slot = keyboard || perButton ? macroSlotOf(d.id) : null;
+    return slot === null ? d.name : slotLabel(slot);
   };
-  const libraryName = (d: Macro) =>
-    keyboard ? (library.find((m) => same(m, d))?.name ?? null) : null;
+  const macroName = (d: Macro) =>
+    keyboard ? library.find((m) => same(m, d))?.name : perButton ? d.name : undefined;
+  const onDeviceHint: MessageKey = keyboard
+    ? 'macro.deviceSlot.hint.keyboard'
+    : perButton
+      ? 'macro.deviceSlot.hint.button'
+      : 'macro.deviceSlot.hint';
 
   return (
     <aside className="macro-lib">
@@ -111,17 +122,15 @@ export function MacroLibraryList({
               </Tooltip>
               {/* Its delete inside the row, at the end — as the device's own
                   macros have theirs; the editor's still deletes the open one. */}
-              {onRemove && (
-                <Tooltip text={t('macro.delete.tip')}>
-                  <button
-                    className="btn icon-only macro-lib-del danger"
-                    aria-label={t('macro.lib.delete', { name: m.name })}
-                    onClick={() => onRemove(m)}
-                  >
-                    <Icon name="trash" size={12} />
-                  </button>
-                </Tooltip>
-              )}
+              <Tooltip text={t('macro.delete.tip')}>
+                <button
+                  className="btn icon-only macro-lib-del danger"
+                  aria-label={t('macro.lib.delete', { name: m.name })}
+                  onClick={() => onRemove(m)}
+                >
+                  <Icon name="trash" size={12} />
+                </button>
+              </Tooltip>
             </li>
           ))}
         </ul>
@@ -129,11 +138,7 @@ export function MacroLibraryList({
 
       <div className="macro-lib-device">
         <h5>
-          {t('macro.lib.onDevice')}{' '}
-          <InfoDot
-            text={t(keyboard ? 'macro.deviceSlot.hint.keyboard' : 'macro.deviceSlot.hint')}
-            size={12}
-          />
+          {t('macro.lib.onDevice')} <InfoDot text={t(onDeviceHint)} size={12} />
         </h5>
         {onDevice.length === 0 ? (
           <div className="empty">{t('macro.empty')}</div>
@@ -143,31 +148,31 @@ export function MacroLibraryList({
               <li key={m.id}>
                 <span className="nm">
                   {slotName(m)}
-                  {libraryName(m) && <span className="sub"> · {libraryName(m)}</span>}
+                  {macroName(m) && <span className="sub"> · {macroName(m)}</span>}
                 </span>
                 <span className="sub">{t('macro.lib.steps', { n: m.steps.length })}</span>
-                {onImport && (
-                  <Tooltip text={t('macro.import.tip')}>
-                    <button
-                      className="btn icon-only macro-import"
-                      aria-label={t('macro.import')}
-                      onClick={() => onImport(m)}
-                    >
-                      <Icon name="copy" size={12} />
-                    </button>
-                  </Tooltip>
-                )}
-                {onDelete && (
-                  <Tooltip text={t('macro.deleteOnDevice.tip')}>
-                    <button
-                      className="btn icon-only macro-import danger"
-                      aria-label={t('macro.deleteOnDevice')}
-                      onClick={() => onDelete(m)}
-                    >
-                      <Icon name="trash" size={12} />
-                    </button>
-                  </Tooltip>
-                )}
+                <Tooltip text={t('macro.import.tip')}>
+                  <button
+                    className="btn icon-only macro-import"
+                    aria-label={t('macro.import')}
+                    onClick={() => onImport(m)}
+                  >
+                    <Icon name="copy" size={12} />
+                  </button>
+                </Tooltip>
+                <Tooltip
+                  text={t(
+                    perButton ? 'macro.deleteOnDevice.tip.button' : 'macro.deleteOnDevice.tip',
+                  )}
+                >
+                  <button
+                    className="btn icon-only macro-import danger"
+                    aria-label={t('macro.deleteOnDevice')}
+                    onClick={() => onDelete(m)}
+                  >
+                    <Icon name="trash" size={12} />
+                  </button>
+                </Tooltip>
               </li>
             ))}
           </ul>

@@ -183,6 +183,12 @@ describe('JxcMouse', () => {
     expect(await drv.getBattery()).toEqual({ level: 76, charging: false });
   });
 
+  it('has no sleep timer to show when the mouse gave none, rather than "never"', async () => {
+    const { drv, mouse } = driverFor();
+    mouse.read = () => null;
+    expect(await drv.readPower()).toBeNull();
+  });
+
   it('keeps polling while only the receiver answers', async () => {
     const mouse = new FakeR5();
     mouse.asleepReads = 2;

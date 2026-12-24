@@ -56,7 +56,6 @@ import type {
 export interface Api {
   // ---- devices ----------------------------------------------------------
   listDevices(): Promise<LiveDevice[]>;
-  refreshDevices(): Promise<LiveDevice[]>;
   getScanDiagnostic(): Promise<ScanDiagnostic>;
   getFirmware(deviceId: string): Promise<FirmwareInfo | null>;
   /** Renames one onboard profile slot of this device's model (see LiveDevice.profileNames);
@@ -100,9 +99,8 @@ export interface Api {
   readKeyboardOptions(deviceId: string): Promise<KeyboardOptions | null>;
   readPerformance(deviceId: string): Promise<PerformanceSettings | null>;
   readDpiDynamic(deviceId: string): Promise<DpiDynamicSettings | null>;
-  readFnLayer(deviceId: string): Promise<Record<number, string>>;
   /** Every slot's current binding for one layer; null = the device did not
-   *  answer. Supersedes readFnLayer (kept for back-compat). */
+   *  answer. */
   readKeyBindings(
     deviceId: string,
     layer: 'base' | 'fn',
@@ -147,12 +145,12 @@ export interface Api {
   setPollRate(deviceId: string, hz: number): Promise<WriteResult>;
   setSensor(deviceId: string, s: SensorSettings): Promise<WriteResult>;
   setPower(deviceId: string, p: PowerSettings): Promise<WriteResult>;
-  setButton(deviceId: string, button: number, action: string): Promise<WriteResult>;
-  /** Rich button assignment — action + params + combo/multimedia/macro payload. */
+  /** A button's action, with its params and combo/multimedia/macro payload. */
   setButtonMapping(deviceId: string, button: number, mapping: ButtonMapping): Promise<WriteResult>;
   setMagneticKey(deviceId: string, k: MagneticKeySettings): Promise<WriteResult>;
-  /** Bulk per-key write for a multi-key selection (Actuation tab). */
   /**
+   * Bulk per-key write for a multi-key selection (Actuation tab).
+   *
    * `previous[i]` is what the caller last read for `keys[i]`, if it knows.
    * Given, only the pages that actually differ go on the wire — the difference
    * between six hundred frames and sixty when a selection is reset.
@@ -191,7 +189,6 @@ export interface Api {
     index: number,
     action: string,
   ): Promise<WriteResult>;
-  saveMacro(deviceId: string, m: Macro): Promise<WriteResult>;
   deleteMacro(deviceId: string, macroId: string): Promise<WriteResult>;
   restoreDefaults(deviceId: string): Promise<WriteResult>;
   /** Put the receiver into pairing mode (wireless mice). */
@@ -202,12 +199,10 @@ export interface Api {
   saveMacroLibraryEntry(m: Macro): Promise<Macro[]>;
   deleteMacroLibraryEntry(id: string): Promise<Macro[]>;
   /**
-   * Writes one library macro to the device: into `slot` (0-based) where the
-   * device has numbered slots the user picks (a keyboard), else where the
-   * driver puts it (a mouse: the slot holding a macro of that name, or the
-   * first free one).
+   * Writes one library macro to the device: into `slot` (0-based), or on a
+   * mouse with a macro for each button (`MacroLimits.perButton`) onto that button.
    */
-  pushMacroToDevice(deviceId: string, macroId: string, slot?: number): Promise<WriteResult>;
+  pushMacroToDevice(deviceId: string, macroId: string, slot: number): Promise<WriteResult>;
 
   // ---- app-side per-key lighting library (device-independent — see main/lighting/store.ts) --
   listPerKeyLightingLibrary(): Promise<PerKeyLightingPreset[]>;
@@ -407,7 +402,6 @@ export interface Api {
 
   // ---- diagnostics -------------------------------------------------
   getFrameLog(): Promise<FrameLogEntry[]>;
-  clearFrameLog(): Promise<void>;
 
   // ---- push events ----------------------------------------------------
   on<K extends keyof Events>(channel: K, cb: (payload: Events[K]) => void): () => void;

@@ -32,6 +32,7 @@ const DESKTOP = {
   id: 'desktop',
   name: 'Desktop',
   isDefault: true,
+  defaultSlot: 1,
   triggers: [],
   links: {},
 } as unknown as AppProfile;
@@ -55,6 +56,7 @@ vi.mock('../devices/manager', () => ({
     list: () => devices,
     getDriver: () => ({ setActiveProfile }),
     ensureBackup: async () => true,
+    takeTurn: (_id: string, run: () => Promise<unknown>) => run(),
   },
 }));
 vi.mock('./store', () => ({
@@ -340,6 +342,60 @@ describe('the mode in force', () => {
 
     expect(setActiveProfile).toHaveBeenCalledTimes(2);
     expect(most).toBe(1);
+  });
+
+  /** The slots written, a refused write marked. */
+  const sent: string[] = [];
+  const refusing = (times: number) => {
+    sent.length = 0;
+    setActiveProfile.mockImplementation((async (slot: number) => {
+      const ok = times-- <= 0;
+      sent.push(`${slot}${ok ? '' : ' refused'}`);
+      return { ok, verified: ok ? 'match' : 'unverified' };
+    }) as never);
+  };
+
+  it('tries again to put a device back on the desktop profile, once awake', async () => {
+    procs = new Set(['cs2.exe']);
+    s.start();
+    await settle();
+    refusing(2); // asleep as the game ends
+    procs = new Set();
+    await settle(2000);
+    await settle(2000);
+    await settle(2000);
+    await settle(20_000);
+    expect(sent).toEqual(['1 refused', '1 refused', '1']);
+  });
+
+  it('puts a device back on the desktop profile when it was unplugged as the game ended', async () => {
+    procs = new Set(['cs2.exe']);
+    s.start();
+    await settle();
+    refusing(0);
+    devices = [];
+    procs = new Set();
+    await settle(4000);
+    expect(s.getState().current?.profileId).toBe('desktop');
+    // Back, with a mouse auto-switch never put on any profile: that one keeps its own.
+    devices = [DEVICE, { ...DEVICE, id: 'dev-2' }];
+    await settle(20_000);
+    expect(sent).toEqual(['1']);
+  });
+
+  it('leaves a device that is switched off alone', async () => {
+    devices = [{ ...DEVICE, online: false }];
+    procs = new Set(['cs2.exe']);
+    s.start();
+    await settle(2000);
+    states.length = 0;
+    await settle(20_000);
+    expect(setActiveProfile).not.toHaveBeenCalled();
+    expect(states).toEqual([]);
+    // Switched on during the game, it follows.
+    devices = [DEVICE];
+    await settle(2000);
+    expect(setActiveProfile).toHaveBeenCalledTimes(1);
   });
 
   it('reports a change of mode even when there is nothing to write', async () => {

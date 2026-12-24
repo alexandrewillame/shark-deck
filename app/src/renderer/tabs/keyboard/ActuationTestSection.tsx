@@ -6,8 +6,10 @@ import { Panel } from '../../components/common';
 import { KeyboardMap } from '../../components/KeyboardMap';
 import { sd } from '../../state/bridge';
 import { useT } from '../../state/i18n';
+import { useDeviceTabOnScreen, usePageHidden } from '../common';
 import { bySlot } from '../../keyLayout';
 import { judgeKey, nextEdge, rtInitial, type RtState } from './rapidTrigger';
+import { useKeysUnderTest } from './keysUnderTest';
 import { curveThrough, downRuns, pathOf } from './travelCurve';
 import { TOTAL_MM } from './switchGeometry';
 
@@ -77,6 +79,11 @@ export function ActuationTestSection({
    * the page. Stopping the stream when this unmounts already happens below.
    */
   const [running, setRunning] = useState(true);
+  /** Nobody can see it otherwise: minimised, or behind another tab. */
+  const onScreen = useDeviceTabOnScreen(device.id);
+  const pageHidden = usePageHidden();
+  const watching = running && onScreen && !pageHidden;
+  useKeysUnderTest(running && onScreen ? 'all' : null, () => setRunning(false));
   /** The keyboard has no travel stream at all: Start can never work. */
   const [unsupported, setUnsupported] = useState(false);
   /**
@@ -118,7 +125,7 @@ export function ActuationTestSection({
   keyBySlotRef.current = keyBySlot;
 
   useEffect(() => {
-    if (!running) return;
+    if (!watching) return;
     let stopped = false;
     void sd.startTravelStream(device.id, TEST_POLL_MS).then((r) => {
       if (stopped || r.ok) return;
@@ -212,7 +219,7 @@ export function ActuationTestSection({
       setDepth({});
       setDown(new Set());
     };
-  }, [running, device.id]);
+  }, [watching, device.id]);
 
   const labelOfSlot = useMemo(() => {
     const m = new Map<number, string>();
@@ -291,6 +298,7 @@ export function ActuationTestSection({
             {running && hz > 0 && (
               <span className="hint">{t('act.test.rate', { n: hz.toFixed(1) })}</span>
             )}
+            {running && <span className="hint">{t('act.testKeys.on')}</span>}
             <button
               className={`btn ${running ? '' : 'primary'}`}
               disabled={unsupported}

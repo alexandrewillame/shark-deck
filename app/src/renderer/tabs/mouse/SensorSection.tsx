@@ -21,14 +21,14 @@ import { Gated } from '../../components/Gated';
 // ---------------------------------------------------------------- sensor
 export function SensorSection({ device }: TabProps) {
   const t = useT();
-  const { data, setData, loading, firstLoad } = useDeviceData<SensorSettings | null>(
+  const { data, setData, loading, firstLoad, refresh } = useDeviceData<SensorSettings | null>(
     device.id,
     sd.readSensor,
     null,
     [],
     'sensor',
   );
-  const { queue, flush, commit } = useAutoWrite(250, { deviceId: device.id });
+  const { queue, flush, commit } = useAutoWrite(250, { onRefused: refresh, deviceId: device.id });
   const lodOptions = device.ui.lodOptions ?? [];
   const d = data ?? {};
   // Remembers the last non-zero angle so toggling the mode off-and-back-on

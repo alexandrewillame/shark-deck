@@ -25,18 +25,6 @@ export const ru: Partial<Messages> = {
   'tray.autoSwitchPaused': 'Автопереключение: приостановлено (открыто меню устройства)',
 
   // -- provenance --------------------------------------------------------
-  'prov.verified': 'проверено',
-  'prov.ported': 'перенесено',
-  'prov.inferred': 'предположительно',
-  'prov.verified.tip':
-    'Подтверждено по перехваченному USB-трафику фирменного ПО. На это можно полагаться без опасений.',
-  'prov.ported.tip':
-    'Номера команд и структура кадра скопированы из фирменного приложения. Байты почти наверняка верны, но контрольная сумма не подтверждена независимо — перед каждой записью делается резервная копия, а после неё выполняется считывание для проверки.',
-  'prov.inferred.tip':
-    'Обоснованная реконструкция неподтверждённого протокола. Перед первой записью создаётся полная резервная копия, и каждое изменение считывается обратно для проверки.',
-  'prov.verified.caption': 'протокол проверен',
-  'prov.ported.caption': 'перенесено, не подтверждено',
-  'prov.inferred.caption': 'по мере возможности',
 
   // -- welcome --------------------------------------------------------
   'welcome.title': 'Подключите устройство Attack Shark',
@@ -59,29 +47,19 @@ export const ru: Partial<Messages> = {
   'grid.title': 'Подключённые устройства',
   'grid.count': 'Найдено устройство: {n}. Нажмите на карточку, чтобы настроить.',
   'grid.count.plural': 'Найдено устройств: {n}. Нажмите на карточку, чтобы настроить.',
-  'grid.backedUp': 'резервная копия есть',
-  'grid.backedUp.tip':
-    'Для этого устройства на диске есть полная резервная копия конфигурации. Она создаётся автоматически перед первой записью.',
-  'grid.online': 'в сети',
-  'grid.offline': 'не в сети',
 
   // -- status-icon tooltips (device card + overview) -----------------
   'status.online.tip': 'Устройство подключено и отвечает.',
   'status.offline.tip':
     'Устройство не отвечает — проверьте, что оно включено и находится в зоне действия, либо переподключите его.',
-  'status.connection.tip': 'Тип подключения: {conn}.',
   'status.battery.tip': 'Уровень заряда батареи: {pct}%.',
   'status.battery.charging': 'Заряжается',
   'status.connection.usb': 'Проводное (USB)',
   'status.connection.wireless': '2,4 ГГц беспроводное',
   'status.connection.bt': 'Bluetooth',
   'status.profile.tip': 'Слот встроенного профиля, активный на устройстве в данный момент.',
-  'status.firmware.tip': 'Версия прошивки, которую в данный момент сообщает устройство.',
 
   // -- device colour/edition picker -----------------------------------
-  'color.pick': 'Какой у вас цвет?',
-  'color.tip':
-    'Влияет только на внешний вид — выбирает фото товара, показанное для этого устройства. Ничего не меняет на самом устройстве.',
   'color.v8.black': 'Чёрный',
   'color.v8.white': 'Белый',
   'color.r85he.green': 'Зелёный',
@@ -114,7 +92,6 @@ export const ru: Partial<Messages> = {
   'cfg.tab.device.desc': 'Прошивка, сопряжение и резервные копии.',
   'cfg.rail.collapse': 'Свернуть в значки',
   'cfg.rail.expand': 'Развернуть',
-  'cfg.rail.collapseLabel': 'Свернуть',
   'cfg.offline.banner':
     'Это устройство не в сети — настройки ниже доступны только для чтения до его повторного подключения.',
   'cfg.offline.tip':
@@ -129,11 +106,8 @@ export const ru: Partial<Messages> = {
   'profile.sub': 'Настройки ниже применяются к устройству сразу, в профиле, выбранном выше.',
   'onboard.title': 'Встроенный профиль',
   'onboard.slot': 'Профиль {n}',
-  'onboard.select': 'Выбрать',
-  'onboard.active': 'Активен',
   'dpi.title': 'Ступени DPI',
   'dpi.range': '{min}–{max}, шаг {step}. При записи значения округляются до шага сенсора.',
-  'dpi.stage': 'Ступень {n}',
   'dpi.editValue': 'Введите точное значение DPI для ступени {n}',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': 'Чтение с устройства…',
@@ -193,7 +167,6 @@ export const ru: Partial<Messages> = {
    *  mix of "n/a" / "—" / "not reported" in different spots. */
   'common.na': 'н/д',
   'common.apply': 'Применить',
-  'common.applyAll': 'Применить ко всем',
   'common.add': 'Добавить',
   'common.save': 'Сохранить',
   'common.delete': 'Удалить',
@@ -201,7 +174,6 @@ export const ru: Partial<Messages> = {
   'common.close': 'Закрыть вкладку',
   'common.cancel': 'Отмена',
   'common.ok': 'ОК',
-  'common.enabled': 'Включено',
   'common.effect': 'Эффект',
   'common.brightness': 'Яркость',
   'common.speed': 'Скорость',
@@ -273,7 +245,6 @@ export const ru: Partial<Messages> = {
     'У приёмника три статусных светодиода — укажите, что показывает каждый из них. «Частота опроса» и «Батарея» используют цветовые коды, показанные ниже.',
 
   // -- device tab ----------------------------------------------------
-  'device.title': 'Устройство',
   'fw.title': 'Прошивка',
   'fw.device': 'Прошивка устройства',
   'fw.receiver': 'Прошивка приёмника',
@@ -292,7 +263,6 @@ export const ru: Partial<Messages> = {
   'macro.addKey': 'Клавиша',
   'macro.addMouse': 'Мышь',
   'macro.record': 'Запись',
-  'macro.recording': 'Идёт запись… нажимайте клавиши или используйте мышь, затем нажмите «Стоп»',
   'macro.stop': 'Стоп',
   'macro.repeat': 'Количество повторов',
   'macro.empty': 'С устройства не считано ни одного макроса.',
@@ -302,21 +272,17 @@ export const ru: Partial<Messages> = {
   'macro.savedToLibrary': 'Сохранено в вашу библиотеку макросов.',
   'macro.nameRequired': 'Дайте этому макросу имя перед сохранением.',
   'macro.pushToDevice': 'Отправить на устройство',
-  'macro.pushed': 'Макрос «{name}» отправлен во встроенный слот макросов устройства.',
-  'macro.deviceSlot': 'Сейчас на устройстве',
   'macro.deviceSlot.hint':
     'То, что сейчас хранится на устройстве. Отправленный макрос заменяет тот, что в его ячейке.',
   'macro.libraryEmpty': 'Пока нет сохранённых макросов.',
   'macro.step.press': 'нажать',
   'macro.step.release': 'отпустить',
   'macro.step.tap': 'нажатие',
-  'macro.step.delayMs': '{ms} мс',
   'macro.search': 'Поиск клавиш…',
   'macro.rawHex': 'Необработанный HID usage (hex)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     'Запишите последовательность клавиш или соберите её по шагам. Сохраните её в библиотеку, затем отправьте на устройство или назначьте на кнопку.',
-  'macro.selectPrompt': 'Выберите макрос слева или создайте новый.',
   'macro.save': 'Сохранить',
   'macro.revert': 'Вернуть',
   'macro.unsaved': 'Не сохранено',
@@ -330,7 +296,6 @@ export const ru: Partial<Messages> = {
   'macro.delete.body':
     '«{name}» будет удалён из библиотеки. То, что уже записано на устройство, останется там.',
   'macro.repeat.hint': 'Сколько раз вся последовательность проигрывается за одно нажатие.',
-  'macro.rec.title': 'Запись',
   'macro.rec.focusHint':
     'Держите это окно поверх остальных во время записи — Shark Deck видит только тот ввод, который приходит ему, а не другим приложениям. Сочетания, которые система оставляет себе, например Win + Shift + S, до него тоже не доходят: добавьте их шагами.',
   'macro.rec.armed': 'Готово — нажмите любую клавишу, чтобы начать.',
@@ -356,7 +321,6 @@ export const ru: Partial<Messages> = {
   'macro.steps.capacity': '{used} из {max} занято',
   'macro.steps.over': 'Слишком длинно для этого устройства — уберите {n}, чтобы отправить.',
   'macro.steps.near': 'Почти заполнено.',
-  'macro.step.hold': 'удержание',
   'macro.step.holdMs': 'Удержание',
   'macro.step.action': 'Действие',
   'macro.step.unsupported':
@@ -414,8 +378,6 @@ export const ru: Partial<Messages> = {
   'macro.step.delete.tip': 'Удаляет этот шаг.',
   'macro.steps.capacity.tip':
     'Насколько это заполняет встроенный слот макроса. Всё сверх лимита теряется при записи.',
-  'macro.pushToDevice.tip':
-    'Записывает макрос во встроенный слот устройства, заменяя то, что там было.',
   'macro.pushToDevice.needSave':
     'Сначала сохраните макрос — на устройство пишется сохранённая запись библиотеки.',
   'macro.pushToDevice.needSteps': 'Сначала добавьте хотя бы один шаг.',
@@ -457,12 +419,9 @@ export const ru: Partial<Messages> = {
   'as.defaultHint': 'Запасной вариант для всех устройств',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on} вкл · {off} выкл',
-  'as.capture': 'Новый режим по подключённым устройствам',
   'as.capture.hint':
     'Связывает новый режим со слотом, на котором сейчас находится каждое подключённое устройство. Переименуйте его или измените связи в таблице, а что содержит каждый слот — задайте в настройках самого устройства.',
-  'as.captureBtn': 'Новый режим',
   'as.newMode': 'Новый режим',
-  'as.capturing': 'Создание…',
   'as.namePrompt': 'Название режима',
   'as.nameDefault': 'Игровой',
   'as.connectFirst':
@@ -478,7 +437,6 @@ export const ru: Partial<Messages> = {
   'as.manualPrompt': 'Имя процесса (например, {example})',
   'as.browse': 'Обзор…',
   'as.scan': 'Сканировать библиотеки Steam и Epic',
-  'as.scanNow': 'Сканировать сейчас',
   'as.scanning': 'Сканирование…',
   'as.refreshRunning': 'Обновить список запущенных приложений',
   'as.refreshing': 'Обновление…',
@@ -488,8 +446,6 @@ export const ru: Partial<Messages> = {
     'Автоматически активирует назначенный режим, пока это запущено. Отключите, чтобы оставить назначение без автоматической активации.',
   'as.dragReorder':
     'Перетаскивайте, чтобы изменить порядок — при совпадении нескольких побеждает тот, что выше в списке.',
-  'as.assignedTriggers': 'Игры / приложения',
-  'as.noAssigned': 'Пока ничего не добавлено — добавьте игру/приложение ниже.',
   'as.addBelow': 'Добавьте игру/приложение ниже, чтобы режимы переключались автоматически.',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -504,7 +460,6 @@ export const ru: Partial<Messages> = {
   'set.general': 'Общие',
   'set.appearance': 'Оформление',
   'set.palette': 'Цветовая палитра',
-  'set.palette.hint': 'Акцентный цвет, используемый во всём приложении.',
   'set.palette.sharkCyan': 'Акулья бирюза',
   'set.palette.amber': 'Закат',
   'set.palette.violet': 'Фиолетовый',
@@ -595,10 +550,7 @@ export const ru: Partial<Messages> = {
   'buttons.fire.times': 'Кликов за нажатие',
   'buttons.fire.interval': 'Интервал (мс)',
   'buttons.fire.hint': '0 кликов = повтор, пока удерживается.',
-  'buttons.macro.pick': 'Макрос',
   'buttons.macro.none': 'Нет макросов — создайте на вкладке «Макросы»',
-  'buttons.combo.title': 'Комбинация клавиш',
-  'buttons.combo.hint': 'До трёх клавиш вместе.',
   'buttons.unconfirmed':
     '* байт действия ещё не подтверждён на оборудовании — записывается с проверкой обратным чтением.',
   'buttons.notVisible': 'Не видно на этом фото — показано приблизительное расположение.',
@@ -609,9 +561,7 @@ export const ru: Partial<Messages> = {
   'restore.factory': 'Сброс к заводским',
   'restore.factoryConfirm':
     'Сбрасывает все настройки мыши к заводским. Последняя резервная копия не затрагивается.',
-  'restore.factorySent': 'Команда сброса отправлена.',
   'restore.saved': 'Копия сохранена ({n} блоков).',
-  'restore.restored': 'Восстановлено ({s}).',
   'restore.restore': 'Восстановить',
   'restore.none': 'Резервных копий пока нет.',
   'restore.restoring': 'Восстановление — снимок воспроизводится на устройстве…',
@@ -632,7 +582,6 @@ export const ru: Partial<Messages> = {
   'dpidyn.title': 'Динамическая чувствительность DPI',
   'dpidyn.hint':
     'Повышает DPI при более быстром движении: точность на малой скорости, быстрый ход на большой.',
-  'dpidyn.mode': 'Кривая',
   'dpidyn.mode.classic': 'Классическая',
   'dpidyn.mode.natural': 'Естественная',
   'dpidyn.mode.jump': 'Скачок',
@@ -659,12 +608,9 @@ export const ru: Partial<Messages> = {
   'set.about.version': 'Версия',
   'set.about.license':
     'Открытый код, GPL-3.0-or-later. Работает полностью офлайн — Shark Deck никогда не обращается к сети.',
-  'set.appearance.moved':
-    'Цветовая палитра и тема теперь находятся под кнопкой палитры вверху окна.',
   'overlay.reason.exited': 'Закрыт {exe}',
   'as.mode.current': 'Режим: {name}',
   'as.mode.currentWith': 'Режим: {name} — {exe}',
-  'as.mode.desktop': 'Рабочий стол',
   'as.mode.active': 'Активен',
   'dev.colour': 'Цвет устройства',
   'dev.colour.hint':
@@ -675,13 +621,11 @@ export const ru: Partial<Messages> = {
   'busy.profile': 'Переключение профиля',
   'busy.lighting': 'Применение подсветки',
   'busy.keyboardOption': 'Сохранение настройки клавиатуры',
-  'remap.board': 'Клавиатура',
   'remap.reserved': 'Зарезервирована',
   'remap.remapped': 'Переназначена',
   'remap.resetAll': 'Сбросить всё',
   'remap.readFailed':
     'Не удалось прочитать текущие назначения с устройства. Они появятся после следующего успешного чтения.',
-  'remap.assign': 'Назначить {name}',
   'remap.assign.empty': 'клавишу',
   'remap.pickKey': 'Выберите клавишу на клавиатуре выше, чтобы переназначить её.',
   'remap.thisKey': 'Эта клавиша',
@@ -700,21 +644,8 @@ export const ru: Partial<Messages> = {
   'remap.confirm.ok': 'Сбросить',
   'act.view.keys': 'Клавиши',
   'act.view.test': 'Тест',
-  'act.view.layouts': 'Раскладки',
-  'act.view.switches': 'Переключатели',
-  'act.groups.title': 'Группы клавиш',
-  'act.groups.tip':
-    'Именованный набор клавиш с общими настройками. Выберите группу и щёлкайте клавиши на клавиатуре, чтобы добавить их, — или перетащите клавишу на группу.',
   'act.groups.none':
     'Групп пока нет; они появятся после чтения клавиатуры. Клавиши с одинаковыми настройками образуют группу.',
-  'act.groups.add': 'Новая группа из выделения',
-  'act.groups.addEmpty': 'Новая группа',
-  'act.groups.defaultName': 'Группа {n}',
-  'act.groups.count': 'Клавиш: {n}',
-  'act.groups.countOne': '1 клавиша',
-  'act.groups.delete': 'Удалить группу',
-  'act.groups.adding': 'Щёлкайте клавиши на клавиатуре, чтобы добавить их в {name}.',
-  'act.groups.done': 'Готово',
   'act.layouts.title': 'Сохранённые раскладки',
   'act.layouts.tip': 'Настройки актуации, сохранённые на этом компьютере.',
   'act.layouts.none': 'Сохранённых раскладок пока нет.',
@@ -735,7 +666,6 @@ export const ru: Partial<Messages> = {
     'После замены переключателей выделите изменённые клавиши и выберите установленную модель. Клавиатура использует её, чтобы переводить показания датчика в миллиметры.',
   'act.sw.warn':
     'Не подтверждено на устройствах Attack Shark. Чтение этой страницы не отличает «переключатель не назначен» от «клавиатура это игнорирует», поэтому сначала запишите одну клавишу и проверьте, что значение читается обратно.',
-  'act.sw.factory': 'Заводской (не задан)',
   'act.sw.pick': 'Модель переключателя',
   'act.sw.apply': 'Назначить выбранным клавишам ({n})',
   'act.sw.applyOne': 'Назначить 1 выбранной клавише',
@@ -743,23 +673,15 @@ export const ru: Partial<Messages> = {
     'Выделите клавиши на клавиатуре выше, затем выберите установленный переключатель.',
   'act.sw.recalibrate':
     'У другого переключателя другой магнит, поэтому значения хода соответствуют другой глубине, пока клавиатура не будет откалибрована заново.',
-  'act.sw.calibrate': 'Откалибровать',
   'act.sw.readFailed': 'Клавиатура не ответила на этот запрос.',
-  'act.sw.applyNone': 'Назначить',
   'act.test.rate': '{n} выборок/с',
   'act.sel.all': 'Выбрать все',
   'act.sel.none': 'Снять выбор',
   'act.sel.count': 'Выбрано: {n}',
   'act.sw.selectHint':
     'Щелчок, Shift-щелчок или рамка мышью выбирают клавиши; затем укажите установленный в них переключатель.',
-  'act.sw.unsupported':
-    'Прошивка этой клавиатуры не хранит назначения переключателей, поэтому ниже показан штатный переключатель и выбор изменить нельзя.',
-  'remap.factoryBound': 'Заводская привязка Fn',
-  'remap.firmware': 'Обрабатывается клавиатурой',
   'remap.unbound': 'Не назначено',
   'act.groups.recolor': 'Сменить цвет',
-  'act.groups.addingHint':
-    'Щёлкайте клавиши на клавиатуре, чтобы перенести их в эту группу. По окончании щёлкните группу ещё раз.',
   'act.groups.reading': 'Чтение клавиатуры…',
   'act.layouts.apply': 'Применить',
   'act.layouts.apply.tip':
@@ -781,11 +703,6 @@ export const ru: Partial<Messages> = {
   'profile.compare.tip':
     'Прочитать все профили и показать различия. Устройство по очереди переключается на каждый профиль, а затем возвращается обратно.',
   'profile.compare.reading': 'Чтение профилей',
-  'profile.compare.differs': 'Отличается',
-  'profile.compare.none': 'не задано',
-  'profile.compare.copyAll': 'Скопировать всё в этот профиль',
-  'profile.compare.copyOne': 'Скопировать только эту настройку',
-  'profile.compare.copyFrom': 'Копировать из',
   'profile.compare.confirm': 'Перезаписать {to} профилем {from}?',
   'profile.compare.confirmOne': 'Перезаписать {field} в {to} значением из {from}?',
   'profile.compare.writing': 'Копирование профиля',
@@ -803,15 +720,12 @@ export const ru: Partial<Messages> = {
   'pf.keyRemapFn': 'Слой Fn',
   'pf.magnetic': 'Актуация',
   'pf.switchTypes': 'Типы переключателей',
-  'common.done': 'Готово',
   'profile.compare.between': 'Сравнение',
   'profile.compare.with': 'с',
   'profile.compare.diffKeys': 'Отличается клавиш: {n}/{total}',
   'profile.compare.diffButtons': 'Отличается кнопок: {n}/{total}',
   'profile.compare.diffStages': 'Отличается ступеней DPI: {n}/{total}',
   'profile.compare.diffSettings': 'Отличается настроек: {n}',
-  'profile.compare.identical': 'Совпадает',
-  'profile.compare.unread': 'Не удалось прочитать',
   'profile.compare.colSetting': 'Настройка',
   'profile.compare.colCopy': 'Копировать',
   'profile.compare.copyFieldTo': 'Скопировать {field} из {from} в {to}',
@@ -844,7 +758,6 @@ export const ru: Partial<Messages> = {
   'light.perkey.rename': 'Переименовать пресет',
   'cfg.tab.general': 'Общие',
   'cfg.tab.general.desc': 'Частота опроса, время отклика и раскладка клавиши Fn.',
-  'profile.compare.colKey': 'Клавиша',
   'remap.iso.tip':
     'Дополнительная клавиша слева от Z на ISO-клавиатурах: в раскладках AZERTY и QWERTZ она печатает < >, в британской — \\ |. На вашей клавиатуре такой клавиши нет — назначьте её на другую клавишу, чтобы печатать эти символы.',
   'remap.resetAll.tip': 'Вернуть все переназначенные клавиши этого слоя к заводской раскладке.',
@@ -1521,7 +1434,6 @@ export const ru: Partial<Messages> = {
   'support.topic.receiverLight': 'подсветка приёмника',
   'act.cal.handsOff':
     'Не касайтесь клавиатуры несколько секунд: Shark Deck сохраняет её настройки, затем клавиатура запоминает, где каждая клавиша находится в покое.',
-  'keyfn.macro': 'Макрос',
   'keyfn.macroN': 'Макрос {n}',
   'keypick.group.macro': 'Макрос',
   'keypick.macro.tip':
@@ -1545,10 +1457,6 @@ export const ru: Partial<Messages> = {
   'macro.deleteOnDevice.title': 'Удалить {name} с устройства?',
   'macro.deleteOnDevice.body':
     'Клавиша или кнопка, которой он назначен, ничего не будет делать, пока в его ячейку не попадёт другой макрос.',
-  'buttons.macro.oneSlot.title': 'Изменить макрос этой мыши?',
-  'buttons.macro.oneSlot.body':
-    'Эта мышь хранит один макрос, и кнопка {n} тоже его запускает: она тоже будет запускать «{name}».',
-  'buttons.macro.oneSlot.ok': 'Изменить',
   'buttons.macro.full':
     'Все ячейки макросов этой мыши заняты другими макросами. В разделе «Макросы» отправьте этот макрос в ячейку, которую он должен заменить.',
   'macro.switch.title': 'Сначала сохранить макрос?',
@@ -1636,4 +1544,15 @@ export const ru: Partial<Messages> = {
   'rxLed.mode': 'Индикатор показывает',
   'rxLed.opt.lowBattery': 'Только предупреждение о низком заряде',
   'rxLed.mode.hint': 'Что показывает индикатор приёмника.',
+  'macro.pushToDevice.tip.button':
+    'Назначает этот макрос кнопке мыши «{slot}»: теперь она запускает его вместо прежнего действия.',
+  'macro.deviceSlot.hint.button':
+    'Макросы, которые сейчас на мыши, каждый на кнопке, которая его запускает. «Отправить на устройство» назначает выбранной кнопке другой.',
+  'macro.deleteOnDevice.tip.button':
+    'Снять этот макрос с кнопки: к ней вернётся заводское действие.',
+  'macro.deleteOnDevice.body.button': 'К кнопке «{button}» вернётся заводское действие.',
+  'web.boot.failed':
+    'Не удалось запустить Shark Deck. Перезагрузите страницу, чтобы попробовать снова. ({error})',
+  'web.note.desktopOnly':
+    'Этим мышам нужно настольное приложение, браузер пока не может к ним обращаться: {models}.',
 };

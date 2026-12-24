@@ -90,4 +90,20 @@ describe('the update banner', () => {
     banner()!.querySelector<HTMLButtonElement>('.btn.primary')!.click();
     expect(incoming.postMessage).toHaveBeenCalledWith('activate-update');
   });
+
+  // Two deploys in a day, one tab left open: the browser throws the first
+  // worker away for the second, and "Restart" sent to it did nothing.
+  it('restarts into the newest version when another came after the banner', async () => {
+    reg.installing = new FakeWorker();
+    const first = reg.installing;
+    await start();
+    first.to('installed');
+    const second = new FakeWorker();
+    second.state = 'installed';
+    first.to('redundant');
+    reg.waiting = second;
+    banner()!.querySelector<HTMLButtonElement>('.btn.primary')!.click();
+    expect(second.postMessage).toHaveBeenCalledWith('activate-update');
+    expect(first.postMessage).not.toHaveBeenCalled();
+  });
 });

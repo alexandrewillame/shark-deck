@@ -35,7 +35,11 @@ export function registerServiceWorker(opts: {
       const offer = (worker: ServiceWorker) =>
         showUpdateBanner(getT(opts.language()), () => {
           restartRequested = true;
-          whenIdle(opts.writesInFlight, () => worker.postMessage('activate-update'));
+          // The one waiting now: a version deployed since the banner came has
+          // taken the place of the one it offered, which can no longer start.
+          whenIdle(opts.writesInFlight, () =>
+            (reg.waiting ?? worker).postMessage('activate-update'),
+          );
         });
       const watch = (incoming: ServiceWorker | null) =>
         incoming?.addEventListener('statechange', () => {

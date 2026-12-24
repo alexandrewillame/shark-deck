@@ -174,6 +174,20 @@ export const KEY_GROUPS: KeyGroup[] = [
 ];
 
 /**
+ * The picker's six Media codes as the consumer usages they stand for. No
+ * device knows the codes themselves, so a driver that can send a media key
+ * sends the usage.
+ */
+export const MEDIA_KEY_USAGE: Readonly<Record<number, number>> = {
+  0xeb: 0xb6,
+  0xe8: 0xcd,
+  0xea: 0xb5,
+  0xef: 0xe2,
+  0xee: 0xea,
+  0xed: 0xe9,
+};
+
+/**
  * "Make this key send nothing", as an explicit constant rather than a group in
  * the picker above.
  *

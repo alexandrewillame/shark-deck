@@ -50,15 +50,16 @@ const button = (label: string) =>
 const search = () => document.querySelector<HTMLInputElement>('.key-search input')!;
 const picker = () => document.querySelector('.profile-switcher-bar');
 
-async function open(id: string, section: 'Remap' | 'Actuation') {
+const board = () =>
+  new VirtualDriver({
+    descriptor: { ...R85HE, simulated: true },
+    channel: {} as never,
+    onWarning: () => undefined,
+  });
+
+async function open(id: string, section: 'Remap' | 'Actuation', driver = board()) {
   const device = liveDevice(R85HE, id);
-  bridgeTo(
-    new VirtualDriver({
-      descriptor: { ...R85HE, simulated: true },
-      channel: {} as never,
-      onWarning: () => undefined,
-    }),
-  );
+  bridgeTo(driver);
   sdMock.setKeyRemap!.mockResolvedValue({ ok: true, verified: 'match' });
   useStore.setState({ devices: [device], activeTabId: `device:${id}` });
   render(<DeviceConfig device={device} />);
@@ -179,6 +180,134 @@ describe('the Actuation section', () => {
     });
     await settle();
     expect(document.querySelector('.remap-title')?.textContent).not.toContain('pressing');
+  });
+});
+
+/**
+ * A key pressed to be watched does nothing else: with Space selected, pressing
+ * it to see it move used to scroll the page (the owner's report, 12-22).
+ */
+describe('a key under test on the Actuation tab', () => {
+  /** Whether the app would act on this press: nothing took it for itself. */
+  const acts = (key: string, code = key, more: object = {}) => {
+    const el = document.activeElement ?? document.body;
+    const down = fireEvent.keyDown(el, { key, code, ...more });
+    fireEvent.keyUp(el, { key, code, ...more });
+    return down;
+  };
+  /** The cap drawn for the key that types this HID usage from the factory. */
+  const keyTyping = (usage: number) => {
+    const k = R85HE.spec.keyMatrix!.layout!.find((k) => k.code === usage)!;
+    return document.querySelector(`.kbkey[data-row="${k.row}"][data-col="${k.col}"]`)!;
+  };
+  const selected = () => document.querySelectorAll('.kbkey.sel').length;
+
+  it('does nothing while it is the key selected, and the others work as ever', async () => {
+    await open('r85-space', 'Actuation');
+    expect(acts(' ', 'Space')).toBe(true);
+    press(keyTyping(0x2c));
+    await settle();
+    expect(acts(' ', 'Space')).toBe(false);
+    expect(acts('Enter')).toBe(true);
+    // Let go of, it is a key like any other again.
+    acts('Escape');
+    await settle();
+    expect(selected()).toBe(0);
+    expect(acts(' ', 'Space')).toBe(true);
+  });
+
+  it('does nothing even on the control used last: a slider, a switch', async () => {
+    await open('r85-slider', 'Actuation');
+    press(keyTyping(0x4f));
+    await settle();
+    const slider = document.querySelector<HTMLInputElement>('.act-cols input[type="range"]')!;
+    slider.focus();
+    expect(acts('ArrowRight')).toBe(false);
+    expect(acts('ArrowLeft')).toBe(true);
+  });
+
+  it('leaves the keys to a field being typed in', async () => {
+    await open('r85-field', 'Actuation');
+    press(keyTyping(0x1e));
+    await settle();
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    expect(acts('1', 'Digit1')).toBe(true);
+    field.remove();
+    expect(acts('1', 'Digit1')).toBe(false);
+  });
+
+  it('keeps Esc selected when Esc is the key being tried, and lets go of any others with it', async () => {
+    await open('r85-esc-key', 'Actuation');
+    press(keyTyping(0x29));
+    await settle();
+    expect(acts('Escape')).toBe(false);
+    await settle();
+    expect(selected()).toBe(1);
+    press(button('Select all'));
+    await settle();
+    expect(selected()).toBe(R85HE.spec.keyMatrix!.layout!.length);
+    expect(acts('Tab')).toBe(false);
+    expect(acts('w', 'KeyW', { ctrlKey: true })).toBe(false);
+    acts('Escape');
+    await settle();
+    expect(selected()).toBe(0);
+  });
+
+  it('leaves a shortcut alone: Ctrl+W with W selected is not W being tried', async () => {
+    await open('r85-chord', 'Actuation');
+    press(keyTyping(0x1a));
+    await settle();
+    expect(acts('w', 'KeyW')).toBe(false);
+    expect(acts('w', 'KeyW', { ctrlKey: true })).toBe(true);
+  });
+
+  it('goes by what a remapped key types', async () => {
+    const space = R85HE.spec.keyMatrix!.layout!.find((k) => k.code === 0x2c)!.slot!;
+    const driver = board();
+    await driver.setKeyRemap('base', space, '28');
+    await open('r85-remapped', 'Actuation', driver);
+    press(keyTyping(0x2c));
+    await settle();
+    expect(acts('Enter')).toBe(false);
+    expect(acts(' ', 'Space')).toBe(true);
+  });
+
+  it('gives the keys back to someone who moves by the keyboard', async () => {
+    await open('r85-by-keyboard', 'Actuation');
+    press(keyTyping(0x2c));
+    await settle();
+    expect(acts('Tab')).toBe(true);
+    // The focus is theirs to see now, and Space presses what it is on.
+    expect(acts(' ', 'Space')).toBe(true);
+    press(keyTyping(0x28));
+    await settle();
+    expect(acts('Enter')).toBe(false);
+  });
+
+  it('holds nothing from behind another tab', async () => {
+    await open('r85-behind', 'Actuation');
+    press(keyTyping(0x2c));
+    await settle();
+    act(() => useStore.setState({ activeTabId: 'home' }));
+    await settle();
+    expect(acts(' ', 'Space')).toBe(true);
+    // Nor is the board watched there.
+    expect(sdMock.stopTravelStream).toHaveBeenCalled();
+  });
+
+  it('takes every key in the Test view, until Esc stops it', async () => {
+    await open('r85-test-view', 'Actuation');
+    press(layerTab('Test'));
+    await settle();
+    expect(document.body.textContent).toContain('Esc stops');
+    expect(acts(' ', 'Space')).toBe(false);
+    expect(acts('Tab')).toBe(false);
+    expect(acts('Escape')).toBe(false);
+    await settle();
+    expect(button('Start test')).toBeTruthy();
+    expect(acts(' ', 'Space')).toBe(true);
   });
 });
 

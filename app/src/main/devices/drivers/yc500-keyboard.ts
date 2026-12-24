@@ -11,7 +11,15 @@ import {
 } from '@shared/lighting';
 import { toHex } from '../../hid/frame';
 import { Driver, delay, fmtVersion, type BackupPolicy } from './base';
-import { decodeQuad, isEchoOf, kbWorst, quadFor } from './compx-keyboard';
+import {
+  baseLayerBlock,
+  changedSlots,
+  decodeQuad,
+  isEchoOf,
+  kbWorst,
+  quadFor,
+  type KeyQuad,
+} from './compx-keyboard';
 
 /**
  * The older ROYUAN keyboards — the YC3121 lineage the vendor's registry calls
@@ -92,6 +100,12 @@ const LED_LEVELS = 4;
 const SLEEP_MIN_S = 30;
 const SLEEP_MAX_S = 36000;
 
+const NO_PROFILE: WriteResult = {
+  ok: false,
+  verified: 'unverified',
+  error: 'the keyboard did not say which profile it is on',
+};
+
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const step = (ui: number) => clamp(Math.round((ui / 100) * LED_LEVELS), 0, LED_LEVELS);
 const ui = (s: number) => clamp(Math.round((s / LED_LEVELS) * 100), 0, 100);
@@ -122,9 +136,18 @@ export class Yc500Keyboard extends Driver {
     return ((slot1 - 1) * (this.d.spec.profileByteStride ?? 1)) & 0xff;
   }
 
-  /** The active profile's byte, for keymap reads and writes; profile 1 if unread. */
-  private async activeProfileByte(): Promise<number> {
-    return this.profileByte((await this.getActiveProfile()) ?? 1);
+  private get profileCount(): number {
+    return Math.max(1, this.d.spec.profileCount ?? 1);
+  }
+
+  /**
+   * The active profile's byte, for keymap reads and writes. null when the
+   * board did not say: a key written to profile 1 instead was the wrong one's.
+   */
+  private async activeProfileByte(): Promise<number | null> {
+    if (this.profileCount === 1) return 0;
+    const slot1 = await this.getActiveProfile();
+    return slot1 === null ? null : this.profileByte(slot1);
   }
 
   /**
@@ -246,11 +269,11 @@ export class Yc500Keyboard extends Driver {
    * Sleep: four u16 LE seconds — light sleep over Bluetooth and over 2.4 GHz,
    * then deep sleep the same way — read at frame bytes 2..9, written at 9..16.
    * The menu has one timer, so both radios are written alike and the 2.4 GHz
-   * value is the one read.
+   * value is the one read. null when the board did not answer.
    */
-  override async readPower(): Promise<PowerSettings> {
+  override async readPower(): Promise<PowerSettings | null> {
     const r = await this.get(YC_CMD.GET_SLEEPTIME);
-    if (!r || r.length < 10) return { sleepTimerSec: 0, never: true };
+    if (!r || r.length < 10) return null;
     const u16 = (i: number) => (r[i] ?? 0) | ((r[i + 1] ?? 0) << 8);
     const light = u16(4);
     const deep = u16(8);
@@ -345,23 +368,23 @@ export class Yc500Keyboard extends Driver {
 
   // — keys ------------------------------------------------------------------
 
-  /** Eight raw pages of 16 slots x 4 bytes; a missing page fails the read. */
-  private async readLayer(cmd: number, profile: number): Promise<number[] | null> {
+  override async readKeyBindings(layer: 'base' | 'fn'): Promise<Record<number, KeyBinding> | null> {
+    const profile = await this.activeProfileByte();
+    return profile === null ? null : this.readLayer(layer, profile);
+  }
+
+  /** A profile's layer: eight raw pages of 16 slots x 4 bytes, or null when one is missing. */
+  private async readLayer(
+    layer: 'base' | 'fn',
+    profile: number,
+  ): Promise<Record<number, KeyBinding> | null> {
+    const cmd = layer === 'base' ? YC_CMD.GET_KEYMATRIX : YC_CMD.GET_FN;
     const bytes: number[] = [];
     for (let p = 0; p < PAGES; p++) {
       const page = await this.page(cmd, profile, p);
       if (!page) return null;
       bytes.push(...page);
     }
-    return bytes;
-  }
-
-  override async readKeyBindings(layer: 'base' | 'fn'): Promise<Record<number, KeyBinding> | null> {
-    const bytes = await this.readLayer(
-      layer === 'base' ? YC_CMD.GET_KEYMATRIX : YC_CMD.GET_FN,
-      await this.activeProfileByte(),
-    );
-    if (!bytes) return null;
     const out: Record<number, KeyBinding> = {};
     for (let slot = 0; (slot + 1) * SLOT_BYTES <= bytes.length; slot++) {
       const o = slot * SLOT_BYTES;
@@ -370,18 +393,6 @@ export class Yc500Keyboard extends Driver {
     return out;
   }
 
-  override async readFnLayer(): Promise<Record<number, string>> {
-    const fn = await this.readKeyBindings('fn');
-    const out: Record<number, string> = {};
-    for (const [slot, b] of Object.entries(fn ?? {})) if (b.code) out[Number(slot)] = b.code;
-    return out;
-  }
-
-  /**
-   * One slot: SET [profile, slot] with the quad at frame bytes 9..12, then the
-   * slot's own page read back and compared — sharkfin's check, three tries.
-   * Never the whole-layer upload (0x09 / 0x10), which rewrites flash.
-   */
   override async setKeyRemap(
     layer: 'base' | 'fn',
     index: number,
@@ -396,6 +407,21 @@ export class Yc500Keyboard extends Driver {
       return { ok: false, verified: 'unverified', error: `slot out of range: ${slot}` };
     }
     const profile = await this.activeProfileByte();
+    if (profile === null) return NO_PROFILE;
+    return this.writeKey(layer, slot, quad, profile);
+  }
+
+  /**
+   * One slot: SET [profile, slot] with the quad at frame bytes 9..12, then the
+   * slot's own page read back and compared — sharkfin's check, three tries.
+   * Never the whole-layer upload (0x09 / 0x10), which rewrites flash.
+   */
+  private async writeKey(
+    layer: 'base' | 'fn',
+    slot: number,
+    quad: KeyQuad,
+    profile: number,
+  ): Promise<WriteResult> {
     const setCmd = layer === 'base' ? YC_CMD.SET_KEY : YC_CMD.SET_FN_KEY;
     const getCmd = layer === 'base' ? YC_CMD.GET_KEYMATRIX : YC_CMD.GET_FN;
     const tx = this.frame(setCmd, [profile, slot, 0, 0, 0, 0, ...quad]);
@@ -436,11 +462,23 @@ export class Yc500Keyboard extends Driver {
     return { kind: 'full', required: ['keymatrix_base'] };
   }
 
+  /** Every profile's two key layers and the blocks that hold them, profile 1's under the old names. */
+  private layerBlocks(): Array<{ layer: 'base' | 'fn'; profile: number; block: string }> {
+    return Array.from({ length: this.profileCount }, (_, p) => {
+      const base = baseLayerBlock(p);
+      const profile = this.profileByte(p + 1);
+      return [
+        { layer: 'base' as const, profile, block: base },
+        { layer: 'fn' as const, profile, block: base.replace('base', 'fn') },
+      ];
+    }).flat();
+  }
+
   override async backup(): Promise<Record<string, string>> {
-    const out: Record<string, string> = { schema: '1' };
-    for (const layer of ['base', 'fn'] as const) {
-      const b = await this.readKeyBindings(layer);
-      if (b) out[`keymatrix_${layer}`] = JSON.stringify(b);
+    const out: Record<string, string> = { schema: '2' };
+    for (const { layer, profile, block } of this.layerBlocks()) {
+      const b = await this.readLayer(layer, profile);
+      if (b) out[block] = JSON.stringify(b);
     }
     const lighting = await this.readLighting();
     if (lighting.length) out.lighting = JSON.stringify(lighting[0]);
@@ -450,13 +488,20 @@ export class Yc500Keyboard extends Driver {
     }
     const debounce = await this.readDebounce();
     if (debounce !== null) out.debounce = String(debounce);
-    if (this.d.capabilities.includes('sleepTimer'))
-      out.power = JSON.stringify(await this.readPower());
+    if (this.d.capabilities.includes('sleepTimer')) {
+      const power = await this.readPower();
+      if (power) out.power = JSON.stringify(power);
+    }
     out.firmware = JSON.stringify(await this.getFirmware());
     return out;
   }
 
-  /** Replays the key layers slot by slot, then the whole-board settings. */
+  /**
+   * Puts back every key that differs, each profile's on its own, then the
+   * whole-board settings. A backup of schema 1 holds the layers of one
+   * profile, the one the board was on, and says no more: they go to the one
+   * it is on now.
+   */
   override async restoreFromBackup(blocks: Record<string, string>): Promise<WriteResult> {
     const results: WriteResult[] = [];
     const parse = <T>(k: string): T | null => {
@@ -466,12 +511,16 @@ export class Yc500Keyboard extends Driver {
         return null;
       }
     };
-    for (const layer of ['base', 'fn'] as const) {
-      const table = parse<Record<string, KeyBinding>>(`keymatrix_${layer}`);
-      for (const [slotStr, b] of Object.entries(table ?? {})) {
-        if (b.kind !== 'key' || !b.raw) continue;
-        const hex = b.raw.map((x) => x.toString(16).padStart(2, '0')).join('');
-        results.push(await this.setKeyRemap(layer, Number(slotStr), hex));
+    let found = false;
+    const only = blocks.schema === '1' ? await this.activeProfileByte() : undefined;
+    if (only === null) return NO_PROFILE;
+    for (const { layer, profile: own, block } of this.layerBlocks()) {
+      const table = parse<Record<string, KeyBinding>>(block);
+      if (!table) continue;
+      found = true;
+      const profile = only ?? own;
+      for (const { slot, quad } of changedSlots(table, await this.readLayer(layer, profile))) {
+        results.push(await this.writeKey(layer, slot, quad, profile));
       }
     }
     const lighting = parse<LightingSettings>('lighting');
@@ -481,7 +530,7 @@ export class Yc500Keyboard extends Driver {
     if (blocks.debounce) results.push(await this.setDebounce(Number(blocks.debounce)));
     const power = parse<PowerSettings>('power');
     if (power) results.push(await this.setPower(power));
-    if (!results.length) return this.notSupported('Backup restore');
+    if (!found && !results.length) return this.notSupported('Backup restore');
     return kbWorst(results);
   }
 }

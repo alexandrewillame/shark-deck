@@ -251,6 +251,24 @@ describe('useAutoWrite debounce', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it('says so when the device did not take a write, and only then', async () => {
+    const onRefused = vi.fn();
+    const { result } = renderHook(() => useAutoWrite(1, { onRefused }));
+    await act(async () => {
+      await result.current.commit('DPI', resolving({ ok: true, verified: 'match' }));
+    });
+    expect(onRefused).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.commit('DPI', () => Promise.reject(new Error('unplugged')));
+    });
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      result.current.queue('DPI', resolving({ ok: false, verified: 'unverified' }));
+      result.current.flush();
+    });
+    expect(onRefused).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the pending debounce when onSettled is a fresh inline arrow', async () => {
     // onSettled is held in a ref precisely so a caller passing an inline
     // closure does not re-create queue/commit each render and drop the timer.

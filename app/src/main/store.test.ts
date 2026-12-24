@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -62,6 +62,35 @@ describe('readJson / writeJson', () => {
     await writeJson(f, { good: 2 }); // now .bak holds {good:1}
     await fs.writeFile(f, '{ this is not json', 'utf8');
     expect(await readJson(f, { fallback: true })).toEqual({ good: 1 });
+  });
+
+  /** What the file system answers while another program holds the file. */
+  const held = () => Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+
+  it('waits out a file another program holds, for a read and for a write', async () => {
+    const f = paths.profiles();
+    await writeJson(f, ['mine']);
+    const read = vi.spyOn(fs, 'readFile').mockRejectedValueOnce(held());
+    expect(await readJson(f, [])).toEqual(['mine']);
+    read.mockRestore();
+    const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(held());
+    await writeJson(f, ['mine', 'too']);
+    rename.mockRestore();
+    expect(await readJson(f, [])).toEqual(['mine', 'too']);
+  });
+
+  it('says so when a file is there and cannot be read, rather than read it as absent', async () => {
+    const f = paths.profiles();
+    await writeJson(f, ['mine']);
+    const read = vi.spyOn(fs, 'readFile').mockRejectedValue(held());
+    await expect(readJson(f, [])).rejects.toThrow('EBUSY');
+    read.mockRestore();
+    const rename = vi.spyOn(fs, 'rename').mockRejectedValue(held());
+    await expect(writeJson(f, [])).rejects.toThrow('EBUSY');
+    rename.mockRestore();
+    // Neither lost nor littered.
+    expect(await readJson(f, [])).toEqual(['mine']);
+    expect((await fs.readdir(path.dirname(f))).some((s) => s.endsWith('.tmp'))).toBe(false);
   });
 
   it('moves an unparseable file aside (no usable .bak) and preserves it', async () => {

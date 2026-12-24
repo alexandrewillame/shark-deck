@@ -1,4 +1,5 @@
 import { asKeyboardStores, extraWaitBytes, macroSlotOf } from '@shared/keyboard-macro';
+import { isLongPause, pausesAfterEvents } from '@shared/mouse-macro';
 import { v8MacroName } from '@shared/mouse-wire';
 import type { MacroLimits } from '@shared/types/live';
 import type { Macro, MacroStep } from '@shared/types/macros';
@@ -193,14 +194,13 @@ export function fromGroups(groups: MacroGroup[]): MacroStep[] {
 }
 
 /**
- * Step records this group list costs in one onboard slot — the number the
- * capacity meter shows. Whether a delay costs a record of its own is the
- * device's (`delaysConsumeSteps`): the V8 folds it into the following step's
- * record, the keyboards and the Beken mice into the event before it.
+ * The events this group list takes in one onboard slot — the number the
+ * capacity meter shows. A pause goes with the event before it (a long one takes
+ * another's room on some devices), and a `move` is left out: no device holds one.
  */
 export function encodedStepCount(groups: MacroGroup[], limits: MacroLimits | undefined): number {
-  // A keyboard counts as it stores: each key event one unit, and its pause one
-  // more unless it rides in the event's own byte (shared/keyboard-macro.ts).
+  // A keyboard counts as it stores: each key event one, and its pause one more
+  // unless it rides in the event's own byte (shared/keyboard-macro.ts).
   if (limits?.inlineWaitMs !== undefined) {
     const stored = asKeyboardStores(fromGroups(groups));
     let units = 0;
@@ -211,18 +211,9 @@ export function encodedStepCount(groups: MacroGroup[], limits: MacroLimits | und
     });
     return units;
   }
-  let events = 0;
-  let delays = 0;
-  for (const g of groups) {
-    if (g.kind === 'move') continue; // unrepresentable — dropped by both codecs
-    if (g.kind === 'wait') {
-      if ((g.ms ?? 0) > 0) delays++;
-      continue;
-    }
-    events += g.kind === 'tap' ? 2 : 1;
-    if (g.kind === 'tap' && g.holdMs > 0) delays++;
-  }
-  return limits?.delaysConsumeSteps === false ? events : events + delays;
+  const pauses = pausesAfterEvents(fromGroups(groups));
+  const p = limits?.pauses;
+  return pauses.length + (p ? pauses.filter((ms) => isLongPause(ms, p)).length : 0);
 }
 
 /** Wall-clock length of the macro in ms, for the "≈1.4 s" summary. */
@@ -281,7 +272,7 @@ export function macroEquals(
  * Whether a macro the device holds is `lib`: a keyboard's by what it holds (it
  * keeps no names; shared/keyboard-macro.ts), a mouse's by its name — as the
  * mouse keeps it (a V8 slot: 30 ASCII characters), or whole (a Beken mouse,
- * whose one macro Shark Deck remembers).
+ * whose macros Shark Deck remembers).
  */
 export function holdsMacro(
   dev: Macro,

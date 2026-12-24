@@ -19,6 +19,7 @@ import type {
   SupportPlan,
 } from './device';
 import type { KeyLayoutEntry, KnobSlots } from './keys';
+import type { MacroPauses } from '../mouse-macro';
 
 export interface LiveDevice {
   /** unique per physical endpoint: `${model}:${serialOrPath}` */
@@ -93,8 +94,7 @@ export interface LiveDevice {
    * Present while the device waits for the user's one-time OK before its
    * first write: it cannot report `unreadable` back, so a backup cannot hold
    * them (drivers/base.ts `BackupPolicy`). Cleared by `acknowledgeNoBackup`.
-   */
-  /**
+   *
    * `writeOnly`: the device reports none of its settings (drivers/base.ts
    * `BackupPolicy`, partial with nothing required), so what the menus show is
    * what Shark Deck last sent — the banner says so.
@@ -205,30 +205,37 @@ export interface DeviceUi {
   artKey: string;
   /** onboard macro-slot limits, so the macro editor can show a capacity meter
    *  without the renderer knowing anything about either wire format. Absent on
-   *  models without the `macros` capability. `delaysConsumeSteps` is the one
-   *  thing that differs between the two codecs: the keyboard spends a whole
-   *  step record on each delay, while the V8 folds a delay into the following
-   *  record's own delay field, so the same step list costs a different number
-   *  of slots on each. */
+   *  models without the `macros` capability. */
   macroLimits?: MacroLimits;
   /** What its owner can record to help support it; absent: nothing to ask. */
   support?: SupportPlan;
 }
 
 export interface MacroLimits {
-  /** step records one onboard slot holds */
+  /** the key and button events one onboard slot holds; a pause goes with the
+   *  event before it and takes none (a long one can: `inlineWaitMs`, `pauses`) */
   maxSteps: number;
   /** how many macros the device stores onboard */
   slots: number;
+  /**
+   * A mouse that keeps one macro for each button (the Beken ones): a slot is
+   * the button's number (`DeviceUi.buttonMap`), a locked one's excepted, and a
+   * macro put there is what the button plays. Otherwise a slot is only a
+   * place, and any button or key can be given it.
+   */
+  perButton?: boolean;
   /** name-field length, or absent when the device stores no name at all */
   nameMax?: number;
-  delaysConsumeSteps: boolean;
+  /** the most times a press can play a macro, where that is under the editor's own 255 */
+  repeatMax?: number;
   /**
    * A device whose key events carry the pause after them (a keyboard,
    * shared/keyboard-macro.ts): a pause of 1 to this many ms rides on its
    * event's own byte, any other takes the room of another step.
    */
   inlineWaitMs?: number;
+  /** A Beken mouse: which pauses take the room of another event (shared/mouse-macro.ts). */
+  pauses?: MacroPauses;
 }
 
 // ---------------------------------------------------------------------------

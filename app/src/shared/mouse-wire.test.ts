@@ -4,10 +4,9 @@ import {
   scalarBytes,
   rgbBytes,
   DPI_CODECS,
-  hubMacroSlots,
-  V8_MACRO_BASE,
-  V8_MACRO_STRIDE,
+  V8_MACRO_SLOTS,
   v8MacroOffset,
+  v8MacroRuns,
   v8ButtonOffset,
   V8_BUTTON_SLOT_ORDER,
   sleepSecToWire,
@@ -111,14 +110,18 @@ describe('PAW3955 DPI records (ported-from-vendor, never on our hardware)', () =
   it('clamps into the model range', () => {
     expect(c.decode(c.encode(70000, { min: 50, max: 52000 }))).toBe(52000);
   });
-  it('sits where the V8 layout puts its 16th macro slot, so a PAW3955 mouse gets 15', () => {
-    expect(v8MacroOffset(15)).toBe(c.offset);
-    expect(hubMacroSlots('paw3955')).toBe(15);
-    expect(V8_MACRO_BASE + hubMacroSlots('paw3955') * V8_MACRO_STRIDE).toBeLessThanOrEqual(
-      c.offset,
-    );
-    expect(hubMacroSlots('paw3950')).toBe(16);
-    expect(hubMacroSlots(undefined)).toBe(16);
+  it('starts where the 16 macro slots end', () => {
+    expect(v8MacroOffset(V8_MACRO_SLOTS)).toBe(c.offset);
+  });
+});
+
+describe('macro slots', () => {
+  it('has slot 5 where the official software wrote the macro of a button holding `06 05`', () => {
+    expect(v8MacroOffset(5)).toBe(0x0a80);
+    expect(v8MacroOffset(0)).toBe(0x0300);
+  });
+  it('runs a macro 1 to 250 times: the bytes above mean something else', () => {
+    expect([0, 1, 7, 250, 255, NaN].map(v8MacroRuns)).toEqual([1, 1, 7, 250, 250, 1]);
   });
 });
 

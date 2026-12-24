@@ -1,5 +1,6 @@
 import { Segmented, Tooltip } from '../common';
 import { Icon } from '../icons';
+import { NumberField } from '../NumberField';
 import { useT } from '../../state/i18n';
 import type { MacroRecorderApi, RecMode, RecTiming } from './useMacroRecorder';
 import { MacroTakeList } from './MacroTakeList';
@@ -104,13 +105,12 @@ export function MacroRecorder({
           {timing === 'fixed' && (
             <label>
               <span className="lbl">{t('macro.rec.gap')}</span>
-              <input
-                type="number"
+              <NumberField
                 className="mono"
                 min={0}
                 max={65535}
                 value={fixedMs}
-                onChange={(e) => setFixedMs(Math.max(0, Number(e.target.value) || 0))}
+                onInput={setFixedMs}
               />
               <span className="unit">ms</span>
             </label>

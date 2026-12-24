@@ -120,15 +120,19 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
    * Set once a copy has landed on the slot the board is ON. The pane behind
    * this dialog read that slot before the copy and still holds what it read,
    * and its next edit would diff against those stale values — skipping pages
-   * it believes unchanged. Closing re-reads it. Safe to do from here: this
-   * dialog is rendered outside the pane's remounting wrapper (DeviceConfig).
+   * it believes unchanged. Closing re-reads it — or the copy itself does, if
+   * it was closed before the copy was done. Safe to do from here: this dialog
+   * is rendered outside the pane's remounting wrapper (DeviceConfig).
    */
   const touchedActive = useRef(false);
+  const closed = useRef(false);
+  const rereadPane = () => {
+    dropDeviceCache(device.id);
+    bumpConfigEpoch(device.id);
+  };
   const close = () => {
-    if (touchedActive.current) {
-      dropDeviceCache(device.id);
-      bumpConfigEpoch(device.id);
-    }
+    closed.current = true;
+    if (touchedActive.current) rereadPane();
     onClose();
   };
   const [snap, setSnap] = useState<ProfileSnapshots | null>(null);
@@ -240,6 +244,10 @@ export function ProfileCompare({ device, onClose }: { device: LiveDevice; onClos
       );
       ok = !!r?.ok;
       if (to === device.activeProfile) touchedActive.current = true;
+      if (closed.current) {
+        if (touchedActive.current) rereadPane();
+        return ok;
+      }
       // Re-read rather than patching the table: a copy can partly fail (a
       // field with no single-shot writer is reported, not written), so the
       // only honest "what is on the board now" is another look at the board.

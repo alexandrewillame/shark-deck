@@ -269,52 +269,74 @@ export const v8ButtonOffset = (uiIndex: number): number =>
   V8_BLOCK.BUTTON_BASE + (V8_BUTTON_SLOT_ORDER[uiIndex] ?? uiIndex) * V8_BLOCK.BUTTON_STRIDE;
 
 /**
- * Region B — extended button payloads (combo-key / multimedia HID-usage
- * records). Base 0x0100, stride 0x20, indexed by wire slot. Button 6 (slot 5)
- * -> 0x01A0, which is where the captured combo record landed. Record layout:
- * `[count, (flag, usage & 0xff, 0x00) × count, companion]` — flag high nibble
- * 0x80 press / 0x40 release, low nibble HID page 1 keyboard / 2 consumer /
- * 4 mouse. Clearing a record is the literal `[0x00, 0xFF]` (no companion).
- * `verified-capture` for both observed records.
+ * Region B — what a shortcut or media button sends: a record of 0x20 bytes per
+ * wire slot from 0x0100 (button 6, slot 5: 0x01A0). It is the active profile's
+ * own, as regions A and C are: in the V8 read whole after our capture, profile
+ * 1 holds a macro and a record the other three do not.
+ *
+ *   `[count, count × (flag, value, value high byte), companion]`
+ *
+ * Its events are a macro's too: the flag's high bits say pressed or released,
+ * its low ones what the value is (`EVENT_KIND`). Clearing a record is the
+ * literal `[0x00, 0xFF]`.
+ *
+ * `provenance: verified-capture` for the two records the official software
+ * wrote: C + V, and Volume +. `provenance: inferred` for the modifiers' kind,
+ * the high byte and the limit of 6 events, which no capture shows: two other
+ * open drivers of this protocol, lamzu-cfg and atk-a9-driver, have them alike.
  */
 export const V8_BUTTON_EXT_BASE = 0x0100;
 export const V8_BUTTON_EXT_STRIDE = 0x20;
 export const v8ButtonExtOffset = (uiIndex: number): number =>
   V8_BUTTON_EXT_BASE + (V8_BUTTON_SLOT_ORDER[uiIndex] ?? uiIndex) * V8_BUTTON_EXT_STRIDE;
-export const COMBO_FLAG_DOWN = 0x80;
-export const COMBO_FLAG_UP = 0x40;
-export const COMBO_PAGE = { key: 1, media: 2, mouse: 4 } as const;
 export const BUTTON_EXT_CLEAR = [0x00, 0xff];
+export const BUTTON_EXT_MAX_EVENTS = 6;
+export const EVENT_DOWN = 0x80;
+export const EVENT_UP = 0x40;
+/**
+ * What an event is: a modifier by its bit (1 Ctrl, 2 Shift, 4 Alt, 8 Win, then
+ * the four on the right), a key by its HID usage, a media key by its consumer
+ * usage, a mouse button by its bit. A wheel step (6) is not one Shark Deck writes.
+ */
+export const EVENT_KIND = { modifier: 0, key: 1, media: 2, mouse: 4 } as const;
+export const EVENT_KIND_MASK = 0x07;
 
 /**
- * Region C — macro storage, 16 slots of 0x180 bytes from 0x0480. Slot layout
- * (from the captured "test" macro, `verified-capture` for the arithmetic):
+ * Region C — macro storage, 16 slots of 0x180 bytes from 0x0300. The slot in a
+ * macro button's record counts from there: the official software gave button 6
+ * `06 05 fe` and wrote its macro at 0x0A80, 0x0300 + 5 × 0x180, and it reads
+ * all 16 headers from 0x0300 on. Up to 0.3.16 this base was one slot too far
+ * (0x0480), so a macro button played the slot before the one its macro was in.
+ * The last slot ends at 0x1B00, where a PAW3955 mouse's DPI records start.
+ *
+ * Slot layout (`provenance: verified-capture`, the captured "test" macro):
  *   base+0x00        name length
  *   base+0x01..0x1E  ASCII name, 0xFF-padded (30 bytes)
- *   base+0x1F        step count
- *   base+0x20 +      5-byte step records `[flag, usage, 0x00, delayHi, delayLo]`
- *                    (delay big-endian ms; flag = COMBO_FLAG_x | COMBO_PAGE_x)
- *   then a companion over [count .. last record byte].
+ *   base+0x1F        event count
+ *   base+0x20 +      5-byte events `[flag, value, value high byte, waitHi, waitLo]`:
+ *                    region B's events, each with the ms to wait after it
+ *   then a companion over [count .. last event byte].
  */
-export const V8_MACRO_BASE = 0x0480;
+export const V8_MACRO_BASE = 0x0300;
 export const V8_MACRO_STRIDE = 0x180;
 export const V8_MACRO_SLOTS = 16;
 /**
- * Macro slots a Hub mouse can use. A PAW3955 mouse keeps its DPI records at
- * 0x1B00 — exactly where the 16th slot would start — so it has 15: a macro
- * saved to slot 16 there would overwrite every DPI stage.
+ * The most runs a macro button can be given. Its record's third byte is the
+ * number of runs per press, except 0xFD (until the button is pressed again),
+ * 0xFE (while it is held: the one a capture shows, the official software's
+ * default) and 0xFF (until any key). `provenance: inferred` for the others:
+ * lamzu-cfg and atk-a9-driver, which has the limit.
  */
-export const hubMacroSlots = (codec: DpiCodecId | undefined): number =>
-  codec === 'paw3955'
-    ? Math.floor((DPI_CODECS.paw3955.offset - V8_MACRO_BASE) / V8_MACRO_STRIDE)
-    : V8_MACRO_SLOTS;
-export const V8_MACRO_NAME_LEN_OFF = 0x00;
+export const V8_MACRO_MAX_RUNS = 250;
+export const v8MacroRuns = (repeatCount: number): number =>
+  Math.max(1, Math.min(V8_MACRO_MAX_RUNS, Math.round(repeatCount) || 1));
 export const V8_MACRO_NAME_OFF = 0x01;
 export const V8_MACRO_NAME_MAX = 30;
 /**
  * A macro's name as a V8 slot keeps it: at most V8_MACRO_NAME_MAX characters
  * of printable ASCII, `?` for anything else (the slot has no byte for it),
- * "Macro" when blank. A macro pushed again is found in its slot by this.
+ * "Macro" when blank (a slot with no name counts as empty). A macro pushed
+ * again is found in its slot by this.
  */
 export function v8MacroName(name: string): string {
   return [...(name.trim() || 'Macro')]
@@ -329,11 +351,9 @@ export const V8_MACRO_COUNT_OFF = 0x1f;
 export const V8_MACRO_BODY_OFF = 0x20;
 export const V8_MACRO_STEP_BYTES = 5;
 export const v8MacroOffset = (slot: number): number => V8_MACRO_BASE + slot * V8_MACRO_STRIDE;
-/** Step records one slot holds: the body starts at V8_MACRO_BODY_OFF and is
- *  followed by a one-byte count and a one-byte companion checksum — the same
- *  arithmetic the encoder's own loop guard in mouse-macro-codec.ts enforces. */
+/** Events one slot holds, its last byte left for the companion: 70. */
 export const V8_MACRO_MAX_STEPS = Math.floor(
-  (V8_MACRO_STRIDE - V8_MACRO_BODY_OFF - 2) / V8_MACRO_STEP_BYTES,
+  (V8_MACRO_STRIDE - V8_MACRO_BODY_OFF - 1) / V8_MACRO_STEP_BYTES,
 );
 
 /**

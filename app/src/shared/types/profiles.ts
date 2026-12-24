@@ -185,8 +185,6 @@ export interface SwitchApplication {
   }[];
 }
 
-/** Colour palettes shipped in styles.css as `:root[data-palette="…"]`. */
-
 /**
  * One comparable slice of an onboard profile slot.
  *

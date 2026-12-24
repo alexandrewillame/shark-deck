@@ -36,8 +36,9 @@ const CLICK_SLOP = 4;
  * Controls that own the drag gesture themselves. Sweeping a slider or
  * marquee-selecting keys must not also haul the photo around.
  *
- * `.tabstrip` is here because a tab drag reorders tabs; `.modal` because a
- * dialog is a separate surface and the photo behind it is not the subject.
+ * `.tabstrip` is here because a tab drag reorders tabs; dialogs because each
+ * is a separate surface and the photo behind it is not the subject (the colour
+ * picker, whose square and hue strip are dragged, is one).
  */
 const NO_DRAG_SELECTOR = [
   'input',
@@ -50,7 +51,9 @@ const NO_DRAG_SELECTOR = [
   '[contenteditable="true"]',
   '.kbmap',
   '.vslider',
+  '.dpi-slider',
   '.modal',
+  '[role="dialog"]',
   '.tt',
   '.tabstrip',
 ].join(', ');

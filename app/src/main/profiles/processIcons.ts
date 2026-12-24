@@ -14,7 +14,8 @@ let dirty = false;
 
 async function load(): Promise<Store> {
   if (cache) return cache;
-  if (!loading) loading = readJson<Store>(paths.processIcons(), {});
+  // Only a cache: unreadable, it starts empty.
+  if (!loading) loading = readJson<Store>(paths.processIcons(), {}).catch(() => ({}));
   cache = await loading;
   return cache;
 }
@@ -27,11 +28,14 @@ function schedulePersist(): void {
   if (flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    void flushIcons();
+    // Not saved (a full disk, a file held by another program): with the next
+    // icon, then. Let go, the rejection opened the crash window and stopped
+    // the device workers over a picture.
+    flushIcons().catch(() => (dirty = true));
   }, 500);
 }
 
-export async function flushIcons(): Promise<void> {
+async function flushIcons(): Promise<void> {
   if (!dirty || !cache) return;
   dirty = false;
   const snapshot = cache;

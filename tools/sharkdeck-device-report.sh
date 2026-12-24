@@ -1174,7 +1174,12 @@ record() {
   say ''
   say "  ${GREEN}Recording.${OFF} Keep this window open until the end."
   para "${DIM}Recorded: what the official software and the $DEVICE_NAME send each other. Not recorded: other devices, what you type on it, its serial number.${OFF}"
+  # Ctrl+C here ends the steps, as q does, and keeps what they recorded: it
+  # only interrupts the question being asked (walk's "no answer"). Then nothing
+  # does, until the recording is packed.
+  trap : INT
   walk "$WORK/steps" "$KIND" record
+  trap '' INT
   ENDED=$(now_iso)
   [ "$LIVE" = 1 ] && [ "$(kept_count)" = "$K0" ] &&
     say "  ${YELLOW}Nothing was recorded from the $DEVICE_NAME: did the software show it (and in a virtual machine, was the device passed to it)?${OFF}"
@@ -1228,6 +1233,7 @@ record() {
   PACK="$REC.tar.gz"
   tar -czf "$PACK" -C "$OUT_DIR" "$(basename "$REC")" || return 1
   RECORDED=yes
+  trap 'exit 130' INT
   say ''
   say "  ${GREEN}Ready to send: $PACK${OFF}"
   typed=''

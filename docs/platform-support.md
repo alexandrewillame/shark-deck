@@ -38,6 +38,7 @@ the desktop app.
 | Browsers | Chrome, Edge, Opera (desktop) | Chrome, Edge, Opera | Chrome, Edge, Opera — the distro packages; snap/Flatpak Chromium may not reach `/dev/hidraw*` |
 | HID device access | ⚠️ R85HE reads and a write verified (Chrome 157, 2026-11-03 — see [`protocol/webhid.md`](protocol/webhid.md)); the V8 untested | ⚠️ R85HE reads and a write verified (Chrome 157, macOS 26, 2026-11-04 — see "Exercised on macOS"); the V8 untested | ⚠️ implemented, untested. Needs the same udev rule as the desktop app; the page shows the commands |
 | Picking a device | the browser's own device dialog, once per device (devices with no USB serial — the R85HE — again after each unplug) | same | same |
+| X11, X11 SE, X8 PRO, X8 SE, X6, X3, V6, R1 (the Beken mice) | not offered: through a receiver their settings are output reports, within WebHID's reach in principle; over a cable they are feature reports, which it may not reach. Neither has been tried | same | same |
 | Installable, works offline | ✅ (service worker, verified in Chromium) | ✅ (verified in Chrome 157 on macOS 26) | ✅ |
 | App data | this browser's storage (IndexedDB); backups downloadable as files | same | same |
 | Auto-switch, app profiles, tray, start at login, overlay | n/a — need software installed | n/a | n/a |
@@ -128,13 +129,11 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", TAG+="uaccess"
 ```
 
 Every family except the R85HE's and the V8's is driven from protocol
-documentation only — unverified on every OS (see
+documentation, or from Windows recordings of the vendor's software — not
+verified by us on any OS (see
 [`devices/attack-shark-lineup.md`](devices/attack-shark-lineup.md)). Of the
-Beken mice, the X8 PRO (8K receiver and cable) and the original X11 (cable
-and receiver) are opened, from Windows recordings of their vendor software. Through the
-receiver the settings are plain output reports on a vendor collection, which
-WebHID can reach in principle; over a cable they are feature reports, which
-WebHID may not reach (both untested). The others are never opened.
+Beken mice, the X8 PRO, X11, X11 SE, X8 SE, V6, X6, X3 and R1 are opened; any
+other is shown and never opened.
 
 `TAG+="uaccess"` (systemd-logind's per-seat ACL mechanism) is used instead of
 a blanket `MODE="0666"` deliberately — it grants access to the active local

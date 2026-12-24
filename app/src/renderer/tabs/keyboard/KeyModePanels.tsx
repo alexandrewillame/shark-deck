@@ -78,8 +78,8 @@ export interface ModeContext {
   slot: number | null;
   labelOf: (k: KeyRef) => string;
   colorOf: (k: KeyRef) => string | undefined;
-  /** Write a plan: the board shows it at once, then the keyboard gets it. */
-  /** Resolves the write's result, or nothing when the plan was empty. */
+  /** Write a plan: the board shows it at once, then the keyboard gets it.
+   *  Resolves the write's result, or nothing when the plan was empty. */
   applyPlan: (label: string, plan: Plan) => Promise<WriteResult | void>;
   /** Any other write, reported like every write on this tab. */
   write: (label: string, fn: () => Promise<WriteResult>) => Promise<WriteResult>;

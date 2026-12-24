@@ -1,6 +1,7 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { bridgeTo, liveDevice, settle } from '../../../../test/lib/simDevice';
+import { sdMock } from '../../../../test/lib/sdStub';
 import { VirtualDriver, virtualDescriptors } from '../../../main/devices/virtual';
 import { DpiSection } from './DpiSection';
 
@@ -52,5 +53,70 @@ describe('DPI stages', () => {
     const side = (n: string) =>
       labels.find((l) => l.textContent!.trim() === n)!.getAttribute('data-side');
     expect(['1', '2', '4', '3'].map(side)).toEqual(['up', 'down', 'up', 'down']);
+  });
+
+  // Emptied, the box read 0; only passed through, it wrote every stage again.
+  it('takes a typed DPI once, on leaving its box, on the sensor’s steps', async () => {
+    const descriptor = virtualDescriptors().find((d) => d.model === 'attack-shark-x8-pro')!;
+    const vd = new VirtualDriver({
+      descriptor: { ...descriptor, simulated: true },
+      channel: {} as never,
+      onWarning: () => undefined,
+    });
+    bridgeTo(vd);
+    sdMock.setDpiStages!.mockImplementation((_id: unknown, s: never) => vd.setDpiStages(s));
+    const { container } = render(<DpiSection device={liveDevice(descriptor, 'dpi-typed')} />);
+    await settle();
+    const box = container.querySelector<HTMLInputElement>('.dpi-stage-list input[type=number]')!;
+    for (const text of ['', '1', '16', '161', '1613']) {
+      fireEvent.change(box, { target: { value: text } });
+      expect(box.value).toBe(text);
+    }
+    await settle();
+    expect(sdMock.setDpiStages).not.toHaveBeenCalled();
+    fireEvent.blur(box);
+    await settle();
+    expect(sdMock.setDpiStages).toHaveBeenCalledTimes(1);
+    expect((await vd.readDpiStages())![0]!.dpi).toBe(1600);
+  });
+
+  // The mouse keeps the number it is on. Taking away a stage before that one
+  // gave the number to the next stage, and the mouse changed DPI.
+  it.each([
+    ['before the one in use', 2, 0, 2400],
+    ['in use', 2, 2, 1600],
+    ['in use, the last one', 3, 3, 2400],
+    ['after the one in use', 1, 3, 1200],
+  ])('one taken away %s leaves the mouse on the right DPI', async (_, active, removed, dpi) => {
+    const descriptor = virtualDescriptors().find((d) => d.model === 'attack-shark-x8-pro')!;
+    const vd = new VirtualDriver({
+      descriptor: { ...descriptor, simulated: true },
+      channel: {} as never,
+      onWarning: () => undefined,
+    });
+    const seeded = await vd.readDpiStages();
+    await vd.setDpiStages(
+      [800, 1200, 2400, 1600].map((v, i) => ({ ...seeded![i]!, index: i, dpi: v })),
+    );
+    await vd.setActiveDpiStage(active);
+    bridgeTo(vd);
+    sdMock.setDpiStages!.mockImplementation((_id: unknown, s: never) => vd.setDpiStages(s));
+    sdMock.setActiveDpiStage!.mockImplementation((_id: unknown, i: number) =>
+      vd.setActiveDpiStage(i),
+    );
+
+    const live = liveDevice(descriptor, `dpi-remove-${active}-${removed}`);
+    const { container } = render(<DpiSection device={{ ...live, activeDpiStage: active }} />);
+    await settle();
+    const rows = () => [...container.querySelectorAll('.dpi-stage-list .row')];
+    fireEvent.click([...rows()[removed]!.querySelectorAll('button')].at(-1)!);
+    await settle();
+
+    const stages = (await vd.readDpiStages())!;
+    expect(stages).toHaveLength(3);
+    const on = (await vd.readActiveDpiStage())!;
+    expect(stages[on]!.dpi).toBe(dpi);
+    // …and that is the stage the tab shows as the one in use.
+    expect(rows().findIndex((r) => r.querySelector('.dpi-stage-pick-dot.is-selected'))).toBe(on);
   });
 });

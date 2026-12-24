@@ -11,7 +11,6 @@ const invoke = (method: keyof Api, ...args: unknown[]) =>
 
 const api: Api = {
   listDevices: () => invoke('listDevices'),
-  refreshDevices: () => invoke('refreshDevices'),
   getScanDiagnostic: () => invoke('getScanDiagnostic'),
   getFirmware: (id) => invoke('getFirmware', id),
   renameOnboardProfile: (deviceId, slot, name) =>
@@ -31,7 +30,6 @@ const api: Api = {
   readPerKeyLighting: (id) => invoke('readPerKeyLighting', id),
   readReceiverLed: (id) => invoke('readReceiverLed', id),
   readDpiLed: (id) => invoke('readDpiLed', id),
-  readFnLayer: (id) => invoke('readFnLayer', id),
   readKeyBindings: (id, layer) => invoke('readKeyBindings', id, layer),
   readMacros: (id) => invoke('readMacros', id),
   readButtons: (id) => invoke('readButtons', id),
@@ -49,7 +47,6 @@ const api: Api = {
   setPollRate: (id, hz) => invoke('setPollRate', id, hz),
   setSensor: (id, s) => invoke('setSensor', id, s),
   setPower: (id, p) => invoke('setPower', id, p),
-  setButton: (id, b, a) => invoke('setButton', id, b, a),
   setButtonMapping: (id, b, m) => invoke('setButtonMapping', id, b, m),
   setMagneticKey: (id, k) => invoke('setMagneticKey', id, k),
   setMagneticKeys: (id, keys, previous) => invoke('setMagneticKeys', id, keys, previous),
@@ -67,7 +64,6 @@ const api: Api = {
   setReceiverLed: (id, l) => invoke('setReceiverLed', id, l),
   setDpiLed: (id, l) => invoke('setDpiLed', id, l),
   setKeyRemap: (id, layer, index, action) => invoke('setKeyRemap', id, layer, index, action),
-  saveMacro: (id, m) => invoke('saveMacro', id, m),
   deleteMacro: (id, mid) => invoke('deleteMacro', id, mid),
   restoreDefaults: (id) => invoke('restoreDefaults', id),
   startPairing: (id) => invoke('startPairing', id),
@@ -149,7 +145,6 @@ const api: Api = {
   openReportToolFor: (target) => invoke('openReportToolFor', target),
 
   getFrameLog: () => invoke('getFrameLog'),
-  clearFrameLog: () => invoke('clearFrameLog'),
 
   on: (channel, cb) => {
     let set = subscribers.get(channel);

@@ -22,6 +22,7 @@ import {
   dropDeviceCache,
   loadThroughCache,
   peekDeviceCache,
+  putDeviceCache,
 } from '../state/deviceCache';
 import { sd } from '../state/bridge';
 import { nextLiveValue } from './liveSync';
@@ -75,9 +76,17 @@ export function useReadFailureRegistry() {
   return { registry, failedCount: Object.keys(failures).length, reloadAll };
 }
 
+export { dropDeviceCache };
+
 /** Load async data once per device; expose { data, loading, reload }. Reports
  *  itself to the nearest `ReadFailureContext` (if any) whenever the load
  *  settles on `null` — see `useReadFailureRegistry`/`ReadFailed` below.
+ *
+ *  `setData` shows a change being sent to the device, `setLocal` one that is
+ *  not sent yet; either overtakes a read still on its way. `reload` asks the
+ *  device again; `refresh` too, but leaves what is on screen if it does not
+ *  answer — for after a write it did not take. A read the device left without
+ *  an answer is made again when it is back.
  *
  *  `deps` lets a caller whose `loader` closes over extra state (e.g. the
  *  keyboard remap pane's `layer`) re-read when that state changes — without it
@@ -86,15 +95,14 @@ export function useReadFailureRegistry() {
  *
  *  A per-call generation counter makes every `reload()` supersede any earlier
  *  in-flight one and blocks a `setState` after unmount, so a slow device read
- *  for A can't land in the UI after the user moved to B.
+ *  for A can't land in the UI after the user moved to B — nor one from before
+ *  a change land on top of it.
  *
  *  `cacheName` opts this read into the per-device cache (state/deviceCache.ts),
  *  which is what makes moving between tabs instant instead of a HID round trip
  *  and a spinner every time. Pass a stable name unique within the device; omit
- *  it for a read whose result depends on `deps` (there is one key per name, not
- *  per dep combination) or that must always hit the hardware. */
-export { dropDeviceCache };
-
+ *  it for a read whose result depends on `deps` and whose name does not (there
+ *  is one key per name) or that must always hit the hardware. */
 export function useDeviceData<T>(
   deviceId: string,
   loader: (id: string) => Promise<T>,
@@ -106,11 +114,8 @@ export function useDeviceData<T>(
   // Read the cache during the FIRST render, not in an effect: seeding state
   // afterwards would still paint one empty/spinner frame, which is the flicker
   // this exists to remove.
-  const seed = useRef<{ hit: boolean; value?: T; stale: boolean }>(undefined as never);
-  if (seed.current === undefined) seed.current = peekDeviceCache<T>(cacheKey);
-  const seeded = seed.current;
-
-  const [data, setData] = useState<T>(seeded.hit ? (seeded.value as T) : initial);
+  const [seeded] = useState(() => peekDeviceCache<T>(cacheKey));
+  const [data, show] = useState<T>(seeded.hit ? (seeded.value as T) : initial);
   const [loading, setLoading] = useState(!seeded.hit);
   // True only until the first load settles. A *refresh* — the re-read after a
   // write, or a live-poll follow-up — must not swap a spinner in where the
@@ -118,13 +123,24 @@ export function useDeviceData<T>(
   // control the user is still working with moves out from under the pointer.
   // Panes render their `<Loading/>` on this, never on `loading`.
   const [firstLoad, setFirstLoad] = useState(!seeded.hit);
+  // And again when the key changes, a keyboard's other layer: what is on
+  // screen is not that read's answer, and stayed up as if it were until the
+  // device had been read.
+  const [shownKey, setShownKey] = useState(cacheKey);
+  if (shownKey !== cacheKey) {
+    const known = peekDeviceCache<T>(cacheKey);
+    setShownKey(cacheKey);
+    show(known.hit ? (known.value as T) : initial);
+    setLoading(!known.hit);
+    setFirstLoad(!known.hit);
+  }
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
   const key = useId();
   const registry = useContext(ReadFailureContext);
   const gen = useRef(0);
-
-  useEffect(() => () => void gen.current++, []); // invalidate in-flight loads on unmount
+  /** The last read got no answer: asked again once the device is back. */
+  const owed = useRef(false);
 
   /**
    * @param quiet a background check behind an already-displayed cached value:
@@ -132,18 +148,21 @@ export function useDeviceData<T>(
    *   screen alone. We have a real value and no evidence it changed, so
    *   replacing it with a read-failure over one missed report would be worse
    *   than showing it.
+   * @param join whether a read already on its way will do.
    */
   const load = useCallback(
-    (quiet: boolean) => {
+    (quiet: boolean, join: boolean) => {
       const mine = ++gen.current;
       if (!quiet) setLoading(true);
-      loadThroughCache(cacheKey, () => loaderRef.current(deviceId))
+      loadThroughCache(cacheKey, () => loaderRef.current(deviceId), join)
         .then((v) => {
           if (mine !== gen.current) return;
-          if (quiet && (v === null || v === undefined)) return;
-          setData(v);
+          owed.current = v === null || v === undefined;
+          if (!quiet || !owed.current) show(v);
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (mine === gen.current) owed.current = true;
+        })
         .finally(() => {
           if (mine !== gen.current) return;
           setLoading(false);
@@ -156,25 +175,48 @@ export function useDeviceData<T>(
 
   /** Always hits the device — the Re-read button and the re-read after a
    *  write both mean "what does it say *now*". Writes through the cache. */
-  const reload = useCallback(() => load(false), [load]);
+  const reload = useCallback(() => load(false, false), [load]);
+  const refresh = useCallback(() => load(true, false), [load]);
 
-  // The seed only excuses the FIRST load. A later `load` identity change means
-  // `deviceId` or a `deps` value moved, and that read genuinely has to happen —
-  // skipping it because the original mount happened to be cache-fresh would
-  // leave the pane showing the previous device's or the previous layer's data.
-  const usedSeed = useRef(false);
+  const setLocal = useCallback((v: T) => {
+    gen.current++;
+    setLoading(false);
+    setFirstLoad(false);
+    show(v);
+  }, []);
+  const setData = useCallback(
+    (v: T) => {
+      putDeviceCache(cacheKey, v, true);
+      setLocal(v);
+    },
+    [cacheKey, setLocal],
+  );
+
+  // A later `load` identity change means `deviceId` or a `deps` value moved:
+  // another read, with a cached answer of its own if its name moved too, and
+  // none if not — the name's answer is the read from before.
+  const readKey = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (!usedSeed.current) {
-      usedSeed.current = true;
-      // A fresh cached value is already on screen; leave it be. A stale one is
-      // shown too, but checked quietly behind the user's back.
-      if (seeded.hit && !seeded.stale) return;
-      load(seeded.hit);
-      return;
+    const renamed = readKey.current !== cacheKey;
+    readKey.current = cacheKey;
+    const known = renamed ? peekDeviceCache<T>(cacheKey) : { hit: false, stale: true };
+    if (known.hit) {
+      // On screen already, unless a prefetch brought it in since the render. A
+      // fresh one is left be; a stale one checked quietly behind the user's back.
+      show(known.value as T);
+      setLoading(false);
+      setFirstLoad(false);
     }
-    load(false);
+    if (!known.hit || known.stale) load(known.hit, renamed);
+    return () => void gen.current++; // nothing in flight may land after this
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
+
+  const online = useStore((s) => s.devices.find((d) => d.id === deviceId)?.online ?? true);
+  useEffect(() => {
+    if (online && owed.current) load(true, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
 
   useEffect(() => {
     if (!registry) return;
@@ -184,7 +226,7 @@ export function useDeviceData<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, key, loading, data, reload]);
 
-  return { data, setData, loading, firstLoad, reload };
+  return { data, setData, setLocal, loading, firstLoad, reload, refresh };
 }
 
 /**
@@ -231,10 +273,9 @@ export function prefetchDeviceReads(device: LiveDevice): () => void {
   // Not for a device Shark Deck does not configure: its Device tab shows the
   // identity panel instead, and nothing is read from it.
   add('firmware', configurable(device), () => sd.getFirmware(device.id));
-  // Deliberately NOT prefetched: `readMacros` sweeps all 16 onboard slots,
-  // chunked, which is by far the most expensive read the mouse has — seconds
-  // of traffic contending with the live poll, spent on a tab most sessions
-  // never open. It still caches once visited, so going back to it is instant.
+  // Deliberately NOT prefetched: `readMacros` goes through every slot, the
+  // longest read a device has, for a tab most sessions never open. It still
+  // caches once visited, so going back to it is instant.
 
   let cancelled = false;
   void (async () => {
@@ -391,6 +432,25 @@ export function useDeviceTabOnScreen(deviceId: string): boolean {
   return useStore((s) => s.activeTabId === `device:${deviceId}`);
 }
 
+/** Whether this device's tab can be seen at all: on screen, in a window that
+ *  is not minimised or in the tray. For what only draws — the light previews. */
+export function useDeviceTabSeen(deviceId: string): boolean {
+  const onScreen = useDeviceTabOnScreen(deviceId);
+  const hidden = usePageHidden();
+  return onScreen && !hidden;
+}
+
+/** Whether the window is out of sight: minimised, or hidden to the tray. */
+export function usePageHidden(): boolean {
+  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden');
+  useEffect(() => {
+    const onVis = () => setHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  return hidden;
+}
+
 /**
  * The block itself: a scrim over the device menu with what is happening.
  *
@@ -428,21 +488,25 @@ export function BusyOverlay({ label }: { label: string }) {
  * A pending debounced write is flushed on unmount so a value change isn't
  * silently dropped by navigating away.
  *
- * `onSettled` fires once per completed write, after the toast. A pane whose
- * controls mirror device state into local `useState` uses it to re-read the
- * device, so the panel ends up showing what the hardware actually took rather
- * than what was requested — the two differ whenever a field is clamped,
- * ignored, or gated by another byte.
+ * `onSettled` fires once per completed write, after the toast, for a pane that
+ * re-reads the device each time: it ends up showing what the hardware actually
+ * took rather than what was requested — the two differ whenever a field is
+ * clamped, ignored, or gated by another byte. `onRefused` fires only for one
+ * the device did not take, which the screen is still showing: `useDeviceData`'s
+ * `refresh` puts back what the device holds.
  */
 export function useAutoWrite(
   delay = 250,
-  opts?: { onSettled?: (r: WriteResult) => void; deviceId?: string },
+  opts?: { onSettled?: (r: WriteResult) => void; onRefused?: () => void; deviceId?: string },
 ) {
   const { run, last } = useWrite();
   // Kept in a ref so a caller can pass an inline arrow without re-creating
   // `queue`/`commit` on every render (which would drop a pending debounce).
-  const settled = useRef(opts?.onSettled);
-  settled.current = opts?.onSettled;
+  const settled = useRef<(r: WriteResult) => void>(() => undefined);
+  settled.current = (r) => {
+    opts?.onSettled?.(r);
+    if (!r.ok) opts?.onRefused?.();
+  };
   const deviceId = opts?.deviceId;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{
@@ -465,7 +529,7 @@ export function useAutoWrite(
     // way: it is a deliberate click happening now, on the pane in front of the
     // user.
     if (p.gen !== null && deviceId !== undefined && deviceGeneration(deviceId) !== p.gen) return;
-    void run(p.label, p.fn).then((r) => settled.current?.(r));
+    void run(p.label, p.fn).then((r) => settled.current(r));
   }, [run, deviceId]);
 
   const queue = useCallback(
@@ -492,7 +556,7 @@ export function useAutoWrite(
       // that has to hold the UI until the device answers (see useDeviceBusy)
       // needs something to await.
       return run(label, fn).then((r) => {
-        settled.current?.(r);
+        settled.current(r);
         return r;
       });
     },

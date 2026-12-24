@@ -157,6 +157,14 @@ const SWITCH_READBACK_TRIES = 3;
  *  before it stops that half of a calibration: 2.0 s in its owner's recording
  *  of an R98 HE (see setMagneticCalibration). */
 const CAL_REST_MS = 2000;
+/**
+ * How long either half of a calibration is given to be saved. The board says
+ * it saves what `1c 00` ends (`05 0f 01`, then `05 0f` 107 ms later) and the
+ * official software waits 229 ms before `1e 01`: `verified-capture`, the same
+ * recording. That `1e 00` is saved too is `inferred`: an R98 HE did not
+ * answer for its colours right after it (2026-12-23).
+ */
+const CAL_SAVE_MS = 230;
 
 /**
  * Mode-byte (page 7) bit layout, from qmk.top's `___utils_磁轴NumToOption` /
@@ -226,6 +234,8 @@ const zoneStateKey = (profile: number): string =>
   profile === 0 ? ZONE_BINDINGS_STATE_KEY : `${ZONE_BINDINGS_STATE_KEY}.${profile + 1}`;
 /** The same record, as a backup block. */
 const ZONE_BINDINGS_BLOCK = 'zone_bindings';
+/** Which profile (from 1) a backup's magnetism pages and that record are of. */
+const PAGES_PROFILE_BLOCK = 'magnetism_profile';
 
 /** Mod-tap hold time on the wire: one byte of 10 ms units. */
 const MT_UNIT_MS = 10;
@@ -278,6 +288,13 @@ const TRAVEL_PUSH_SAMPLE_MS = 16;
 const TRAVEL_CHECK_MS = 1000;
 /** A key the check finds this far from its pushed depth: pushes are being lost. */
 const TRAVEL_CHECK_TOLERANCE_MM = 0.2;
+
+/** A depth cannot be turned into the board's units (see `travelMultiplier`). */
+const NO_SCALE: WriteResult = {
+  ok: false,
+  verified: 'unverified',
+  error: "Could not read the keyboard's firmware version",
+};
 
 /** A result with earlier frames (a zone write's) in front of its own. */
 function withFrames(before: string[] | undefined, r: WriteResult): WriteResult {
@@ -346,9 +363,15 @@ export class CompxHeKeyboard extends CompxKeyboard {
   /**
    * Travel step multiplier — vendor `get磁轴行程步进倍数()`: keyed on the raw
    * uint16 firmware version (`<768 -> 10`, `768..1279 -> 100`, `>=1280 -> 200`).
+   *
+   * null while no version can be read — the board asleep, or its endpoint
+   * busy: a depth can then be neither shown nor written. It used to answer
+   * the lowest step, and a change made at that moment wrote a 2.0 mm press
+   * point as 0.1 mm on a board counting in 200ths.
+   *
+   * `protected` so a test can pin the multiplier without a firmware read.
    */
-  /** `protected` so a test can pin the multiplier without a firmware read. */
-  protected async travelMultiplier(): Promise<number> {
+  protected async travelMultiplier(): Promise<number | null> {
     if (this._travelMult !== null) return this._travelMult;
     const fw = await this.getFirmware().catch(() => null);
     // The KEYBOARD's own version decides the step, so a receiver version is a
@@ -368,12 +391,9 @@ export class CompxHeKeyboard extends CompxKeyboard {
         note: `travelMultiplier: no device firmware version; using the receiver's (${fallback}). Travel values may be scaled wrong.`,
       });
     }
-    const mult = (raw || fallback) < 768 ? 10 : (raw || fallback) < 1280 ? 100 : 200;
-    // Only cache once we've actually read a version. A failed / not-yet-woken
-    // firmware read returns 0, which would otherwise pin the multiplier at 10
-    // for the whole session on a board whose real multiplier is 200 — every
-    // mm<->units conversion then off by 20x (a 2.0 mm actuation written as
-    // ~0.1 mm). Return the provisional value but retry next call.
+    const version = raw || fallback;
+    if (!version) return null;
+    const mult = version < 768 ? 10 : version < 1280 ? 100 : 200;
     if (raw > 0) this._travelMult = mult;
     return mult;
   }
@@ -407,8 +427,7 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * used to do exactly that — 7 awaits x 79 keys = 553 firmware reads, each up
    * to 24 feature transactions, on a firmware the capture notes say wedges
    * under bursts.
-   */
-  /**
+   *
    * `minMm` is per-page, not a single global floor. It used to be a hard
    * `Math.max(0.1, ...)`, which made two settings unreachable: a rapid-trigger
    * sensitivity of 0.005 mm (one wire unit at this board's x200 multiplier)
@@ -430,11 +449,6 @@ export class CompxHeKeyboard extends CompxKeyboard {
     if (!units) return 0;
     const f = mult >= 200 ? 1000 : 100;
     return Math.round((units / mult) * f) / f;
-  }
-
-  /** Single-value convenience wrapper. See the note above before looping. */
-  private async mmToUnits(mm: number): Promise<number> {
-    return this.mmToUnitsWith(mm, await this.travelMultiplier());
   }
 
   /**
@@ -609,6 +623,7 @@ export class CompxHeKeyboard extends CompxKeyboard {
     const dzBottom = (await this.readMagnetismPage(MM_PAGE.DEADZONE_BOTTOM)) ?? [];
     // Resolved ONCE for the whole sweep — see mmToUnitsWith's comment.
     const mult = await this.travelMultiplier();
+    if (mult === null) return [];
 
     /**
      * Decode a page value where **zero is a real setting**, not "unset".
@@ -701,8 +716,7 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * 2. The value is **as many bytes as the page is wide**, not always two.
    *    `chunks / 2` gives the width: writing 2 bytes to a 1-byte page (modes,
    *    mod-tap, SOCD, switch type) put a stray 0 into the NEXT slot.
-   */
-  /**
+   *
    * `verified: 'unverified'` is deliberate, not a gap: the only read-back
    * available is a whole-page sweep (`readMagnetismPage` = `pageChunks(page)`
    * GET requests), and this is called once per key per changed page — a
@@ -842,11 +856,11 @@ export class CompxHeKeyboard extends CompxKeyboard {
   }
 
   /**
-   * The record, or an empty one — never a throw. The diagnostic scripts build
-   * this driver with a bare `state: {}`, and a key binding read must not fail
-   * because there is nowhere to keep a record.
+   * What was written on one profile (from 0): each keeps its own key matrix.
+   * An empty record rather than a throw: the diagnostic scripts build this
+   * driver with a bare `state: {}`, and a key binding read must not fail
+   * because there is nowhere to keep one.
    */
-  /** What was written on one profile (from 0): each keeps its own key matrix. */
   private async zoneRecord(profile: number): Promise<KeyZoneBindings> {
     try {
       if (typeof this.state?.get !== 'function') return {};
@@ -938,7 +952,8 @@ export class CompxHeKeyboard extends CompxKeyboard {
   }
 
   override async setMagneticGlobal(mm: number): Promise<WriteResult> {
-    const units = await this.mmToUnits(mm);
+    const mult = await this.travelMultiplier();
+    if (mult === null) return NO_SCALE;
     // Every key the board has, layout or not — this used to take its slots
     // from the layout alone, and so wrote nothing at all to a board without one.
     const keyList = await this.magneticKeys();
@@ -949,19 +964,8 @@ export class CompxHeKeyboard extends CompxKeyboard {
         error: 'Could not read which keys the board has',
       };
     }
-    const slots = keyList.map((k) => k.slot);
-    const frames: string[] = [];
-    for (const [i, slot] of slots.entries()) {
-      // Paced, like every other multi-write path here (setMagneticKey,
-      // setMagneticKeys, setDksBindings, setFnSlot, setPerKeyLighting). This
-      // one was the exception: 79 back-to-back HidD_SetFeature calls, which
-      // is precisely the burst shape the endpoint-lockup note blames.
-      if (i > 0 && this.settleMs) await delay(this.settleMs);
-      const r = await this.writeMagKey(MM_PAGE.TRAVEL, slot, units, i === slots.length - 1);
-      frames.push(...(r.frames ?? []));
-      if (!r.ok) return { ...r, frames };
-    }
-    return { ok: true, verified: 'unverified', frames };
+    const value = this.mmToUnitsWith(mm, mult);
+    return this.sendMagWrites(keyList.map(({ slot }) => ({ page: MM_PAGE.TRAVEL, slot, value })));
   }
 
   /**
@@ -1003,6 +1007,7 @@ export class CompxHeKeyboard extends CompxKeyboard {
     const frames: string[] = [];
     for (let i = 0; i < assignments.length; i++) {
       const a = assignments[i]!;
+      if (i > 0 && this.settleMs) await delay(this.settleMs);
       const r = await this.writeMagKey(
         MM_PAGE.SWITCH_TYPE,
         a.slot,
@@ -1049,8 +1054,9 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * Attack Shark Driver v4 on an R98 HE, its owner's recording (2026-11-22):
    *
    *   begin (`zero`):  `1c 01` — learn where each key rests, hands off;
-   *                    2 s later `1c 00`; then `1e 01` — learn how deep each
-   *                    key goes, while every key is pressed to the bottom;
+   *                    2 s later `1c 00`; saved (CAL_SAVE_MS), `1e 01` —
+   *                    learn how deep each key goes, while every key is
+   *                    pressed to the bottom;
    *   finish (`max`):  `1e 00`.
    *
    * `provenance: verified-capture`. This used to send `1c 01` to begin and
@@ -1059,6 +1065,24 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * started learning once they had been. No read-back exists for either.
    */
   override async setMagneticCalibration(scope: 'zero' | 'max'): Promise<WriteResult> {
+    const half = this.calibrationHalf(scope);
+    if (scope === 'zero') this.calibrating = half;
+    else if ((await half).ok) this.calibrating = null;
+    return half;
+  }
+
+  /** A calibration begun and not finished: the answer to its first half. */
+  private calibrating: Promise<WriteResult> | null = null;
+
+  override async endCalibration(): Promise<void> {
+    const begun = this.calibrating;
+    if (!begun) return;
+    await begun;
+    // Finished, or begun again, in the meantime: not this one's to end.
+    if (this.calibrating === begun) await this.setMagneticCalibration('max');
+  }
+
+  private async calibrationHalf(scope: 'zero' | 'max'): Promise<WriteResult> {
     const frames: string[] = [];
     const send = async (cmd: number, on: 0 | 1) => {
       const tx = this.frame(cmd, [on]);
@@ -1070,9 +1094,12 @@ export class CompxHeKeyboard extends CompxKeyboard {
         await send(KB_CMD.SET_MAGNETISM_CAL, 1);
         await delay(CAL_REST_MS);
         await send(KB_CMD.SET_MAGNETISM_CAL, 0);
+        this.savingFor(CAL_SAVE_MS);
+        await this.untilSaved();
         await send(KB_CMD.SET_MAGNETISM_MAXIMUM_CALIBRATION, 1);
       } else {
         await send(KB_CMD.SET_MAGNETISM_MAXIMUM_CALIBRATION, 0);
+        this.savingFor(CAL_SAVE_MS);
       }
       return { ok: true, verified: 'unverified', frames };
     } catch (e) {
@@ -1090,7 +1117,9 @@ export class CompxHeKeyboard extends CompxKeyboard {
     k: MagneticKeySettings,
     opts?: MagneticWriteOpts,
   ): Promise<WriteResult> {
-    const built = await this.magKeyWrites(k, await this.travelMultiplier());
+    const mult = await this.travelMultiplier();
+    if (mult === null) return NO_SCALE;
+    const built = await this.magKeyWrites(k, mult);
     if ('error' in built) return { ok: false, verified: 'unverified', error: built.error };
     const zones = await this.releaseModTap([k], opts);
     if (!zones.ok) return zones;
@@ -1123,10 +1152,9 @@ export class CompxHeKeyboard extends CompxKeyboard {
     const slot = entry.slot;
 
     const writes: Array<{ page: number; slot: number; value: number | number[] }> = [];
-    /** `minMm` defaults to the actuation floor; the two families that can go
-     *  lower say so — see mmToUnitsWith. */
     /**
-     * Skip a page the key already holds.
+     * Skip a page the key already holds. `minMm` defaults to the actuation
+     * floor; the two families that can go lower say so — see mmToUnitsWith.
      *
      * Every setting used to go on the wire on every write — eight frames per
      * key, each paced by `settleMs` and costing a feature transaction on top,
@@ -1400,6 +1428,7 @@ export class CompxHeKeyboard extends CompxKeyboard {
     const mismatch = snapPairMismatch(keys);
     if (mismatch) return { ok: false, verified: 'unverified', error: mismatch };
     const mult = await this.travelMultiplier();
+    if (mult === null) return NO_SCALE;
     const all: Array<{ page: number; slot: number; value: number | number[] }> = [];
     for (const [i, k] of keys.entries()) {
       const prev = previous?.[i];
@@ -1597,6 +1626,7 @@ export class CompxHeKeyboard extends CompxKeyboard {
     const units = await this.readMagnetismPage(TRAVEL_PAGE, TRAVEL_PAGE_CHUNKS);
     if (!units) return pushing ? this.pushedSample() : null;
     const mult = await this.travelMultiplier();
+    if (mult === null) return null;
     if (this.travelListener) {
       const lost = this.adoptPage(units, mult, asked);
       if (pushing) {
@@ -1673,8 +1703,9 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * its own key here — each push is a key of its own, not an offset into a
    * page that a wrong stride would shift for every key.
    */
-  private async pushedSample(): Promise<TravelSample> {
+  private async pushedSample(): Promise<TravelSample | null> {
     const mult = await this.travelMultiplier();
+    if (mult === null) return null;
     const keySlots = this.keySlots();
     const keys: { slot: number; mm: number }[] = [];
     for (const [slot, { raw }] of this.travelBySlot) {
@@ -1750,6 +1781,8 @@ export class CompxHeKeyboard extends CompxKeyboard {
 
   override async backup(): Promise<Record<string, string>> {
     const base = await super.backup();
+    // No page names its profile: they are those of the one the board is on.
+    base[PAGES_PROFILE_BLOCK] = String((await this.keyProfile()) + 1);
     let firstPage = true;
     for (const page of Object.values(MM_PAGE)) {
       // Page 8 is write-only: a read returns our own query checksum echoed
@@ -1776,12 +1809,34 @@ export class CompxHeKeyboard extends CompxKeyboard {
   }
 
   /**
-   * Replay a backup: the base class handles the key-remap layers, then every
-   * stored magnetism page is written back per slot through `writeMagKey` (the
-   * capture-verified single-key `SET_MULTI_MAGNETISM` frame). Legacy backups
-   * that stored a page as raw hex (pre-decoded-array) are skipped — they only
-   * ever held one chunk. `provenance: ported-from-vendor`; verify on a real
-   * R85HE (smoke-hid + frame log) before trusting it.
+   * Replay a backup, on the profile its magnetism pages were read on (an older
+   * one does not say: the profile the board is on).
+   */
+  override async restoreFromBackup(blocks: Record<string, string>): Promise<WriteResult> {
+    const home = (await this.keyProfile()) + 1;
+    const own = Number(blocks[PAGES_PROFILE_BLOCK]) || home;
+    if (own === home) return this.replay(blocks);
+    try {
+      if (await this.goToProfile(own)) return await this.replay(blocks);
+      return {
+        ok: false,
+        verified: 'unverified',
+        error: `the keyboard did not switch to profile ${own}`,
+      };
+    } finally {
+      await this.returnToProfile(home);
+    }
+  }
+
+  /**
+   * The base class handles the key layers; then, of every stored magnetism
+   * page, each key the board has at another value now goes back to its own.
+   * Zeros included: rapid trigger off, no dead zone and a normal key are all
+   * 0, and skipping them left whatever had been switched on since the backup.
+   * Legacy backups that stored a page as raw hex (pre-decoded-array) are
+   * skipped — they only ever held one chunk. `provenance:
+   * ported-from-vendor`; verify on a real R85HE (smoke-hid + frame log)
+   * before trusting it.
    *
    * Mod-tap and DKS keys come back whole, in the vendor's order: their zone
    * bindings (from the backup's record — the board has no read-back) before
@@ -1794,15 +1849,14 @@ export class CompxHeKeyboard extends CompxKeyboard {
    * is mod-tap NOW but not in the backup gets its own binding back first; the
    * record then becomes the backup's, BEFORE the base class replays the remap
    * layers, so a remap of a mod-tap key lands in its tap zone; then the zones,
-   * then the pages — page 7 included for a key leaving mod-tap, even where the
-   * backup holds 0.
+   * then the pages.
    *
    * Pages 8 and 10 are never replayed as they stand. Page 8 cannot be read —
    * a backup taken before it was skipped holds our own echoed checksum, which
    * this used to write back as DKS flags — and page 10 is the read side, where
    * a write changes nothing.
    */
-  override async restoreFromBackup(blocks: Record<string, string>): Promise<WriteResult> {
+  private async replay(blocks: Record<string, string>): Promise<WriteResult> {
     const results: WriteResult[] = [];
 
     // The same keys every other magnetism path addresses — a board without a
@@ -1858,14 +1912,9 @@ export class CompxHeKeyboard extends CompxKeyboard {
     };
 
     // A key that is mod-tap NOW but not in the backup gets its own binding
-    // back in zone 0 first — the base restore below writes zone 0 too, but
-    // only for plain keys, and the modes loop further down only writes what
-    // the backup holds. Its mode byte is forced below for the same reason.
-    // The pages and this record are the profile the board is on, as the
-    // backup's were the one it was on then.
+    // back in zone 0 first, out of the record that is about to be replaced.
     const profile = await this.keyProfile();
     const local = await this.zoneRecord(profile);
-    const leaving: number[] = [];
     for (const [slotStr, entry] of Object.entries(local)) {
       const slot = Number(slotStr);
       if (!isModTapEntry(entry)) continue;
@@ -1873,7 +1922,6 @@ export class CompxHeKeyboard extends CompxKeyboard {
       const own = quadFor(entry[MT_TAP_ZONE]!);
       if (!own) continue;
       results.push(await this.sendZoneFrames(slot, [{ zone: 0, quad: own }], profile));
-      leaving.push(slot);
     }
     // The record becomes the backup's — BEFORE the base restore, whose remaps
     // of mod-tap keys go to their tap zone by it (see `setKeyRemap`).
@@ -1884,47 +1932,33 @@ export class CompxHeKeyboard extends CompxKeyboard {
     }
     await this.saveZoneRecord(next, profile);
 
-    const baseResult = await super.restoreFromBackup(blocks).catch(() => null);
-    // `notSupported` comes back as `ok:false` — only fold in a real outcome.
-    if (baseResult && baseResult.ok) results.push(baseResult);
+    const keys = await this.restoreKeys(blocks);
+    if (keys) results.push(keys);
 
     for (const slot of zonedSlots) {
       const zones = next[slot];
       if (zones) results.push(await this.setKeyZoneBindings(slot, zones));
     }
 
+    const writes: Array<{ page: number; slot: number; value: number }> = [];
     for (const page of pages.keys()) {
       if (page === MM_PAGE.DKS_FLAGS || page === MM_PAGE.DKS_FLAGS_READ) continue;
-      // Commit on the last slot of the page, not on every write — see
-      // `writeMagKey`.
-      // Skip empty slots — writing 0 back is a no-op at best and, on the
-      // modes page, would force every key to "normal". Except a key leaving
-      // mod-tap above: there "normal" is exactly the point.
-      const live = slots.filter(
-        (slot) => valueAt(page, slot) > 0 || (page === MM_PAGE.MODES && leaving.includes(slot)),
-      );
-      for (const [i, slot] of live.entries()) {
-        results.push(
-          await this.writeMagKey(page, slot, valueAt(page, slot), i === live.length - 1),
-        );
-        if (this.settleMs) await delay(this.settleMs);
+      const now = await this.readMagnetismPage(page).catch(() => null);
+      for (const slot of slots) {
+        if (pages.get(page)![slot] === undefined) continue;
+        const value = valueAt(page, slot);
+        // No key presses at 0 mm: a press point of 0 is one that was not read.
+        if (now?.[slot] === value || (value === 0 && page === MM_PAGE.TRAVEL)) continue;
+        writes.push({ page, slot, value });
       }
     }
-
-    const flagged = dksSlots.filter((slot) => valueAt(MM_PAGE.DKS_FLAGS_READ, slot) > 0);
-    for (const [i, slot] of flagged.entries()) {
-      results.push(
-        await this.writeMagKey(
-          MM_PAGE.DKS_FLAGS,
-          slot,
-          valueAt(MM_PAGE.DKS_FLAGS_READ, slot),
-          i === flagged.length - 1,
-        ),
-      );
-      if (this.settleMs) await delay(this.settleMs);
+    for (const slot of dksSlots) {
+      const value = valueAt(MM_PAGE.DKS_FLAGS_READ, slot);
+      if (value > 0) writes.push({ page: MM_PAGE.DKS_FLAGS, slot, value });
     }
+    if (writes.length) results.push(await this.sendMagWrites(writes));
 
-    if (results.length === 0) return this.notSupported('Backup restore');
+    if (!results.length && !pages.size) return this.notSupported('Backup restore');
     return kbWorst(results);
   }
 }

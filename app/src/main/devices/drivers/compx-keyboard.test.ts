@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { gen2Keyboard } from '../../../../test/lib/gen2Keyboard';
 import {
   CompxKeyboard,
+  KB_CMD,
   MAGNETISM_SAVE_MS,
   PROFILE_SWITCH_MS,
   fmtVersion,
@@ -250,6 +252,81 @@ describe('SET_KEYMATRIX frames', () => {
     });
   });
 
+  // What a backup of a board holds comes back whole: a key that was, or had
+  // become, anything but a plain key used to keep what it had.
+  describe('restoring a backup', () => {
+    class Quick extends CompxKeyboard {
+      protected override readonly settleMs = 0;
+      protected override backupPaceMs = 0;
+      protected override async untilSaved() {}
+    }
+    const A = 9;
+    const S = 15;
+    const D = 21;
+    const MUTE = [3, 0, 0xe2, 0];
+    const PLAY = [9, 0, 0, 0]; // plays macro 1
+    const setup = () => {
+      const kb = gen2Keyboard();
+      for (const layer of kb.board.base) {
+        kb.setKey(layer, A, [0, 0, 0x04, 0]);
+        kb.setKey(layer, S, MUTE);
+        kb.setKey(layer, D, PLAY);
+      }
+      const d = new Quick({
+        descriptor: ATTACK_SHARK_R85HE,
+        channel: kb.channel,
+        onWarning: () => undefined,
+      });
+      const sent = (cmd: number) => kb.board.sets.filter((f) => f[1] === cmd);
+      return { ...kb, d, sent };
+    };
+
+    it('gives each profile its own keys back, whatever they do, and writes no other', async () => {
+      const { d, board, key, setKey, sent } = setup();
+      const blocks = await d.backup();
+      setKey(board.base[0]!, S, [0, 0, 0x16, 0]); // a media key made a plain one
+      setKey(board.base[2]!, A, MUTE); // and the other way round, on profile 3
+      setKey(board.base[2]!, D, [0, 0, 0, 0]); // a macro key switched off
+      setKey(board.fn, A, MUTE);
+      const r = await d.restoreFromBackup(blocks);
+      expect(r.ok).toBe(true);
+      expect(key(board.base[0]!, S)).toEqual(MUTE);
+      expect(key(board.base[2]!, A)).toEqual([0, 0, 0x04, 0]);
+      expect(key(board.base[2]!, D)).toEqual(PLAY);
+      expect(key(board.fn, A)).toEqual([0, 0, 0, 0]);
+      expect(sent(KB_CMD.SET_KEYMATRIX).map((f) => [f[2], f[3]])).toEqual([
+        [0, S],
+        [2, A],
+        [2, D],
+      ]);
+      expect(sent(KB_CMD.SET_FN)).toHaveLength(1);
+    });
+
+    it('gives the macros back too, and has nothing to write once they are the same', async () => {
+      const { d, board } = setup();
+      const steps = [
+        { type: 'key' as const, action: 'down' as const, value: '04' },
+        { type: 'delay' as const, ms: 40 },
+        { type: 'key' as const, action: 'up' as const, value: '04' },
+      ];
+      await d.saveMacro({ id: 'onboard-0', name: 'A', repeatCount: 2, steps }, 0);
+      const blocks = await d.backup();
+      await d.saveMacro({ id: 'onboard-0', name: 'A', repeatCount: 1, steps: [] }, 0);
+      expect(await d.restoreFromBackup(blocks)).toMatchObject({ ok: true, verified: 'match' });
+      expect((await d.readMacros())[0]).toMatchObject({ repeatCount: 2, steps });
+
+      board.sets.length = 0;
+      expect((await d.restoreFromBackup(blocks)).ok).toBe(true);
+      expect(board.sets).toEqual([]);
+    });
+
+    it('says so when a backup has nothing it can put back', async () => {
+      const { d } = setup();
+      const r = await d.restoreFromBackup({ firmware: '{}', '0x87': '00 87' });
+      expect(r.ok).toBe(false);
+    });
+  });
+
   it('builds the zone frames of a multi-zone binding from the same pieces', () => {
     expect(quadFor('05')).toEqual([0, 0, 5, 0]);
     expect(quadFor('00e30007')).toEqual([0, 0xe3, 0, 7]);
@@ -258,5 +335,42 @@ describe('SET_KEYMATRIX frames', () => {
     expect(keymatrixArgs(9, [0, 0, 5, 0], { commit: false, zone: 2 })).toEqual([
       0, 9, 0, 0, 0, 2, 0, 0, 5, 0,
     ]);
+  });
+});
+
+// They were written one byte past where the board keeps them, and 60 seconds
+// came back as 15360; with nothing compared, the write still read "confirmed".
+describe('the sleep timers', () => {
+  const setup = () => {
+    const kb = gen2Keyboard();
+    const d = new CompxKeyboard({
+      descriptor: ATTACK_SHARK_R85HE,
+      channel: kb.channel,
+      onWarning: () => undefined,
+    });
+    return { ...kb, d };
+  };
+
+  it('go where the board reads them, for the cable and the receiver alike', async () => {
+    const { d, board } = setup();
+    const set = { sleepTimerSec: 60, deepSleepSec: 1800, never: false };
+    expect(await d.setPower(set)).toMatchObject({ ok: true, verified: 'match' });
+    expect([...board.sleep]).toEqual([60, 0, 60, 0, 0x08, 0x07, 0x08, 0x07]);
+    expect(await d.readPower()).toEqual(set);
+  });
+
+  it('say so when the board keeps another value, and count its 0xFFFF as never', async () => {
+    const { d, board } = setup();
+    board.sleep = { set: () => undefined } as never;
+    expect((await d.setPower({ sleepTimerSec: 60, never: false })).verified).toBe('mismatch');
+    board.sleep = new Uint8Array(8).fill(0xff);
+    board.sleep.set = () => undefined;
+    expect((await d.setPower({ sleepTimerSec: 0, never: true })).verified).toBe('match');
+  });
+
+  it('are not reported as "never" by a board that did not answer', async () => {
+    const { d, board } = setup();
+    board.mute.add(KB_CMD.GET_SLEEPTIME);
+    expect(await d.readPower()).toBeNull();
   });
 });

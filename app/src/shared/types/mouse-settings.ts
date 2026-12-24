@@ -71,8 +71,9 @@ export interface ButtonMapping {
   multimedia?: number;
   /** HID key usages for a combo (up to 3) */
   combo?: number[];
-  /** onboard macro slot (1-based) + repeat byte, for a macro binding */
+  /** the slot of the macro it plays, from 0 (a Beken mouse: the button's own number) */
   macroSlot?: number;
+  /** a Hub mouse's runs per press, as its button's record has it (mouse-wire.ts `v8MacroRuns`) */
   macroRepeat?: number;
   /** library macro id the UI bound (resolved to a slot on write) */
   macroId?: string;

@@ -1,5 +1,6 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
-import { ConfirmDialog, Panel, Select } from '../../components/common';
+import type { Dispatch, SetStateAction } from 'react';
+import { Panel, Select, Tooltip } from '../../components/common';
+import { NumberField } from '../../components/NumberField';
 import {
   type TabProps,
   sd,
@@ -14,12 +15,15 @@ import {
   BUTTON_ACTIONS_TREE,
   BUTTON_ACTION_BY_KEY,
   V8_BUTTON_ACTION_KEYS,
+  type ButtonActionDef,
 } from '@shared/mouse-buttons';
 import { ALL_KEYS } from '@shared/keys';
 import { buttonActionAllowed } from '@shared/menuGates';
 import type { ButtonMapping } from '@shared/types/mouse-settings';
+import type { WriteResult } from '@shared/types/live';
 import type { Macro } from '@shared/types/macros';
 import { macroSlotOf } from '@shared/keyboard-macro';
+import { v8MacroRuns } from '@shared/mouse-wire';
 import { isModifierUsage } from '@shared/keyboard-fn-codes';
 import { holdsMacro, pushSlotFor } from '../../components/macro/macroUtils';
 
@@ -41,8 +45,10 @@ export function ButtonsSection({
   const {
     data: map,
     setData,
+    setLocal,
     loading,
     firstLoad,
+    refresh,
   } = useDeviceData<Record<number, ButtonMapping> | null>(
     device.id,
     sd.readButtons,
@@ -61,8 +67,9 @@ export function ButtonsSection({
     [],
     'macros',
   );
-  const slots = device.ui.macroLimits?.slots ?? 1;
-  const { commit } = useAutoWrite(250, { deviceId: device.id });
+  const { slots = 0, perButton = false } = device.ui.macroLimits ?? {};
+  // Not taken, or only in part: the row goes back to what the mouse has.
+  const { commit } = useAutoWrite(250, { onRefused: refresh, deviceId: device.id });
   const count = device.ui.buttons ?? 6;
   const allow = device.ui.buttonActions?.length
     ? device.ui.buttonActions
@@ -72,11 +79,6 @@ export function ButtonsSection({
   // LED, would be an option that does nothing (shared/menuGates.ts).
   const actions = BUTTON_ACTIONS_TREE.filter(
     (a) => allow.includes(a.key) && buttonActionAllowed(a.key, device),
-  );
-
-  // Asked before a one-macro mouse's macro changes under another button (giveMacro).
-  const [oneMacro, setOneMacro] = useState<{ i: number; m: ButtonMapping; other: number } | null>(
-    null,
   );
 
   // No heading of its own: the pane above is already titled "Buttons", and
@@ -90,33 +92,31 @@ export function ButtonsSection({
   }
   const cur = map ?? {};
 
+  /** A library macro given to button i; the button then plays the slot it went to. */
+  const giveMacro = async (i: number, m: ButtonMapping, macroId: string): Promise<WriteResult> => {
+    // A mouse that keeps a macro for each button takes the two together.
+    if (perButton) return sd.pushMacroToDevice(device.id, macroId, i);
+    // The slot already holding it, else the first empty one. Read afresh: the
+    // slot is written blind.
+    const lib = macros.find((y) => y.id === macroId);
+    const now = await sd.readMacros(device.id).catch(() => onboard);
+    const slot = pushSlotFor(now, slots, (d) => !!lib && holdsMacro(d, lib, false));
+    if (slot === null) return { ok: false, verified: 'unverified', error: t('buttons.macro.full') };
+    const pushed = await sd.pushMacroToDevice(device.id, macroId, slot);
+    if (!pushed.ok) return pushed;
+    // A fresh object, never `m`: that one is held in React state, and a
+    // `macroSlot` put on it would ride along on every later `{...m}`.
+    const macroRepeat = v8MacroRuns(lib?.repeatCount ?? 1);
+    return sd.setButtonMapping(device.id, i, { ...m, macroSlot: slot, macroRepeat });
+  };
+
   const write = (i: number, m: ButtonMapping) => {
     setData({ ...cur, [i]: m });
     commit(t('buttons.n', { n: i + 1 }), async () => {
-      // Build a fresh object for the wire write — never mutate `m`, which is
-      // the same reference now held in React state (a back-dated `macroSlot`
-      // would ride along on every later `{...m}` spread with no re-render).
-      let payload = m;
-      if (m.actionKey === 'macro' && m.macroId) {
-        // The library macro goes to the slot already holding it, else the
-        // first empty one, and the button plays the slot written (a mouse
-        // with one macro: its one). Read afresh: the slot is written blind.
-        const lib = macros.find((y) => y.id === m.macroId);
-        const now = await sd.readMacros(device.id).catch(() => onboard);
-        const slot =
-          slots > 1 ? pushSlotFor(now, slots, (d) => !!lib && holdsMacro(d, lib, false)) : 0;
-        if (slot === null)
-          return { ok: false, verified: 'unverified', error: t('buttons.macro.full') };
-        const pushed = await sd.pushMacroToDevice(
-          device.id,
-          m.macroId,
-          slots > 1 ? slot : undefined,
-        );
-        if (!pushed.ok) return pushed;
-        payload = { ...m, macroSlot: slot };
-      }
-      const r = await sd.setButtonMapping(device.id, i, payload);
-      if (payload !== m) reloadOnboard();
+      const r = m.macroId
+        ? await giveMacro(i, m, m.macroId)
+        : await sd.setButtonMapping(device.id, i, m);
+      if (m.macroId) reloadOnboard();
       return r;
     });
   };
@@ -128,34 +128,25 @@ export function ButtonsSection({
   const playing = (m: ButtonMapping | undefined): string => {
     if (m?.actionKey !== 'macro') return '';
     if (m.macroId) return m.macroId;
-    const dev = onboard.find((x) => macroSlotOf(x.id) === (m.macroSlot ?? 0));
+    const dev = onboard.find((x) => macroSlotOf(x.id) === m.macroSlot);
     if (!dev) return '';
     return macros.find((x) => holdsMacro(dev, x, false))?.id ?? dev.id;
   };
-  /** The mouse's macros with no copy in the library: offered as they are. */
-  const unlisted = onboard.filter((d) => !macros.some((x) => holdsMacro(d, x, false)));
+  /** The mouse's macros with no copy in the library, offered as they are to
+   *  button i: any, or its own on a mouse that keeps one for each. */
+  const unlisted = (i: number) =>
+    onboard.filter(
+      (d) =>
+        !macros.some((x) => holdsMacro(d, x, false)) && (!perButton || macroSlotOf(d.id) === i),
+    );
   const bindMacro = (i: number, m: ButtonMapping | undefined, v: string) => {
-    const { macroId: _old, ...rest } = m ?? { actionKey: 'macro', action: 0x06 };
+    const { macroId: _old, ...rest } = m ?? {};
+    const macro = { ...rest, actionKey: 'macro', action: BUTTON_ACTION_BY_KEY.macro!.wire! };
+    // One the mouse already holds is bound where it is, nothing pushed.
     const slot = macroSlotOf(v);
-    // One the mouse already holds: bound where it is, nothing pushed.
-    if (slot !== null)
-      return giveMacro(i, { ...rest, actionKey: 'macro', action: 0x06, macroSlot: slot });
-    giveMacro(i, { ...rest, actionKey: 'macro', action: 0x06, macroId: v });
-  };
-
-  /**
-   * A mouse that holds one macro (the Beken mice: MacroLimits.slots 1) plays
-   * it on every button given a macro, so a second button given a different one
-   * changes what the first plays too. That is asked, not done silently.
-   */
-  const giveMacro = (i: number, m: ButtonMapping) => {
-    if (slots === 1 && m.macroId) {
-      const other = Object.entries(cur).find(
-        ([j, x]) => Number(j) !== i && playing(x) !== '' && playing(x) !== m.macroId,
-      );
-      if (other) return setOneMacro({ i, m, other: Number(other[0]) });
-    }
-    write(i, m);
+    if (slot === null) return write(i, { ...macro, macroId: v });
+    const macroRepeat = v8MacroRuns(onboard.find((d) => d.id === v)?.repeatCount ?? 1);
+    write(i, { ...macro, macroSlot: slot, macroRepeat });
   };
 
   // A shortcut with no key yet is nothing a mouse can take (the Beken mice
@@ -166,24 +157,29 @@ export function ButtonsSection({
   const writeCombo = (i: number, m: ButtonMapping) => {
     const keys = m.combo ?? [];
     const ready = device.ui.comboOneKey ? keys.some((k) => !isModifierUsage(k)) : keys.length > 0;
-    return ready ? write(i, m) : setData({ ...cur, [i]: m });
+    return ready ? write(i, m) : setLocal({ ...cur, [i]: m });
   };
 
   const chooseAction = (i: number, key: string) => {
     const def = BUTTON_ACTION_BY_KEY[key]!;
     const m: ButtonMapping = { actionKey: key, action: def.wire ?? 0 };
-    if (def.children) m.param = ownClick(i, def.children) ?? def.children[0]!.value;
+    if (def.multimedia) m.multimedia = def.children![0]!.value;
+    else if (def.children) m.param = startsOn(i, def);
     // A Beken mouse's rapid fire has no count or interval (DeviceUi.fireWhileHeld).
     if (def.fire && !device.ui.fireWhileHeld) m.fire = { times: 3, interval: 50 };
     if (def.combo) return writeCombo(i, { ...m, combo: [] });
+    // Nor is "Macro" anything before one is picked: it was sent at once, and
+    // the button played whatever sat in the V8's second slot.
+    if (def.macro) return setLocal({ ...cur, [i]: m });
     write(i, m);
   };
 
   const buttonMap = device.ui.buttonMap;
-  /** The button's own factory click, when the action offers it (MOUSE_BUTTON_MAP). */
-  function ownClick(i: number, children: readonly { value: number }[]): number | undefined {
-    const c = buttonMap?.[i]?.click;
-    return c !== undefined && children.some((x) => x.value === c) ? c : undefined;
+  /** The option an action starts on: what that button gives from the factory
+   *  (MOUSE_BUTTON_MAP), where that is one of this action's, else its first. */
+  function startsOn(i: number, def: ButtonActionDef): number | undefined {
+    const own = { button: buttonMap?.[i]?.click, dpiSwitch: buttonMap?.[i]?.dpi };
+    return own[def.key as keyof typeof own] ?? def.children?.[0]?.value;
   }
 
   const rows = Array.from({ length: count }, (_, i) => {
@@ -223,7 +219,7 @@ export function ButtonsSection({
         <span className="btn-row-options">
           {!locked && def?.children && !def.multimedia && (
             <Select
-              value={String(m?.param ?? ownClick(i, def.children) ?? def.children[0]!.value)}
+              value={String(m?.param ?? startsOn(i, def))}
               options={def.children.map((c) => ({ value: c.value, label: c.labelEn }))}
               onChange={(v) => write(i, { ...m!, param: Number(v) })}
             />
@@ -237,29 +233,25 @@ export function ButtonsSection({
           )}
           {!locked && def?.fire && m?.fire && (
             <span className="btn-row-fire">
-              <label>
-                {t('buttons.fire.times')}
-                <input
-                  type="number"
-                  min={0}
-                  max={3}
-                  value={m.fire.times}
-                  onChange={(e) =>
-                    write(i, { ...m, fire: { ...m.fire!, times: Number(e.target.value) } })
-                  }
-                  style={{ width: 48 }}
-                />
-              </label>
+              <Tooltip text={t('buttons.fire.hint')}>
+                <label>
+                  {t('buttons.fire.times')}
+                  <NumberField
+                    min={0}
+                    max={3}
+                    value={m.fire.times}
+                    onCommit={(times) => write(i, { ...m, fire: { ...m.fire!, times } })}
+                    style={{ width: 48 }}
+                  />
+                </label>
+              </Tooltip>
               <label>
                 {t('buttons.fire.interval')}
-                <input
-                  type="number"
+                <NumberField
                   min={10}
                   max={255}
                   value={m.fire.interval}
-                  onChange={(e) =>
-                    write(i, { ...m, fire: { ...m.fire!, interval: Number(e.target.value) } })
-                  }
+                  onCommit={(interval) => write(i, { ...m, fire: { ...m.fire!, interval } })}
                   style={{ width: 56 }}
                 />
               </label>
@@ -269,12 +261,17 @@ export function ButtonsSection({
             <Select
               value={playing(m)}
               options={[
-                {
-                  value: '',
-                  label: macros.length || unlisted.length ? '—' : t('buttons.macro.none'),
-                },
+                // Only while the button plays none that can be named.
+                ...(playing(m)
+                  ? []
+                  : [
+                      {
+                        value: '',
+                        label: macros.length || unlisted(i).length ? '—' : t('buttons.macro.none'),
+                      },
+                    ]),
                 ...macros.map((mac) => ({ value: mac.id, label: mac.name })),
-                ...unlisted.map((d) => ({
+                ...unlisted(i).map((d) => ({
                   value: d.id,
                   label: `${d.name} · ${t('macro.slot.used')}`,
                 })),
@@ -323,21 +320,6 @@ export function ButtonsSection({
       )}
       {!loading && actions.some((a) => a.wire === null) && (
         <DevNote style={{ marginTop: 8 }}>{t('buttons.unconfirmed')}</DevNote>
-      )}
-      {oneMacro && (
-        <ConfirmDialog
-          title={t('buttons.macro.oneSlot.title')}
-          body={t('buttons.macro.oneSlot.body', {
-            n: String(oneMacro.other + 1),
-            name: macros.find((x) => x.id === oneMacro.m.macroId)?.name ?? '',
-          })}
-          confirmLabel={t('buttons.macro.oneSlot.ok')}
-          onResolve={(ok) => {
-            const pending = oneMacro;
-            setOneMacro(null);
-            if (ok) write(pending.i, pending.m);
-          }}
-        />
       )}
     </Panel>
   );

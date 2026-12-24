@@ -15,8 +15,9 @@ import type { AppSettings, PlatformInfo } from '@shared/types/app-settings';
 import type { SwitcherState } from '@shared/types/profiles';
 import type { Handler, HostMethods } from '../../main/handlers';
 import { deviceManager } from '../../main/devices/manager';
-import { hidRequestFilters, resolveDescriptor } from '../../main/devices/registry';
+import { hidRequestFilters, resolveDescriptor, spansEndpoints } from '../../main/devices/registry';
 import { setSettings } from '../../main/settings';
+import { deviceAt } from '../hid/node-hid-webhid';
 
 const IDLE_SWITCHER: SwitcherState = {
   running: false,
@@ -45,16 +46,26 @@ export function detectOs(nav: Navigator = navigator): PlatformInfo['os'] {
 const appVersion = (): string =>
   typeof __SD_APP_VERSION__ === 'string' ? __SD_APP_VERSION__ : '0.0.0-dev';
 
-/** Every granted interface that belongs to the same model as `deviceId` — both of a V8's endpoints. */
+/** Every granted interface of `deviceId` — both of a V8's endpoints. */
 async function grantedInterfacesOf(hid: HID, deviceId: string): Promise<HIDDevice[]> {
   const desc = deviceManager.getDescriptor(deviceId);
   if (!desc) return [];
-  // By the model the VID/PID resolves to, not `desc.model`: a board the
-  // firmware's model id moved to a better descriptor (resolveModelId) still
-  // enumerates under its VID/PID's model.
-  const model = resolveDescriptor(desc.vid, desc.pid)?.model;
-  return (await hid.getDevices()).filter(
-    (d) => resolveDescriptor(d.vendorId, d.productId)?.model === model,
+  const granted = await hid.getDevices();
+  // A receiver and a cable that are one card (the manager's `serialless`):
+  // everything of the family.
+  if (spansEndpoints(desc)) {
+    const family = resolveDescriptor(desc.vid, desc.pid)?.model;
+    return granted.filter((d) => resolveDescriptor(d.vendorId, d.productId)?.model === family);
+  }
+  // Any other device is only itself: its family is every keyboard of the
+  // platform, and forgetting one forgot them all. WebHID does not say which
+  // interfaces are one device's, so those of the same name go together.
+  const own = deviceAt(granted, deviceManager.getPath(deviceId) ?? '');
+  return granted.filter(
+    (d) =>
+      d.vendorId === own?.vendorId &&
+      d.productId === own.productId &&
+      d.productName === own.productName,
   );
 }
 

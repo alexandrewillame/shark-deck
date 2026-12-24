@@ -343,7 +343,7 @@ describe('the device report tool', () => {
     );
     expect(recordingCs.match(/softwarePid = candidatePid/g)).toHaveLength(1);
     expect(confirm).toContain(
-      'if (!AskIsSoftware(candidatePid, candidateName, candidateTitle)) { candidatePid = 0; return false; }',
+      'if (!AskIsSoftware(candidatePid, candidateOnly, candidateName, candidateTitle)) { candidatePid = 0; return false; }',
     );
     expect(confirm.indexOf('AskIsSoftware(')).toBeLessThan(
       confirm.indexOf('softwarePid = candidatePid'),
@@ -353,7 +353,7 @@ describe('the device report tool', () => {
       recordingCs.indexOf('bool AskIsSoftware('),
       recordingCs.indexOf('void Repick()'),
     );
-    expect(ask).toContain('SdShot.Snapshot(pid)');
+    expect(ask).toContain('SdShot.Snapshot(pid, only)');
     expect(ask).not.toMatch(/\.Save\(|WriteAllBytes/);
     // Another window takes over only once it is confirmed: until then the
     // pictures go on as they were, and no stray window becomes a candidate.
@@ -364,6 +364,25 @@ describe('the device report tool', () => {
     expect(repick).not.toContain('softwarePid = 0');
     expect(repick).toContain(
       'picking = softwarePid == 0 && index < steps.Count && Has(steps[index], "window");',
+    );
+  });
+
+  // A web driver is one window of a browser, whose others — every site open in
+  // it — belong to the same program. "A picture of this window, and of nothing
+  // else" is what the owner said yes to.
+  it('pictures one window of a browser, not all of them', () => {
+    const only = /static IntPtr OnlyWindow\(IntPtr h\) \{([\s\S]*?)\r\n {4}\}/.exec(csharp)![1]!;
+    for (const browser of ['"Chrome_WidgetWin"', '"MozillaWindowClass"'])
+      expect(only).toContain(browser);
+    expect(csharp).toContain('if (only != IntPtr.Zero && OwnerOf(h) != only) return true;');
+    // The window goes with the program everywhere: picked, asked about, pictured.
+    expect(csharp.match(/WindowsOf\(pid, only\)/g)).toHaveLength(2);
+    expect(recordingCs).toContain('IntPtr only = SdShot.OnlyWindow(fg);');
+    expect(recordingCs).toContain('softwarePid = candidatePid; softwareOnly = candidateOnly;');
+    expect(recordingCs).toContain('SdShot.Capture(softwarePid, softwareOnly, shotsDir,');
+    // "Wrong window?" reaches another window of the same browser.
+    expect(recordingCs).toContain(
+      '(candidatePid != softwarePid || candidateOnly != softwareOnly)) ConfirmCandidate();',
     );
   });
 
@@ -420,8 +439,24 @@ describe('the device report tool', () => {
     const main = text.slice(text.indexOf('# ---- Main'));
     const carried = main.indexOf("if ($recording -eq 'started' -or $recording -eq 'restart') {");
     expect(carried).toBeGreaterThan(-1);
-    expect(main.match(/SaveText \$file /g)).toHaveLength(1);
-    expect(main.indexOf('SaveText $file ')).toBeGreaterThan(carried);
+    expect(main.match(/SaveReportAlone \$report /g)).toHaveLength(1);
+    expect(main.indexOf('SaveReportAlone $report ')).toBeGreaterThan(carried);
+  });
+
+  it('saves the report on its own when the recording it was to travel in gives up', () => {
+    // Every way out of the recording window before there is a recording, but one:
+    // a restart, after which it carries on with the report it kept.
+    const rec = fn('RecordingPhase');
+    const before = rec.slice(0, rec.indexOf('Recording stopped.'));
+    const ways = [...before.matchAll(/^.*\breturn\b.*$/gm)].map((m) => m[0].trim());
+    expect(ways.length).toBeGreaterThan(5);
+    const saved = before.match(/GiveUp \$state(;|\r\n)\s*return/g)!;
+    expect(ways.length - saved.length).toBe(1);
+    expect(before).toMatch(/RestartForUsbPcap\r\n[^\n]*\r\n\s*return/);
+    expect(fn('GiveUp')).toContain(
+      'SaveReportAlone $state.report $state.readable $state.reportFile',
+    );
+    expect(fn('ResumeRecording')).toContain("-ne 'started') { SaveReportAlone ");
   });
 
   it('keeps what is typed and the serial number out of a recording', () => {

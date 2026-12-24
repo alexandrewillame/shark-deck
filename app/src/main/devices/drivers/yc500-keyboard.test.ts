@@ -26,9 +26,17 @@ class FakeYc500 {
   sleep = [300, 600, 1800, 3600]; // light BT, light 2.4G, deep BT, deep 2.4G
   led = [4, 3, 4, 0x07, 0xff, 0x00, 0x00]; // wave, fixed red
   sled = [1, 2, 4, 0x07, 0x00, 0xff, 0x00];
-  /** 128 slots x 4 bytes per layer */
-  base = new Array(512).fill(0);
-  fn = new Array(512).fill(0);
+  /** 128 slots x 4 bytes per layer, each profile's own by its byte: `base` and `fn` are profile 1's. */
+  private readonly layers = new Map<string, number[]>();
+  layer(name: 'base' | 'fn', profileByte: number): number[] {
+    const id = `${name} ${profileByte}`;
+    if (!this.layers.has(id)) this.layers.set(id, new Array(512).fill(0));
+    return this.layers.get(id)!;
+  }
+  base = this.layer('base', 0);
+  fn = this.layer('fn', 0);
+  /** Opcodes it gives no answer to. */
+  mute = new Set<number>();
   revision = 0x0814;
   sent: number[][] = [];
   private pending: number[] | null = null;
@@ -64,7 +72,7 @@ class FakeYc500 {
         break;
       case YC_CMD.SET_KEY:
       case YC_CMD.SET_FN_KEY: {
-        const layer = cmd === YC_CMD.SET_KEY ? this.base : this.fn;
+        const layer = this.layer(cmd === YC_CMD.SET_KEY ? 'base' : 'fn', a(0));
         layer.splice(a(1) * 4, 4, ...tail(4));
         break;
       }
@@ -78,11 +86,12 @@ class FakeYc500 {
     this.pending = null;
     if (!q) return null;
     const cmd = q[1]!;
+    if (this.mute.has(cmd)) return null;
     const reply = (data: number[]) =>
       Buffer.from([0x00, cmd, ...data, ...new Array(64).fill(0)]).subarray(0, 65);
-    const page = (layer: number[]) => {
+    const page = (name: 'base' | 'fn') => {
       const p = q[3]!;
-      return Buffer.from([0x00, ...layer.slice(p * 64, p * 64 + 64)]);
+      return Buffer.from([0x00, ...this.layer(name, q[2]!).slice(p * 64, p * 64 + 64)]);
     };
     switch (cmd) {
       case YC_CMD.GET_REVISION:
@@ -98,9 +107,9 @@ class FakeYc500 {
       case YC_CMD.GET_SLEDPARAM:
         return reply(this.sled);
       case YC_CMD.GET_KEYMATRIX:
-        return page(this.base);
+        return page('base');
       case YC_CMD.GET_FN:
-        return page(this.fn);
+        return page('fn');
       default:
         return null;
     }
@@ -182,9 +191,8 @@ describe('Yc500Keyboard', () => {
     const { drv } = driverFor(X86);
     expect((await drv.getFirmware()).device).toBe('v8.14');
     expect(await drv.readDebounce()).toBe(5);
-    const p = await drv.readPower();
-    expect(p.sleepTimerSec).toBe(600); // the 2.4 GHz value
-    expect(p.deepSleepSec).toBe(3600);
+    // the 2.4 GHz values
+    expect(await drv.readPower()).toEqual({ sleepTimerSec: 600, deepSleepSec: 3600, never: false });
     const [l] = await drv.readLighting();
     // wave, fixed red; speed wire 3 of 5..1 -> step 2 of 0..4 -> 50 %
     expect(l).toMatchObject({ enabled: true, color: [255, 0, 0], speed: 50, brightness: 100 });
@@ -261,5 +269,49 @@ describe('Yc500Keyboard', () => {
     board.base.splice(36, 4, 0, 0, 0x1e, 0); // the owner remaps A
     expect((await drv.restoreFromBackup(blocks)).ok).toBe(true);
     expect(board.base.slice(36, 40)).toEqual([0, 0, 0x04, 0]);
+  });
+
+  // It kept the keys of the profile the board was on alone, and put back only
+  // the plain ones, all of them, one at a time.
+  it('puts back what differs, on the profile it is of, whatever the key does', async () => {
+    const { drv, board } = driverFor(X86);
+    const MUTE = [3, 0, 0xe2, 0];
+    board.layer('base', 1).splice(36, 4, ...MUTE); // A mutes on profile 2
+    const blocks = await drv.backup();
+    board.layer('base', 1).splice(36, 4, 0, 0, 0x04, 0);
+    board.layer('fn', 1).splice(36, 4, ...MUTE);
+    board.sent.length = 0;
+    expect((await drv.restoreFromBackup(blocks)).ok).toBe(true);
+    expect(board.layer('base', 1).slice(36, 40)).toEqual(MUTE);
+    expect(board.layer('fn', 1).slice(36, 40)).toEqual([0, 0, 0, 0]);
+    const keys = board.sent.filter((f) => f[1] === YC_CMD.SET_KEY || f[1] === YC_CMD.SET_FN_KEY);
+    expect(keys.map((f) => f.slice(1, 4))).toEqual([
+      [YC_CMD.SET_KEY, 1, 9],
+      [YC_CMD.SET_FN_KEY, 1, 9],
+    ]);
+  });
+
+  it('takes an older backup, of one profile, to the profile it is on', async () => {
+    const { drv, board } = driverFor(X86);
+    board.profileByte = 1;
+    const A = { slot: 9, kind: 'key', code: '05', raw: [0, 0, 5, 0] };
+    await drv.restoreFromBackup({ schema: '1', keymatrix_base: JSON.stringify({ 9: A }) });
+    expect(board.layer('base', 1).slice(36, 40)).toEqual([0, 0, 5, 0]);
+    expect(board.base.slice(36, 40)).toEqual([0, 0, 4, 0]);
+  });
+
+  it('writes no key while the board does not say which profile it is on', async () => {
+    const { drv, board } = driverFor(X86);
+    board.mute.add(YC_CMD.GET_PROFILE);
+    expect((await drv.setKeyRemap('base', 9, '05')).ok).toBe(false);
+    expect(await drv.readKeyBindings('base')).toBeNull();
+    expect(board.sent.some((f) => f[1] === YC_CMD.SET_KEY)).toBe(false);
+  });
+
+  it('has no sleep timer to show, nor to keep in a backup, when it gave none', async () => {
+    const { drv, board } = driverFor(X86);
+    board.mute.add(YC_CMD.GET_SLEEPTIME);
+    expect(await drv.readPower()).toBeNull();
+    expect(await drv.backup()).not.toHaveProperty('power');
   });
 });

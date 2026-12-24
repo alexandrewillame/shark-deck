@@ -127,9 +127,12 @@ export function shortcutKey(e: { key: string; code: string }): string {
 
 /**
  * Ctrl+W closes the active tab (a no-op on Home, which the store already
- * refuses to close), Ctrl+Tab / Ctrl+Shift+Tab cycle the tabs, Ctrl+T opens
- * Home — mirrors what "new tab" does in a browser, since Home is this app's
- * closest equivalent.
+ * refuses to close), Ctrl+Shift+T brings back the one closed last, Ctrl+Tab /
+ * Ctrl+Shift+Tab cycle the tabs, Ctrl+T opens Home — mirrors what "new tab"
+ * does in a browser, since Home is this app's closest equivalent.
+ *
+ * In the browser edition they are the browser's own while it runs in a tab,
+ * and come here once it is installed as an app.
  *
  * The cycle treats Home as the seam of the ring — `[Home, ...visible tabs]`
  * — rather than excluding it outright: Ctrl+Tab from the last open tab and
@@ -137,7 +140,7 @@ export function shortcutKey(e: { key: string; code: string }): string {
  * either end of a browser's tab strip loops back round. Cycling away from
  * Home itself is unaffected (forward -> first tab, backward -> last tab).
  *
- * All three call `preventDefault()`: Electron's default application menu
+ * All of them call `preventDefault()`: Electron's default application menu
  * binds Ctrl+W to close-window, and this app is frameless with no OS-level
  * way to close a tab if that fires instead of this handler.
  *
@@ -166,7 +169,7 @@ export function useTabShortcuts(options?: {
       // command key.
       if (!(key === 'tab' ? e.ctrlKey : isCommandKey(e))) return;
 
-      const { tabs, activeTabId, closeTab, openTab } = useStore.getState();
+      const { tabs, activeTabId, closeTab, openTab, reopenTab } = useStore.getState();
 
       if (key === 'w') {
         // ⌘W with no tab to close is a Mac's "close the window": left to the
@@ -176,7 +179,8 @@ export function useTabShortcuts(options?: {
         (closeRef.current ?? closeTab)(activeTabId);
       } else if (key === 't') {
         e.preventDefault();
-        openTab({ name: 'devices' });
+        if (e.shiftKey) reopenTab();
+        else openTab({ name: 'devices' });
       } else if (key === 'tab') {
         e.preventDefault();
         const visible = tabs.filter((t) => t.id !== HOME_TAB.id);

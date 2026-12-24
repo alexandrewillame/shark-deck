@@ -77,6 +77,11 @@ describe('loadThroughCache', () => {
 });
 
 describe('staleness', () => {
+  it('has a value only just sent checked by whoever shows it next', () => {
+    putDeviceCache(K('sensor'), { lod: 2 }, true);
+    expect(peekDeviceCache(K('sensor'))).toMatchObject({ value: { lod: 2 }, stale: true });
+  });
+
   it('marks a just-written entry fresh and an old one stale', () => {
     vi.useFakeTimers();
     try {
@@ -113,5 +118,16 @@ describe('dropDeviceCache', () => {
     resolve(1);
     await first;
     expect(await second).toBe(2);
+    // The one from before the switch answered last, and was kept.
+    expect(peekDeviceCache(deviceCacheKey('a', 'dpiStages')).value).toBe(2);
+  });
+
+  it('keeps nothing of a read dropped on its way', async () => {
+    let resolve!: (v: number) => void;
+    const read = loadThroughCache(K('sensor'), () => new Promise<number>((r) => (resolve = r)));
+    dropDeviceCache('dev-1');
+    resolve(1);
+    await read;
+    expect(peekDeviceCache(K('sensor')).hit).toBe(false);
   });
 });

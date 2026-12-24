@@ -14,6 +14,7 @@ import {
 import type { MessageKey, TFunc } from '@shared/i18n';
 import { useAnchoredPosition, type AvoidRect } from './usePortalPosition';
 import { Icon } from './icons';
+import { NumberField } from './NumberField';
 import { Tooltip } from './common';
 import { useT } from '../state/i18n';
 
@@ -232,15 +233,14 @@ export function ColorPickerField({
                 {(['r', 'g', 'b'] as const).map((ch, i) => (
                   <label key={ch} className="cpf-chan">
                     <span aria-hidden="true">{ch.toUpperCase()}</span>
-                    <input
-                      type="number"
+                    <NumberField
                       min={0}
                       max={255}
-                      value={hexToRgb(value)[i]}
+                      value={hexToRgb(value)[i]!}
                       aria-label={t(`light.colour.${ch}` as MessageKey)}
-                      onChange={(e) => {
+                      onInput={(n) => {
                         const next = hexToRgb(value);
-                        next[i] = Math.max(0, Math.min(255, Number(e.target.value) || 0));
+                        next[i] = Math.round(n);
                         emit(next);
                       }}
                     />

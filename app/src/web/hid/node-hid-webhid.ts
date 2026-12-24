@@ -58,6 +58,12 @@ export const IMPLEMENTED = {
 
 export const PATH_PREFIX = 'webhid:';
 
+/** The device a path of `devicesAsync` names, among those `getDevices()` lists. */
+export function deviceAt(devices: HIDDevice[], path: string): HIDDevice | undefined {
+  const [vidPid, index] = /^webhid:(\w{4}:\w{4}):(\d+):/.exec(path)?.slice(1) ?? [];
+  return devices.filter((d) => vidPidOf(d) === vidPid)[Number(index)];
+}
+
 /** How many unread input reports a handle keeps, oldest dropped first —
  *  the order of magnitude of the Windows HID class driver's ring buffer. */
 const MAX_QUEUED_REPORTS = 64;
@@ -65,6 +71,7 @@ const MAX_QUEUED_REPORTS = 64;
 type ReportKind = 'inputReports' | 'outputReports' | 'featureReports';
 
 const hex4 = (n: number): string => n.toString(16).padStart(4, '0');
+const vidPidOf = (d: HIDDevice): string => `${hex4(d.vendorId)}:${hex4(d.productId)}`;
 
 function* walk(collection: HIDCollectionInfo): Generator<HIDCollectionInfo> {
   yield collection;
@@ -302,7 +309,7 @@ export function createNodeHidShim(getHid: () => HID | undefined) {
     const seen = new Map<string, number>();
     const out: WebHidDeviceInfo[] = [];
     for (const device of devices) {
-      const vidPid = `${hex4(device.vendorId)}:${hex4(device.productId)}`;
+      const vidPid = vidPidOf(device);
       const index = seen.get(vidPid) ?? 0;
       seen.set(vidPid, index + 1);
       device.collections.forEach((collection, ci) => {

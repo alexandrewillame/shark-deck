@@ -45,7 +45,7 @@ const READS_BY_CAPABILITY: Partial<Record<Capability, (d: VirtualDriver) => Prom
   receiverLed: (d) => d.readReceiverLed(),
   dpiIndicatorLed: (d) => d.readDpiLed(),
   keyRemap: (d) => d.readKeyBindings('base'),
-  fnLayer: (d) => d.readFnLayer(),
+  fnLayer: (d) => d.readKeyBindings('fn'),
   macros: (d) => d.readMacros(),
   debounce: (d) => d.readDebounce(),
   keyboardOptions: (d) => d.readKeyboardOptions(),
@@ -302,6 +302,50 @@ describe('VirtualDriver', () => {
       });
     });
   }
+});
+
+/**
+ * A mouse with a macro for each button (`MacroLimits.perButton`), as its
+ * driver has them: a macro put on a button is what the button plays, and taken
+ * off it gives the button its own click back.
+ */
+describe('a simulated mouse with a macro for each button', () => {
+  const x8 = virtualDescriptors().find((d) => d.model === 'attack-shark-x8-pro')!;
+  const macro = (name: string) => ({ id: `lib-${name}`, name, repeatCount: 1, steps: [] });
+  const listed = async (drv: VirtualDriver) => (await drv.readMacros()).map((m) => [m.id, m.name]);
+
+  it('puts a macro on its button, and gives the button back when it goes', async () => {
+    const drv = driverFor(x8);
+    const factory = (await drv.readButtons())![3];
+    expect(factory).toMatchObject({ actionKey: 'button', param: 0x1000 });
+    for (const m of await drv.readMacros()) await drv.deleteMacro(m.id);
+
+    expect((await drv.saveMacro(macro('A'), 3)).verified).toBe('match');
+    expect((await drv.saveMacro(macro('B'), 4)).verified).toBe('match');
+    expect(await listed(drv)).toEqual([
+      ['onboard-3', 'A'],
+      ['onboard-4', 'B'],
+    ]);
+    expect((await drv.readButtons())![3]).toMatchObject({ actionKey: 'macro', macroSlot: 3 });
+    await drv.saveMacro(macro('C'), 3);
+    expect(await listed(drv)).toEqual([
+      ['onboard-3', 'C'],
+      ['onboard-4', 'B'],
+    ]);
+
+    await drv.deleteMacro('onboard-3');
+    expect((await drv.readButtons())![3]).toEqual(factory);
+    expect(await listed(drv)).toEqual([['onboard-4', 'B']]);
+    // Another action on the button, and its macro is no longer listed.
+    await drv.setButtonMapping(4, factory!);
+    expect(await listed(drv)).toEqual([]);
+  });
+
+  it('refuses the left button, and none', async () => {
+    const drv = driverFor(x8);
+    expect((await drv.saveMacro(macro('A'), 0)).ok).toBe(false);
+    expect((await drv.saveMacro(macro('A'))).ok).toBe(false);
+  });
 });
 
 /**

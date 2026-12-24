@@ -4,6 +4,8 @@ import type { Macro, MacroStep } from '@shared/types/macros';
 import { asKeyboardStores } from '@shared/keyboard-macro';
 import { liveDevice, settle } from '../../../../test/lib/simDevice';
 import { sdMock } from '../../../../test/lib/sdStub';
+import { ATTACK_SHARK_V8 } from '../../../main/devices/catalog';
+import { bekenReceiverDescriptor } from '../../../main/devices/catalog/beken-mice';
 import { KEYBOARDS_BY_ID } from '../../../main/devices/catalog/keyboards';
 import { clearDeviceCache } from '../../state/deviceCache';
 import { MacroEditor } from './MacroEditor';
@@ -38,8 +40,8 @@ const ON_BOARD: Macro[] = [
   { id: 'onboard-1', name: 'Macro 2', repeatCount: 1, steps: asKeyboardStores(HELLO.steps) },
 ];
 
-async function open() {
-  render(<MacroEditor device={liveDevice(r98, 'kb')} />);
+async function open(d = r98, id = 'kb') {
+  render(<MacroEditor device={liveDevice(d, id)} />);
   await settle();
 }
 
@@ -125,5 +127,100 @@ describe('MacroEditor on a keyboard', () => {
     expect(saved.id).toBe('lib-hello');
     expect(saved.steps.filter((x) => x.type === 'delay').map((x) => x.ms)).toContain(50);
     expect((document.querySelector('input.macro-name') as HTMLInputElement).value).toBe('Other');
+  });
+});
+
+/** A mouse that keeps one macro for each button (MacroLimits.perButton): the X11 SE. */
+describe('MacroEditor on a Hub mouse', () => {
+  beforeEach(() => {
+    clearDeviceCache();
+    sdMock.readMacros!.mockResolvedValue([]);
+    sdMock.readButtons!.mockResolvedValue({});
+    sdMock.listMacroLibrary!.mockResolvedValue([HELLO]);
+    sdMock.pushMacroToDevice!.mockResolvedValue({ ok: true, verified: 'match' });
+    sdMock.saveMacroLibraryEntry!.mockResolvedValue([]);
+  });
+
+  // Past 250, a button's repeat byte means "until released" and the like.
+  it('repeats a macro 250 times at most', async () => {
+    await open(ATTACK_SHARK_V8, 'v8');
+    const repeat = screen.getByLabelText<HTMLInputElement>(/^Repeat/);
+    fireEvent.change(repeat, { target: { value: '255' } });
+    fireEvent.blur(repeat);
+    expect(repeat.value).toBe('250');
+    fireEvent.click(screen.getByText('Save'));
+    await settle();
+    expect(sdMock.saveMacroLibraryEntry).toHaveBeenLastCalledWith(
+      expect.objectContaining({ repeatCount: 250 }),
+    );
+  });
+
+  it('reads the buttons again after a push: one that plays the slot runs it as often as it says', async () => {
+    await open(ATTACK_SHARK_V8, 'v8');
+    expect(sdMock.readButtons).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Push to device'));
+    await settle();
+    expect(sdMock.pushMacroToDevice).toHaveBeenCalledWith('v8', 'lib-hello', 0);
+    expect(sdMock.readButtons).toHaveBeenCalledWith('v8');
+  });
+});
+
+describe('MacroEditor on a mouse with a macro for each button', () => {
+  const x11se = bekenReceiverDescriptor(0x07);
+  const OTHER: Macro = { ...HELLO, id: 'lib-other', name: 'Other' };
+  /** What button i plays, as the driver lists it. */
+  const on = (i: number, m: Macro): Macro => ({ ...m, id: `onboard-${i}` });
+  const pushTo = () => screen.getByLabelText('Push to') as HTMLSelectElement;
+  const options = () => [...pushTo().options].map((o) => [o.value, o.textContent]);
+
+  beforeEach(() => {
+    clearDeviceCache();
+    sdMock.listMacroLibrary!.mockResolvedValue([HELLO, OTHER]);
+    sdMock.readMacros!.mockResolvedValue([]);
+    sdMock.readButtons!.mockResolvedValue({});
+    sdMock.pushMacroToDevice!.mockResolvedValue({ ok: true, verified: 'match' });
+    sdMock.deleteMacro!.mockResolvedValue({ ok: true, verified: 'match' });
+  });
+
+  it('pushes to a button by name, a side button first, the left one never offered', async () => {
+    await open(x11se, 'm');
+    expect(options()).toEqual([
+      ['1', 'Right click'],
+      ['2', 'Wheel click'],
+      ['3', 'Forward'],
+      ['4', 'Backward'],
+    ]);
+    expect(pushTo().value).toBe('3');
+    sdMock.readMacros!.mockResolvedValue([on(3, HELLO)]);
+    fireEvent.click(screen.getByText('Push to device'));
+    await settle();
+    expect(sdMock.pushMacroToDevice).toHaveBeenCalledWith('m', 'lib-hello', 3);
+    // It plays it now, and the Buttons tab is told so.
+    expect(options()[2]).toEqual(['3', 'Forward · Hello']);
+    expect(sdMock.readButtons).toHaveBeenCalledWith('m');
+  });
+
+  it('offers a second macro another button, and the one it is on once it is on one', async () => {
+    sdMock.readMacros!.mockResolvedValue([on(3, HELLO), on(4, OTHER)]);
+    sdMock.listMacroLibrary!.mockResolvedValue([{ ...HELLO, id: 'lib-new', name: 'New' }, OTHER]);
+    await open(x11se, 'm');
+    // Both side buttons play one: the first free button left.
+    expect(pushTo().value).toBe('1');
+    fireEvent.click(screen.getByText('Other'));
+    await settle();
+    expect(pushTo().value).toBe('4');
+  });
+
+  it('takes a macro off its button after asking, naming both', async () => {
+    sdMock.readMacros!.mockResolvedValue([on(4, OTHER)]);
+    await open(x11se, 'm');
+    expect(document.querySelector('.macro-lib-device .nm')!.textContent).toBe('Backward · Other');
+    fireEvent.click(screen.getByLabelText('Delete from the device'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Delete Other from the device?')).toBeTruthy();
+    expect(within(dialog).getByText('“Backward” goes back to its factory action.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('Delete'));
+    await settle();
+    expect(sdMock.deleteMacro).toHaveBeenCalledWith('m', 'onboard-4');
   });
 });

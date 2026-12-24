@@ -20,6 +20,11 @@ vi.mock('../state/host', () => ({
 
 import { DESKTOP_DOWNLOAD_URL } from '@shared/links';
 import { sdMock } from '../../../test/lib/sdStub';
+import { CATALOG } from '../../main/devices/catalog';
+import { bekenMouseRoster } from '../../main/devices/catalog/beken-mice';
+import { hubMouseRoster } from '../../main/devices/catalog/hub-mice';
+import { jxcMouseRoster } from '../../main/devices/catalog/jxc-mice';
+import { hidRequestFilters } from '../../main/devices/registry';
 import { useStore } from '../state/store';
 import { LINUX_ACCESS_COMMANDS, Welcome } from './Welcome';
 
@@ -42,6 +47,21 @@ describe('Welcome, browser edition', () => {
     expect(screen.queryByText(/Scanning for USB HID devices/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Connect a device/ }));
     expect(sdMock.requestDeviceAccess).toHaveBeenCalledTimes(1);
+  });
+
+  // They are missing from the browser's own list, which says nothing of them.
+  it('names the mice only the desktop app drives', () => {
+    const offered = new Set(hidRequestFilters().map((f) => f.vendorId));
+    const driven = [...CATALOG, ...hubMouseRoster(), ...jxcMouseRoster(), ...bekenMouseRoster()];
+    const left = new Set(
+      driven
+        .filter((d) => !offered.has(d.vid))
+        .map((d) => d.displayName.replace('Attack Shark ', '')),
+    );
+    render(<Welcome />);
+    const note = screen.getByText(/These mice need the desktop app/).textContent!;
+    const named = note.slice(note.indexOf(':') + 1, -1).split(',');
+    expect(named.map((n) => n.trim().replace('\u00a0', ' ')).sort()).toEqual([...left].sort());
   });
 
   it('says so when the browser could not show its list', async () => {

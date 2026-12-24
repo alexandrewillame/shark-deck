@@ -19,7 +19,8 @@ import {
   useReadFailureRegistry,
 } from '../tabs/common';
 import { useT } from '../state/i18n';
-import { useStore } from '../state/store';
+import { sectionKey, useStore } from '../state/store';
+import { usePaneView } from '../state/paneView';
 import { confirmLeave } from '../state/leaveGuard';
 
 import { sd } from '../state/bridge';
@@ -50,7 +51,7 @@ const RAIL_CHROME_PX = 18 + 10 + 24 + 12 + 1 + 6;
 export function DeviceConfig({ device }: { device: LiveDevice }) {
   const t = useT();
   const tabs = useMemo(() => configTabs(device), [device]);
-  const [active, setActive] = useState(tabs[0]?.id ?? '');
+  const [active, setActive] = usePaneView(sectionKey(device.id), tabs[0]?.id ?? '');
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const artFlightId = useStore((s) => s.artFlight?.deviceId ?? null);

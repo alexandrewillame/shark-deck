@@ -5,9 +5,12 @@ import type { Macro } from '@shared/types/macros';
 import { macroSlotOf } from '@shared/keyboard-macro';
 import { ConfirmDialog, InfoDot, ModalFrame, Select, Tooltip } from '../common';
 import { Icon } from '../icons';
+import { NumberField } from '../NumberField';
 import { useStuckHead } from '../stickyHead';
+import type { MessageKey } from '@shared/i18n';
 import { useT } from '../../state/i18n';
 import { useStore } from '../../state/store';
+import { deviceCacheKey, loadThroughCache } from '../../state/deviceCache';
 import { usePendingChange } from '../../state/leaveGuard';
 import { sd, useDeviceData, useWrite } from '../../tabs/common';
 import { MacroLibraryList } from './MacroLibraryList';
@@ -27,6 +30,9 @@ import {
 
 /** Name cap when the device has no name field of its own to constrain it. */
 const FALLBACK_NAME_MAX = 30;
+
+/** The first button after left, right and middle (`DeviceUi.buttonMap`). */
+const FIRST_SIDE_BUTTON = 3;
 
 interface Draft {
   /** null while editing a macro that has never been saved */
@@ -212,7 +218,7 @@ export function MacroEditor({
     const macro: Macro = {
       id: draft.id ?? crypto.randomUUID(),
       name,
-      repeatCount: Math.max(1, Math.min(255, draft.repeatCount)),
+      repeatCount: draft.repeatCount,
       steps: fromGroups(draft.groups),
     };
     await sd.saveMacroLibraryEntry(macro);
@@ -282,15 +288,26 @@ export function MacroEditor({
   };
 
   /**
-   * Where Push writes, on a device with numbered slots (a keyboard's 64, a
-   * V8's 16): the slots in use, then the first empty one. It starts on the
-   * slot already holding this macro — a keyboard's by what it holds (it keeps
-   * no names), a mouse's by name — else on the first empty one, else the first.
+   * Where Push writes. On a device with numbered slots (a keyboard's 64, a
+   * V8's 16): the slots in use, then the first empty one. On a mouse with a
+   * macro for each button (MacroLimits.perButton): the buttons. It starts on
+   * the slot already holding this macro — a keyboard's by what it holds (it
+   * keeps no names), a mouse's by name — else on the first empty one, a side
+   * button's before those of the right and middle clicks, else the first.
    */
-  const slotCount = limits?.slots ?? 1;
+  const slotCount = limits?.slots ?? 0;
   const keyboard = limits?.inlineWaitMs !== undefined;
+  const buttons = useMemo(
+    () => (limits?.perButton ? (device.ui.buttonMap ?? []).filter((b) => !b.locked) : null),
+    [limits, device.ui.buttonMap],
+  );
   const slotChoices = useMemo(() => {
-    if (slotCount <= 1) return [];
+    if (buttons) {
+      return buttons.map((b) => ({
+        slot: b.index,
+        m: onDevice.find((m) => macroSlotOf(m.id) === b.index) ?? null,
+      }));
+    }
     const used = onDevice
       .map((m) => ({ m, slot: macroSlotOf(m.id) }))
       .filter((x): x is { m: Macro; slot: number } => x.slot !== null)
@@ -302,7 +319,7 @@ export function MacroEditor({
       ...used.map(({ m, slot }) => ({ slot, m })),
       ...(free >= 0 ? [{ slot: free, m: null as Macro | null }] : []),
     ];
-  }, [onDevice, slotCount]);
+  }, [onDevice, slotCount, buttons]);
   const heldByLib = (lib: Macro, dev: Macro) => holdsMacro(dev, lib, keyboard);
   const heldBy = (m: Macro) =>
     holdsMacro(
@@ -310,42 +327,62 @@ export function MacroEditor({
       { name: draft.name, repeatCount: draft.repeatCount, steps: fromGroups(draft.groups) },
       keyboard,
     );
+  const free = slotChoices.filter((c) => !c.m);
   const defaultSlot =
     slotChoices.find((c) => c.m && heldBy(c.m))?.slot ??
-    slotChoices.find((c) => !c.m)?.slot ??
+    (buttons && free.find((c) => c.slot >= FIRST_SIDE_BUTTON))?.slot ??
+    free[0]?.slot ??
     slotChoices[0]?.slot ??
     0;
   const [pushSlot, setPushSlot] = useState<number | null>(null);
   // A new macro, or the device's macros changing, starts the choice afresh.
   useEffect(() => setPushSlot(null), [draft.id, onDevice]);
   const targetSlot = pushSlot ?? defaultSlot;
-  const slotLabel = (slot: number) => t('keyfn.macroN', { n: String(slot + 1) });
+  /** A slot's name: the button's, else "Macro 3". */
+  const slotLabel = (slot: number): string => {
+    const b = buttons?.find((x) => x.index === slot);
+    if (b) return b.labelKey ? t(b.labelKey as MessageKey) : b.label;
+    return t('keyfn.macroN', { n: String(slot + 1) });
+  };
+  /** What a slot holds, by its library name where it has one (a keyboard keeps none). */
+  const heldName = (m: Macro): string =>
+    keyboard ? (library.find((x) => heldByLib(x, m))?.name ?? t('macro.slot.used')) : m.name;
+  const choiceLabel = ({ slot, m }: { slot: number; m: Macro | null }): string => {
+    if (m) return `${slotLabel(slot)} · ${heldName(m)}`;
+    // A button with no macro is not empty: it does something else.
+    return buttons ? slotLabel(slot) : `${slotLabel(slot)} · ${t('macro.slot.empty')}`;
+  };
+
+  /** After a macro went on or off the device: read again, with a mouse's buttons, which play it. */
+  const reread = () => {
+    reloadDevice();
+    if (keyboard) return;
+    const key = deviceCacheKey(device.id, 'buttons');
+    void loadThroughCache(key, () => sd.readButtons(device.id)).catch(() => undefined);
+  };
 
   const push = async () => {
     if (!draft.id) return;
+    const slot = targetSlot;
     setPushBusy(true);
     try {
-      const slot = slotCount > 1 ? targetSlot : undefined;
       const r = await run(draft.name, () => sd.pushMacroToDevice(device.id, draft.id!, slot));
-      if (r?.ok !== false)
-        toast(
-          'info',
-          slot === undefined
-            ? t('macro.pushed', { name: draft.name })
-            : t('macro.pushedTo', { name: draft.name, slot: slotLabel(slot) }),
-        );
-      reloadDevice();
+      if (r.ok) toast('info', t('macro.pushedTo', { name: draft.name, slot: slotLabel(slot) }));
+      reread();
     } finally {
       setPushBusy(false);
     }
   };
 
-  /** A macro off the device: its slot emptied, after a confirmation. */
+  /** A macro off the device: its slot emptied, or its button given back its own action, after a confirmation. */
   const [deleting, setDeleting] = useState<Macro | null>(null);
-  const deleteOnDevice = async (m: Macro) => {
+  const slotOf = (m: Macro): string => {
     const slot = macroSlotOf(m.id);
-    await run(slot === null ? m.name : slotLabel(slot), () => sd.deleteMacro(device.id, m.id));
-    reloadDevice();
+    return slot === null ? m.name : slotLabel(slot);
+  };
+  const deleteOnDevice = async (m: Macro) => {
+    await run(slotOf(m), () => sd.deleteMacro(device.id, m.id));
+    reread();
   };
 
   // `rec` itself is a fresh object every render; its actions are not.
@@ -382,9 +419,9 @@ export function MacroEditor({
   // by id out of the library file (main/ipc.ts).
   const canPush = !!draft.id && !dirty && draft.groups.length > 0 && !over;
   const pushTip = canPush
-    ? slotChoices.length
-      ? t('macro.pushToDevice.tip.slot', { slot: slotLabel(targetSlot) })
-      : t('macro.pushToDevice.tip')
+    ? t(buttons ? 'macro.pushToDevice.tip.button' : 'macro.pushToDevice.tip.slot', {
+        slot: slotLabel(targetSlot),
+      })
     : !draft.id || dirty
       ? t('macro.pushToDevice.needSave')
       : over
@@ -401,7 +438,8 @@ export function MacroEditor({
       onSelect={(m) => guard({ kind: 'select', macro: m })}
       onNew={() => guard({ kind: 'new' })}
       onImport={(m) => void importMacro(m)}
-      onDelete={slotCount > 1 ? (m) => setDeleting(m) : undefined}
+      onDelete={setDeleting}
+      slotLabel={slotLabel}
       onRemove={(m) => setConfirmDelete({ id: m.id, name: m.name })}
     />
   );
@@ -477,13 +515,12 @@ export function MacroEditor({
         <div className="macro-foot">
           <label className="macro-repeat">
             <span className="lbl">{t('macro.repeat')}</span>
-            <input
-              type="number"
+            <NumberField
               className="mono"
               min={1}
-              max={255}
+              max={limits?.repeatMax ?? 255}
               value={draft.repeatCount}
-              onChange={(e) => setDraft({ ...draft, repeatCount: Number(e.target.value) || 1 })}
+              onInput={(n) => setDraft((d) => ({ ...d, repeatCount: Math.round(n) }))}
             />
             <span className="hint">{t('macro.repeat.hint')}</span>
           </label>
@@ -494,10 +531,7 @@ export function MacroEditor({
               <Select
                 value={targetSlot}
                 ariaLabel={t('macro.pushTo')}
-                options={slotChoices.map(({ slot, m }) => ({
-                  value: slot,
-                  label: `${slotLabel(slot)} · ${m ? (keyboard ? (library.find((x) => heldByLib(x, m))?.name ?? t('macro.slot.used')) : m.name) : t('macro.slot.empty')}`,
-                }))}
+                options={slotChoices.map((c) => ({ value: c.slot, label: choiceLabel(c) }))}
                 onChange={(v) => setPushSlot(Number(v))}
               />
             </label>
@@ -532,12 +566,13 @@ export function MacroEditor({
       {deleting && (
         <ConfirmDialog
           title={t('macro.deleteOnDevice.title', {
-            name:
-              macroSlotOf(deleting.id) === null
-                ? deleting.name
-                : slotLabel(macroSlotOf(deleting.id)!),
+            name: buttons ? deleting.name : slotOf(deleting),
           })}
-          body={t('macro.deleteOnDevice.body')}
+          body={
+            buttons
+              ? t('macro.deleteOnDevice.body.button', { button: slotOf(deleting) })
+              : t('macro.deleteOnDevice.body')
+          }
           confirmLabel={t('common.delete')}
           onResolve={(ok) => {
             const m = deleting;

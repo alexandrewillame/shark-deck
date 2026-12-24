@@ -114,19 +114,21 @@ describe('live device-state poll', () => {
     await scanOnce(mgr);
     const spy = vi.spyOn(mgr.getDriver(id) as Driver, 'readLiveState');
 
-    mgr.noteWriteStart(id);
+    let written!: () => void;
+    const turn = mgr.takeTurn(id, () => new Promise<void>((done) => (written = done)));
     makeDue(mgr, id);
     await scanOnce(mgr);
     expect(spy).not.toHaveBeenCalled();
 
     // Ending the write starts the quiet window; only past it may polling run.
-    mgr.noteWriteEnd(id);
+    written();
+    await turn;
     makeDue(mgr, id);
     await scanOnce(mgr);
     expect(spy).not.toHaveBeenCalled();
 
-    const e = (mgr as unknown as { writeQuiet: Map<string, { at: number }> }).writeQuiet.get(id)!;
-    e.at = Date.now() - 10_000;
+    const ended = (mgr as unknown as { changedAt: Map<string, number> }).changedAt;
+    ended.set(id, Date.now() - 10_000);
     makeDue(mgr, id);
     await scanOnce(mgr);
     expect(spy).toHaveBeenCalled();
@@ -143,31 +145,30 @@ describe('live device-state poll', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('clearLiveWatches() drops every watch, for a renderer that went away', async () => {
+  it('pageGone() drops every watch', async () => {
     const id = mouseOf(mgr).id;
     mgr.setLiveWatch(id, true);
     await scanOnce(mgr);
-    mgr.clearLiveWatches();
+    mgr.pageGone();
     const spy = vi.spyOn(mgr.getDriver(id) as Driver, 'readLiveState');
     makeDue(mgr, id);
     await scanOnce(mgr);
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('stops asking a driver whose very first answer is null — it has no probe', async () => {
+  it('follows a mouse that was asleep when its screen was opened, once it wakes', async () => {
     const id = mouseOf(mgr).id;
     const spy = vi.spyOn(mgr.getDriver(id) as Driver, 'readLiveState').mockResolvedValue(null);
     mgr.setLiveWatch(id, true);
     await scanOnce(mgr);
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(mouseOf(mgr).activeDpiStage).toBeNull();
+    spy.mockRestore();
     makeDue(mgr, id);
     await scanOnce(mgr);
-    expect(spy).toHaveBeenCalledTimes(1); // latched off, permanently
+    expect(mouseOf(mgr).activeDpiStage).not.toBeNull();
   });
 
   it('keeps asking a driver that answered once and then dozed', async () => {
-    // A later null is a sleeping mouse, not a driver without a probe —
-    // latching on that would silently kill monitoring for the rest of the run.
     const id = mouseOf(mgr).id;
     mgr.setLiveWatch(id, true);
     await scanOnce(mgr); // a real answer first

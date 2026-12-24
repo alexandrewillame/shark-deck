@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { ActuationLayout, KeyGroup } from '@shared/types/keyboard-settings';
 import type { KeyLayoutEntry } from '@shared/types/keys';
 import type { LiveDevice } from '@shared/types/live';
@@ -119,8 +119,9 @@ export function ActuationLayoutsSection({
  * The same component at u=5 is the row thumbnail and at u=14 the hover
  * preview, so the two cannot drift — exactly the arrangement the per-key
  * lighting library uses for its presets (`PresetBoard` in lighting/PerKeyPane).
+ * Memoised: the tab around it renders with every sample of a key's travel.
  */
-function LayoutBoard({
+const LayoutBoard = memo(function LayoutBoard({
   layout,
   groups,
   u,
@@ -144,4 +145,4 @@ function LayoutBoard({
       />
     </span>
   );
-}
+});

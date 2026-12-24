@@ -19,19 +19,6 @@ export const fr: Partial<Messages> = {
   'tray.autoSwitchOff': 'Bascule auto : désactivée',
   'tray.autoSwitchPaused': 'Bascule auto : en pause (menu d’appareil à l’écran)',
 
-  'prov.verified': 'vérifié',
-  'prov.ported': 'porté',
-  'prov.inferred': 'déduit',
-  'prov.verified.tip':
-    'Confirmé face au trafic USB capturé depuis le logiciel du fabricant. Fiable.',
-  'prov.ported.tip':
-    'Les numéros de commande et la structure des trames proviennent de l’application du fabricant. Les octets sont quasi certains, mais la somme de contrôle n’est pas confirmée indépendamment — chaque écriture est sauvegardée puis relue.',
-  'prov.inferred.tip':
-    'Reconstruction raisonnée d’un protocole non confirmé. Une sauvegarde complète est faite avant la première écriture et chaque changement est relu.',
-  'prov.verified.caption': 'protocole vérifié',
-  'prov.ported.caption': 'porté, non confirmé',
-  'prov.inferred.caption': 'au mieux',
-
   'welcome.title': 'Connectez votre périphérique Attack Shark',
   'welcome.body':
     'Branchez votre récepteur USB Attack Shark ou votre périphérique filaire. Shark Deck le détecte automatiquement — sans compte, sans cloud, sans télémétrie.',
@@ -51,27 +38,17 @@ export const fr: Partial<Messages> = {
   'grid.title': 'Périphériques connectés',
   'grid.count': '{n} périphérique détecté. Cliquez sur une carte pour le configurer.',
   'grid.count.plural': '{n} périphériques détectés. Cliquez sur une carte pour les configurer.',
-  'grid.backedUp': 'sauvegardé',
-  'grid.backedUp.tip':
-    'Une sauvegarde complète de la configuration de ce périphérique existe sur le disque. Elle est faite automatiquement avant la première écriture.',
-  'grid.online': 'en ligne',
-  'grid.offline': 'hors ligne',
 
   'status.online.tip': 'Le périphérique est connecté et répond.',
   'status.offline.tip':
     'Le périphérique ne répond pas — vérifiez qu’il est sous tension et à portée, ou rebranchez-le.',
-  'status.connection.tip': 'Type de connexion : {conn}.',
   'status.battery.tip': 'Niveau de batterie : {pct} %.',
   'status.battery.charging': 'En charge',
   'status.connection.usb': 'Filaire (USB)',
   'status.connection.wireless': 'Sans fil 2,4 GHz',
   'status.connection.bt': 'Bluetooth',
   'status.profile.tip': 'L’emplacement de profil embarqué actuellement actif sur le périphérique.',
-  'status.firmware.tip': 'La version de firmware actuellement rapportée par le périphérique.',
 
-  'color.pick': 'Quelle est la couleur du vôtre ?',
-  'color.tip':
-    'Purement esthétique — choisit la photo du produit affichée pour ce périphérique. Ne change rien sur le périphérique lui-même.',
   'color.v8.black': 'Noir',
   'color.v8.white': 'Blanc',
   'color.r85he.green': 'Vert',
@@ -101,7 +78,6 @@ export const fr: Partial<Messages> = {
   'cfg.tab.device.desc': 'Firmware, appairage et sauvegardes.',
   'cfg.rail.collapse': 'Réduire aux icônes',
   'cfg.rail.expand': 'Développer',
-  'cfg.rail.collapseLabel': 'Réduire',
   'cfg.offline.banner':
     'Ce périphérique est hors ligne — les réglages ci-dessous sont en lecture seule jusqu’à sa reconnexion.',
   'cfg.offline.tip':
@@ -116,11 +92,8 @@ export const fr: Partial<Messages> = {
     'Les réglages ci-dessous s’appliquent immédiatement au périphérique, sur le profil sélectionné ci-dessus.',
   'onboard.title': 'Profil embarqué',
   'onboard.slot': 'Profil {n}',
-  'onboard.select': 'Sélectionner',
-  'onboard.active': 'Actif',
   'dpi.title': 'Réglage DPI',
   'dpi.range': '{min}–{max}, pas de {step}. Les valeurs sont ajustées au capteur à l’écriture.',
-  'dpi.stage': 'Palier {n}',
   'dpi.editValue': 'Saisir une valeur DPI exacte pour le palier {n}',
   'dpi.dragValue': '{dpi} DPI',
   'dpi.reading': 'Lecture depuis le périphérique…',
@@ -177,7 +150,6 @@ export const fr: Partial<Messages> = {
   'power.never': 'Jamais',
   'common.na': 'n/d',
   'common.apply': 'Appliquer',
-  'common.applyAll': 'Appliquer à tous',
   'common.add': 'Ajouter',
   'common.save': 'Enregistrer',
   'common.delete': 'Supprimer',
@@ -185,7 +157,6 @@ export const fr: Partial<Messages> = {
   'common.close': 'Fermer l’onglet',
   'common.cancel': 'Annuler',
   'common.ok': 'OK',
-  'common.enabled': 'Activé',
   'common.effect': 'Effet',
   'common.brightness': 'Luminosité',
   'common.speed': 'Vitesse',
@@ -254,7 +225,6 @@ export const fr: Partial<Messages> = {
   'rxLed.indication.hint':
     'Le récepteur a trois LED d’état — choisissez ce que chacune indique. « Fréquence » et « Batterie » utilisent les codes couleur ci-dessous.',
 
-  'device.title': 'Périphérique',
   'fw.title': 'Firmware',
   'fw.device': 'Firmware du périphérique',
   'fw.receiver': 'Firmware du récepteur',
@@ -272,7 +242,6 @@ export const fr: Partial<Messages> = {
   'macro.addKey': 'Touche',
   'macro.addMouse': 'Souris',
   'macro.record': 'Enregistrer',
-  'macro.recording': 'Enregistrement… appuyez sur des touches ou utilisez la souris, puis Arrêter',
   'macro.stop': 'Arrêter',
   'macro.repeat': 'Nombre de répétitions',
   'macro.empty': 'Aucune macro lue depuis le périphérique.',
@@ -282,21 +251,17 @@ export const fr: Partial<Messages> = {
   'macro.savedToLibrary': 'Enregistrée dans votre bibliothèque de macros.',
   'macro.nameRequired': 'Donnez un nom à cette macro avant de l’enregistrer.',
   'macro.pushToDevice': 'Envoyer au périphérique',
-  'macro.pushed': '« {name} » envoyée à l’emplacement de macro du périphérique.',
-  'macro.deviceSlot': 'Actuellement sur le périphérique',
   'macro.deviceSlot.hint':
     'Ce que l’appareil contient en ce moment. Envoyer une macro remplace celle de son emplacement.',
   'macro.libraryEmpty': 'Aucune macro enregistrée pour l’instant.',
   'macro.step.press': 'presser',
   'macro.step.release': 'relâcher',
   'macro.step.tap': 'appui',
-  'macro.step.delayMs': '{ms} ms',
   'macro.search': 'Rechercher des touches…',
   'macro.rawHex': 'Code HID brut (hex)',
   // -- macro recorder + editor (see components/macro/) ------------
   'macro.editorHint':
     'Enregistrez une séquence de touches, ou construisez-la étape par étape. Sauvegardez-la dans votre bibliothèque, puis envoyez-la au périphérique ou associez-la à un bouton.',
-  'macro.selectPrompt': 'Choisissez une macro à gauche, ou créez-en une.',
   'macro.save': 'Enregistrer',
   'macro.revert': 'Rétablir',
   'macro.unsaved': 'Non enregistré',
@@ -310,7 +275,6 @@ export const fr: Partial<Messages> = {
   'macro.delete.body':
     '« {name} » sera retirée de votre bibliothèque. Ce qui est déjà écrit sur le périphérique y reste.',
   'macro.repeat.hint': 'Nombre de répétitions de toute la séquence à chaque appui.',
-  'macro.rec.title': 'Enregistrement',
   'macro.rec.focusHint':
     'Gardez cette fenêtre au premier plan pendant l’enregistrement — Shark Deck ne voit que ce qui lui est envoyé, pas ce qui va aux autres applications. Les raccourcis que le système garde pour lui, comme Win + Maj + S, ne lui parviennent pas non plus : ajoutez-les comme étapes.',
   'macro.rec.armed': 'Prêt — appuyez sur une touche pour commencer.',
@@ -337,7 +301,6 @@ export const fr: Partial<Messages> = {
   'macro.steps.capacity': '{used} sur {max} utilisées',
   'macro.steps.over': 'Trop longue pour ce périphérique — retirez-en {n} pour pouvoir l’envoyer.',
   'macro.steps.near': 'Presque pleine.',
-  'macro.step.hold': 'maintien',
   'macro.step.holdMs': 'Maintenir',
   'macro.step.action': 'Action',
   'macro.step.unsupported':
@@ -396,8 +359,6 @@ export const fr: Partial<Messages> = {
   'macro.step.delete.tip': 'Supprime cette étape.',
   'macro.steps.capacity.tip':
     "Part de l'emplacement macro embarqué du périphérique occupée. Tout ce qui dépasse la limite est perdu à l'envoi.",
-  'macro.pushToDevice.tip':
-    "Écrit cette macro dans l'emplacement embarqué du périphérique, en remplaçant son contenu.",
   'macro.pushToDevice.needSave':
     "Enregistrez d'abord la macro — le périphérique est écrit depuis l'entrée enregistrée.",
   'macro.pushToDevice.needSteps': "Ajoutez d'abord au moins une étape.",
@@ -439,12 +400,9 @@ export const fr: Partial<Messages> = {
   'as.defaultHint': 'Repli pour tous les périphériques',
   'as.noTriggers': '—',
   'as.triggersSummary': '{on} activés · {off} désactivés',
-  'as.capture': 'Nouveau mode depuis les périphériques connectés',
   'as.capture.hint':
     'Relie un nouveau mode à l’emplacement actuel de chaque périphérique connecté. Renommez-le ou modifiez ses liens dans le tableau, et définissez le contenu de chaque emplacement dans les réglages du périphérique.',
-  'as.captureBtn': 'Nouveau mode',
   'as.newMode': 'Nouveau mode',
-  'as.capturing': 'Création…',
   'as.namePrompt': 'Nommez ce mode',
   'as.nameDefault': 'Jeu',
   'as.connectFirst':
@@ -460,7 +418,6 @@ export const fr: Partial<Messages> = {
   'as.manualPrompt': 'Nom du processus (ex. {example})',
   'as.browse': 'Parcourir…',
   'as.scan': 'Analyser les bibliothèques Steam et Epic',
-  'as.scanNow': 'Analyser',
   'as.scanning': 'Analyse…',
   'as.refreshRunning': 'Actualiser les applications en cours',
   'as.refreshing': 'Actualisation…',
@@ -469,8 +426,6 @@ export const fr: Partial<Messages> = {
   'as.triggerEnableTip':
     'Active automatiquement le mode assigné pendant l’exécution de ce processus. Désactivez pour garder l’association sans rien déclencher.',
   'as.dragReorder': 'Glissez pour réorganiser — plus haut dans la liste l’emporte.',
-  'as.assignedTriggers': 'Jeux / Applis',
-  'as.noAssigned': 'Rien d’ajouté pour l’instant — ajoutez un jeu / appli ci-dessous.',
   'as.addBelow': 'Ajoutez un jeu / appli ci-dessous pour qu’il change de mode automatiquement.',
   'as.source.steam': 'Steam',
   'as.source.epic': 'Epic',
@@ -482,7 +437,6 @@ export const fr: Partial<Messages> = {
   'set.general': 'Général',
   'set.appearance': 'Apparence',
   'set.palette': 'Palette de couleurs',
-  'set.palette.hint': 'La couleur d’accent utilisée dans toute l’application.',
   'set.palette.sharkCyan': 'Cyan Shark',
   'set.palette.amber': 'Coucher de soleil',
   'set.palette.violet': 'Violet',
@@ -572,10 +526,7 @@ export const fr: Partial<Messages> = {
   'buttons.fire.times': 'Clics par appui',
   'buttons.fire.interval': 'Intervalle (ms)',
   'buttons.fire.hint': '0 clic = répéter tant que maintenu.',
-  'buttons.macro.pick': 'Macro',
   'buttons.macro.none': 'Aucune macro — créez-en une dans l’onglet Macros',
-  'buttons.combo.title': 'Touches combinées',
-  'buttons.combo.hint': 'Jusqu’à trois touches envoyées ensemble.',
   'buttons.unconfirmed':
     '* octet d’action non encore confirmé sur le matériel — écrit avec vérification par relecture.',
   'buttons.notVisible': 'Non visible sur cette photo — position approximative.',
@@ -586,9 +537,7 @@ export const fr: Partial<Messages> = {
   'restore.factory': 'Réinitialisation d’usine',
   'restore.factoryConfirm':
     'Ceci réinitialise tous les réglages de la souris aux valeurs par défaut du fabricant. Votre dernière sauvegarde n’est pas affectée.',
-  'restore.factorySent': 'Commande de réinitialisation envoyée.',
   'restore.saved': 'Sauvegarde enregistrée ({n} blocs).',
-  'restore.restored': 'Restauré ({s}).',
   'restore.restore': 'Restaurer',
   'restore.none': 'Aucune sauvegarde pour l’instant.',
   'restore.restoring': 'Restauration — l’instantané est rejoué sur l’appareil…',
@@ -609,7 +558,6 @@ export const fr: Partial<Messages> = {
   'dpidyn.title': 'Sensibilité DPI dynamique',
   'dpidyn.hint':
     'Augmente le DPI quand la souris va plus vite : contrôle fin à basse vitesse, déplacement rapide à haute vitesse.',
-  'dpidyn.mode': 'Courbe',
   'dpidyn.mode.classic': 'Classique',
   'dpidyn.mode.natural': 'Naturelle',
   'dpidyn.mode.jump': 'Saut',
@@ -636,12 +584,9 @@ export const fr: Partial<Messages> = {
   'set.about.version': 'Version',
   'set.about.license':
     'Open source, GPL-3.0-or-later. Fonctionne entièrement hors ligne — Shark Deck n’effectue jamais de requête réseau.',
-  'set.appearance.moved':
-    'La palette de couleurs et le thème se trouvent désormais dans le bouton palette en haut de la fenêtre.',
   'overlay.reason.exited': '{exe} fermé',
   'as.mode.current': 'Mode : {name}',
   'as.mode.currentWith': 'Mode : {name} — {exe}',
-  'as.mode.desktop': 'Bureau',
   'as.mode.active': 'Actif',
   'dev.colour': 'Couleur du périphérique',
   'dev.colour.hint':
@@ -652,13 +597,11 @@ export const fr: Partial<Messages> = {
   'busy.profile': 'Changement de profil',
   'busy.lighting': 'Application de l’éclairage',
   'busy.keyboardOption': 'Enregistrement de l’option clavier',
-  'remap.board': 'Clavier',
   'remap.reserved': 'Réservée',
   'remap.remapped': 'Remappée',
   'remap.resetAll': 'Tout réinitialiser',
   'remap.readFailed':
     'Impossible de lire les affectations actuelles du périphérique. Elles apparaîtront après la prochaine lecture réussie.',
-  'remap.assign': 'Affecter {name}',
   'remap.assign.empty': 'une touche',
   'remap.pickKey': 'Sélectionnez une touche sur le clavier ci-dessus pour la réaffecter.',
   'remap.thisKey': 'Cette touche',
@@ -677,21 +620,8 @@ export const fr: Partial<Messages> = {
   'remap.confirm.ok': 'Réinitialiser',
   'act.view.keys': 'Touches',
   'act.view.test': 'Test',
-  'act.view.layouts': 'Configurations',
-  'act.view.switches': 'Switches',
-  'act.groups.title': 'Groupes de touches',
-  'act.groups.tip':
-    'Un ensemble nommé de touches qui partagent les mêmes réglages. Sélectionnez un groupe, puis cliquez sur des touches du clavier pour les ajouter — ou faites glisser une touche sur un groupe.',
   'act.groups.none':
     'Pas encore de groupes ; ils apparaissent une fois le clavier lu. Les touches qui partagent les mêmes réglages forment un groupe.',
-  'act.groups.add': 'Nouveau groupe depuis la sélection',
-  'act.groups.addEmpty': 'Nouveau groupe',
-  'act.groups.defaultName': 'Groupe {n}',
-  'act.groups.count': '{n} touches',
-  'act.groups.countOne': '1 touche',
-  'act.groups.delete': 'Supprimer le groupe',
-  'act.groups.adding': 'Cliquez sur des touches du clavier pour les ajouter à {name}.',
-  'act.groups.done': 'Terminé',
   'act.layouts.title': 'Configurations enregistrées',
   'act.layouts.tip': 'Réglages d’actionnement enregistrés sur cet ordinateur.',
   'act.layouts.none': 'Aucune configuration enregistrée pour l’instant.',
@@ -712,7 +642,6 @@ export const fr: Partial<Messages> = {
     'Après avoir changé de switches, sélectionnez les touches modifiées et choisissez le modèle installé. Le clavier s’en sert pour convertir la mesure du capteur en millimètres.',
   'act.sw.warn':
     'Non confirmé sur le matériel Attack Shark. La lecture de cette page ne permet pas de distinguer « aucun switch affecté » de « le clavier l’ignore » : écrivez d’abord une touche et vérifiez qu’elle est bien relue.',
-  'act.sw.factory': 'Usine (non défini)',
   'act.sw.pick': 'Modèle de switch',
   'act.sw.apply': 'Affecter aux {n} touches sélectionnées',
   'act.sw.applyOne': 'Affecter à 1 touche sélectionnée',
@@ -720,23 +649,15 @@ export const fr: Partial<Messages> = {
     'Sélectionnez des touches sur le clavier ci-dessus, puis choisissez le switch installé.',
   'act.sw.recalibrate':
     'Un autre switch a un autre aimant : les valeurs de course correspondent donc à une autre profondeur tant que le clavier n’est pas recalibré.',
-  'act.sw.calibrate': 'Calibrer maintenant',
   'act.sw.readFailed': 'Le clavier n’a pas répondu à cette requête.',
-  'act.sw.applyNone': 'Affecter',
   'act.test.rate': '{n} échantillons/s',
   'act.sel.all': 'Tout sélectionner',
   'act.sel.none': 'Tout désélectionner',
   'act.sel.count': '{n} sélectionnées',
   'act.sw.selectHint':
     'Cliquez, Maj-cliquez ou tracez un cadre pour choisir des touches, puis choisissez le switch qui y est installé.',
-  'act.sw.unsupported':
-    'Le firmware de ce clavier n’enregistre pas les affectations de switch : le clavier ci-dessous affiche son switch d’origine et ce choix ne peut pas être modifié.',
-  'remap.factoryBound': 'Raccourci Fn d’usine',
-  'remap.firmware': 'Géré par le clavier',
   'remap.unbound': 'Aucune affectation',
   'act.groups.recolor': 'Changer la couleur',
-  'act.groups.addingHint':
-    'Cliquez sur des touches du clavier pour les déplacer dans ce groupe. Cliquez à nouveau sur le groupe pour terminer.',
   'act.groups.reading': 'Lecture du clavier…',
   'act.layouts.apply': 'Appliquer',
   'act.layouts.apply.tip':
@@ -758,11 +679,6 @@ export const fr: Partial<Messages> = {
   'profile.compare.tip':
     'Lit chaque profil et montre ce qui diffère. Le périphérique passe tour à tour sur chaque profil, puis revient au profil d’origine.',
   'profile.compare.reading': 'Lecture des profils',
-  'profile.compare.differs': 'Diffère',
-  'profile.compare.none': 'non défini',
-  'profile.compare.copyAll': 'Tout copier vers ce profil',
-  'profile.compare.copyOne': 'Copier uniquement ce réglage',
-  'profile.compare.copyFrom': 'Copier depuis',
   'profile.compare.confirm': 'Remplacer {to} par {from} ?',
   'profile.compare.confirmOne': 'Remplacer {field} sur {to} par la valeur de {from} ?',
   'profile.compare.writing': 'Copie du profil',
@@ -780,15 +696,12 @@ export const fr: Partial<Messages> = {
   'pf.keyRemapFn': 'Couche Fn',
   'pf.magnetic': 'Actionnement',
   'pf.switchTypes': 'Types de switch',
-  'common.done': 'Terminé',
   'profile.compare.between': 'Comparaison de',
   'profile.compare.with': 'avec',
   'profile.compare.diffKeys': '{n}/{total} touches diffèrent',
   'profile.compare.diffButtons': '{n}/{total} boutons diffèrent',
   'profile.compare.diffStages': '{n}/{total} paliers DPI diffèrent',
   'profile.compare.diffSettings': '{n} réglages diffèrent',
-  'profile.compare.identical': 'Identique',
-  'profile.compare.unread': 'Lecture impossible',
   'profile.compare.colSetting': 'Réglage',
   'profile.compare.colCopy': 'Copier',
   'profile.compare.copyFieldTo': 'Copier {field} de {from} vers {to}',
@@ -821,7 +734,6 @@ export const fr: Partial<Messages> = {
   'light.perkey.rename': 'Renommer la configuration',
   'cfg.tab.general': 'Général',
   'cfg.tab.general.desc': 'Taux d’interrogation, anti-rebond et disposition de la touche Fn.',
-  'profile.compare.colKey': 'Touche',
   'remap.iso.tip':
     'La touche supplémentaire à gauche de Z sur les claviers ISO : elle tape < > sur les dispositions AZERTY et QWERTZ, et \\ | sur les dispositions britanniques. Votre clavier n’a pas cette touche — affectez-la à une autre touche pour pouvoir la taper.',
   'remap.resetAll.tip':
@@ -1502,7 +1414,6 @@ export const fr: Partial<Messages> = {
   'support.topic.receiverLight': 'le voyant du récepteur',
   'act.cal.handsOff':
     'Ne touchez pas le clavier un instant : Shark Deck sauvegarde ses réglages, puis le clavier apprend où chaque touche repose.',
-  'keyfn.macro': 'Macro',
   'keyfn.macroN': 'Macro {n}',
   'keypick.group.macro': 'Macro',
   'keypick.macro.tip':
@@ -1526,10 +1437,6 @@ export const fr: Partial<Messages> = {
   'macro.deleteOnDevice.title': 'Supprimer {name} de l’appareil ?',
   'macro.deleteOnDevice.body':
     'Une touche ou un bouton qui l’a reçue ne fera plus rien tant qu’une autre macro n’occupe pas son emplacement.',
-  'buttons.macro.oneSlot.title': 'Changer la macro de cette souris ?',
-  'buttons.macro.oneSlot.body':
-    'Cette souris garde une seule macro, et le bouton {n} la joue aussi : il jouera « {name} » lui aussi.',
-  'buttons.macro.oneSlot.ok': 'La changer',
   'buttons.macro.full':
     'Chaque emplacement de macro de cette souris contient une autre macro. Dans Macros, envoyez celle-ci vers l’emplacement qu’elle doit remplacer.',
   'macro.switch.title': 'Enregistrer cette macro d’abord ?',
@@ -1617,4 +1524,14 @@ export const fr: Partial<Messages> = {
   'rxLed.mode': 'Sa lumière indique',
   'rxLed.opt.lowBattery': 'Alerte de batterie faible uniquement',
   'rxLed.mode.hint': 'Ce que la lumière du récepteur indique.',
+  'macro.pushToDevice.tip.button':
+    'Donne cette macro à « {slot} » sur la souris : le bouton la joue désormais, au lieu de ce qu’il fait maintenant.',
+  'macro.deviceSlot.hint.button':
+    'Les macros de la souris en ce moment, chacune sur le bouton qui la joue. Envoyer à l’appareil en donne une autre au bouton que vous choisissez.',
+  'macro.deleteOnDevice.tip.button':
+    'Retirer cette macro de son bouton, qui reprend son action d’usine.',
+  'macro.deleteOnDevice.body.button': 'Le bouton « {button} » reprend son action d’usine.',
+  'web.boot.failed': 'Shark Deck n’a pas pu démarrer. Rechargez la page pour réessayer. ({error})',
+  'web.note.desktopOnly':
+    'Ces souris ont besoin de l’application de bureau, un navigateur ne peut pas encore les atteindre : {models}.',
 };

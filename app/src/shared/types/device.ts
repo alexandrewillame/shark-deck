@@ -351,7 +351,7 @@ export interface LodOption {
 
 /** One physical mouse button's position, for the graphical button picker. */
 export interface ButtonMapEntry {
-  /** matches the index used by readButtons()/setButton() */
+  /** matches the index used by readButtons()/setButtonMapping() */
   index: number;
   /** display label, e.g. "Left", "Side 1" — untranslated fallback */
   label: string;
@@ -367,6 +367,8 @@ export interface ButtonMapEntry {
   /** The "Button" action's value this button gives from the factory (Left
    *  click `0x0100`, Forward `0x1000`…): what that action starts on here. */
   click?: number;
+  /** The same for the "DPI switch" action, on a DPI + or DPI − button. */
+  dpi?: number;
   /** This button isn't visible in the top-down product photo (e.g. a DPI
    *  switch on the underside) — its badge is drawn at a best-guess spot on
    *  the shell, styled dashed/dimmed rather than solid. */

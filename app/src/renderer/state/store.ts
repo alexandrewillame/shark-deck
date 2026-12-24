@@ -5,6 +5,7 @@ import type { ScanDiagnostic } from '@shared/types/diagnostics';
 import type { LiveDevice } from '@shared/types/live';
 import type { SwitcherState } from '@shared/types/profiles';
 import type { ArtMode, ArtRect } from '../components/ArtAnchor';
+import { dropPaneView } from './paneView';
 
 export type Route =
   | { name: 'devices' }
@@ -23,6 +24,15 @@ export interface Tab {
 }
 
 export const HOME_TAB: Tab = { id: 'home', route: { name: 'devices' } };
+
+/** A tab closed since the app opened, and the place it had in the strip. */
+export interface ClosedTab extends Tab {
+  at: number;
+}
+
+/** Where a device's menu is, kept outside it (state/paneView.ts) so that a
+ *  closed tab brought back is where it was. */
+export const sectionKey = (deviceId: string): string => `${deviceId}:section`;
 
 function tabId(route: Route): string {
   switch (route.name) {
@@ -199,6 +209,12 @@ interface UIState {
   openTab: (route: Route) => void;
   /** No-op for the home tab, which is pinned. */
   closeTab: (id: string) => void;
+  /** The closed tabs, the latest last. Each at most once: opening one again,
+   *  by any way, takes it off. */
+  closedTabs: ClosedTab[];
+  /** Ctrl+Shift+T: the tab closed last comes back in its place. A device's
+   *  whose device is away waits for it, and the one before comes back. */
+  reopenTab: () => void;
   /** Closes every open device config tab at once — used when the user
    *  confirms resuming auto-switch while a device menu is open (see
    *  AutoSwitchControl in App.tsx). */
@@ -238,8 +254,34 @@ interface UIState {
 
 let toastSeq = 1;
 
+/**
+ * The tabs without some, and those kept as closed. Every way a tab goes ends
+ * here: its close button, all of a kind at once, its device unplugged. The
+ * same arrays come back when none does, so a device list that only changed a
+ * battery level is not a change to the tabs.
+ */
+function closeWhere(
+  s: UIState,
+  gone: (t: Tab) => boolean,
+): Pick<UIState, 'tabs' | 'closedTabs' | 'activeTabId'> {
+  const tabs: Tab[] = [];
+  const closed: ClosedTab[] = [];
+  for (const t of s.tabs) {
+    if (t.id !== HOME_TAB.id && gone(t)) closed.push({ ...t, at: tabs.length });
+    else tabs.push(t);
+  }
+  const { activeTabId, closedTabs } = s;
+  if (!closed.length) return { tabs: s.tabs, closedTabs, activeTabId };
+  return {
+    tabs,
+    closedTabs: [...closedTabs, ...closed],
+    activeTabId: tabs.some((t) => t.id === activeTabId) ? activeTabId : HOME_TAB.id,
+  };
+}
+
 export const useStore = create<UIState>((set, get) => ({
   tabs: [HOME_TAB],
+  closedTabs: [],
   activeTabId: HOME_TAB.id,
   devices: [],
   scanDiag: null,
@@ -338,34 +380,54 @@ export const useStore = create<UIState>((set, get) => ({
     }),
   setButtonBadgeActive: (i) =>
     set((s) => (s.buttonBadgeActive === i ? {} : { buttonBadgeActive: i })),
-  openTab: (route) =>
+  openTab: (route) => {
+    const id = tabId(route);
+    const open = get().tabs.some((t) => t.id === id);
+    // Opened anew, a device's menu starts on its first section.
+    if (!open && route.name === 'config') dropPaneView(sectionKey(route.deviceId));
+    set((s) =>
+      open
+        ? { activeTabId: id }
+        : {
+            tabs: [...s.tabs, { id, route }],
+            closedTabs: s.closedTabs.filter((t) => t.id !== id),
+            activeTabId: id,
+          },
+    );
+  },
+  reopenTab: () =>
     set((s) => {
-      const id = tabId(route);
-      if (s.tabs.some((t) => t.id === id)) return { activeTabId: id };
-      return { tabs: [...s.tabs, { id, route }], activeTabId: id };
+      const here = new Set(s.devices.map((d) => d.id));
+      const back = s.closedTabs
+        .filter((t) => t.route.name !== 'config' || here.has(t.route.deviceId))
+        .at(-1);
+      if (!back) return {};
+      const { at, ...tab } = back;
+      const tabs = [...s.tabs];
+      tabs.splice(at, 0, tab);
+      return { tabs, closedTabs: s.closedTabs.filter((t) => t !== back), activeTabId: tab.id };
     }),
   closeTab: (id) =>
     set((s) => {
       if (id === HOME_TAB.id) return {};
       const idx = s.tabs.findIndex((t) => t.id === id);
       if (idx === -1) return {};
-      const tabs = s.tabs.filter((t) => t.id !== id);
-      const activeTabId =
-        s.activeTabId === id ? (tabs[idx - 1] ?? tabs[0] ?? HOME_TAB).id : s.activeTabId;
+      const { tabs, closedTabs } = closeWhere(s, (t) => t.id === id);
+      // The tab to its left, as in a browser.
+      const activeTabId = s.activeTabId === id ? (tabs[idx - 1] ?? HOME_TAB).id : s.activeTabId;
       // Closing the config tab the travelling image belongs to retires it —
       // the Home card takes its own inline art back.
       const closed = s.tabs[idx]?.route;
       const retire = closed?.name === 'config' && s.artFlight?.deviceId === closed.deviceId;
       const artFlight = retire ? null : s.artFlight;
       const artTarget = retire ? null : s.artTarget;
-      return { tabs, activeTabId, artFlight, artTarget };
+      return { tabs, closedTabs, activeTabId, artFlight, artTarget };
     }),
   closeDeviceTabs: () =>
     set((s) => {
-      const tabs = s.tabs.filter((t) => t.route.name !== 'config');
-      if (tabs.length === s.tabs.length) return {};
-      const activeTabId = tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : HOME_TAB.id;
-      return { tabs, activeTabId, artFlight: null, artTarget: null };
+      const next = closeWhere(s, (t) => t.route.name === 'config');
+      if (next.tabs === s.tabs) return {};
+      return { ...next, artFlight: null, artTarget: null };
     }),
   reorderTab: (dragId, overId, after = false) =>
     set((s) => {
@@ -390,12 +452,11 @@ export const useStore = create<UIState>((set, get) => ({
       // entirely (truly unplugged), so the tab doesn't yank itself shut out
       // from under whoever is looking at it.
       const ids = new Set(devices.map((d) => d.id));
-      const tabs = s.tabs.filter((t) => t.route.name !== 'config' || ids.has(t.route.deviceId));
-      const activeTabId = tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : HOME_TAB.id;
+      const next = closeWhere(s, (t) => t.route.name === 'config' && !ids.has(t.route.deviceId));
       const gone = s.artFlight && !ids.has(s.artFlight.deviceId);
       const artFlight = gone ? null : s.artFlight;
       const artTarget = gone ? null : s.artTarget;
-      return { devices, tabs, activeTabId, artFlight, artTarget };
+      return { devices, ...next, artFlight, artTarget };
     }),
   setScanDiag: (scanDiag) => set({ scanDiag }),
   setSwitcher: (switcher) => set({ switcher }),

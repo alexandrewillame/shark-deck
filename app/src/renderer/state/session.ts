@@ -1,8 +1,9 @@
 import type { LiveDevice } from '@shared/types/live';
-import { HOME_TAB, useStore, type Tab } from './store';
+import { HOME_TAB, useStore, type ClosedTab, type Tab } from './store';
 
 /**
- * The open tabs, kept across the window being let go in the tray.
+ * The open tabs, and those Ctrl+Shift+T can bring back, kept across the window
+ * being let go in the tray.
  *
  * The desktop app frees its window once it has sat hidden in the tray for a
  * while (main/index.ts, `RELEASE_AFTER_MS`): the page is most of its memory,
@@ -18,14 +19,15 @@ const KEY = 'sd.openTabs';
 
 interface Saved {
   tabs: Tab[];
+  closedTabs: ClosedTab[];
   activeTabId: string;
 }
 
 /** Keep the open tabs where a rebuilt page can find them. Returns the unsubscriber. */
 export function rememberTabs(): () => void {
-  const save = (s: Saved) => {
+  const save = ({ tabs, closedTabs, activeTabId }: Saved) => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ tabs: s.tabs, activeTabId: s.activeTabId }));
+      localStorage.setItem(KEY, JSON.stringify({ tabs, closedTabs, activeTabId }));
     } catch {
       /* storage blocked or full: a reopen just starts on Home */
     }
@@ -56,16 +58,16 @@ export function restoreTabs(devices: LiveDevice[], search = location.search): vo
   }
   if (!saved || !Array.isArray(saved.tabs)) return;
   const ids = new Set(devices.map((d) => d.id));
+  const isTab = (t: Tab | null) => !!t && typeof t.id === 'string' && !!t.route;
   const tabs = saved.tabs.filter(
-    (t) =>
-      t &&
-      typeof t.id === 'string' &&
-      t.route &&
-      (t.route.name !== 'config' || ids.has(t.route.deviceId)),
+    (t) => isTab(t) && (t.route.name !== 'config' || ids.has(t.route.deviceId)),
+  );
+  const closedTabs = (Array.isArray(saved.closedTabs) ? saved.closedTabs : []).filter(
+    (t) => isTab(t) && Number.isInteger(t.at) && !tabs.some((o) => o.id === t.id),
   );
   if (!tabs.some((t) => t.id === HOME_TAB.id)) tabs.unshift(HOME_TAB);
   const activeTabId = tabs.some((t) => t.id === saved!.activeTabId)
     ? saved.activeTabId
     : HOME_TAB.id;
-  useStore.setState({ tabs, activeTabId });
+  useStore.setState({ tabs, closedTabs, activeTabId });
 }

@@ -43,6 +43,11 @@ export function setPaneView(key: string, value: string): void {
   emit();
 }
 
+/** Forget one position: the pane starts on its first view again. */
+export function dropPaneView(key: string): void {
+  if (views.delete(key)) emit();
+}
+
 /** Forget a scope's positions — used when a device goes away for good. */
 export function dropPaneViews(scope: string): void {
   let changed = false;

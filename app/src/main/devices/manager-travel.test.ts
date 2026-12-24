@@ -243,6 +243,20 @@ describe('live travel stream: what it answers', () => {
     expect(disable).toHaveBeenCalledTimes(1);
   });
 
+  it('stops with the page that opened it, and so does a calibration', async () => {
+    const disable = vi.spyOn(driverOf(id), 'stopTravelStream');
+    const end = vi.spyOn(driverOf(id), 'endCalibration');
+    await mgr.startTravel(id, LIVE_RATE);
+    await mgr.startTravel(id, CALIB_RATE);
+    mgr.pageGone();
+    expect(inner(mgr).travelTimers.has(id)).toBe(false);
+    expect(disable).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledTimes(1);
+    // The next page starts from nothing.
+    mgr.pageGone();
+    expect(disable).toHaveBeenCalledTimes(1);
+  });
+
   it('tells consumers a teardown ended the stream, and ignores their late stops', async () => {
     const disable = vi.spyOn(driverOf(id), 'stopTravelStream');
     const ended = ends();

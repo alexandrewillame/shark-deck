@@ -64,6 +64,7 @@ const PROTOCOL_MODULES = [
   'src/shared/layouts.ts',
   'src/shared/lighting.ts',
   'src/shared/mouse-buttons.ts',
+  'src/shared/mouse-macro.ts',
   'src/shared/mouse-options.ts',
   'src/shared/mouse-wire.ts',
   'src/web/hid/node-hid-webhid.ts',

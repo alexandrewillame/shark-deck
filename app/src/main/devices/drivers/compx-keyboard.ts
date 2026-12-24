@@ -27,13 +27,14 @@ import {
   macroSlotOf,
 } from '@shared/keyboard-macro';
 import { decodeKeyQuad } from '@shared/keyboard-fn-codes';
+import { actionOfQuad } from '@shared/key-zones';
 
 /**
  * Compx keyboard base family (Attack Shark Driver v4 `FEA_CMD_*` protocol,
- * chunk 5e635fe2.js). Frame = `[reportId 0, CMD, checksum, ...args]` — the
- * `compx-fea` scheme: checksum at **byte 2**, `(0xFF - Σ) & 0xFF`, args from
- * byte 3. **Verified** against the real R85HE (a frame with the wrong byte-2
- * value is rejected outright). See docs/reverse-engineering/FINDINGS-R85HE.md.
+ * chunk 5e635fe2.js). Frame = `[reportId 0, CMD, ...args]` with the
+ * `compx-fea` checksum at byte 8 (9 for the two lighting writes), which the
+ * arguments step over — see hid/checksum.ts, verified against a recording of
+ * a real R85HE (docs/reverse-engineering/FINDINGS-R85HE.md).
  *
  * Command *numbers* are ported verbatim from the vendor JS
  * (`provenance: ported-from-vendor`). Reply-payload offsets: the firmware
@@ -210,6 +211,19 @@ const KEYMATRIX_CHUNKS = 8;
  */
 export const KEYMATRIX_SAVE_MS = 120;
 export const MAGNETISM_SAVE_MS = 450;
+/**
+ * The same for the keys' colours. An R98 HE says when it saves (`05 0f 01`,
+ * then `05 0f`, on interface 1): done 110-116 ms after the last packet of a
+ * picture, in its owner's recording of the official software (2026-11-21).
+ *
+ * Asked about its lighting before that, it hands our own query back: no
+ * colours, and an effect that reads as Off (`87 00 00 00 00 00 00 78`, seen on
+ * that board, 2026-12-23). And packets of a picture sent into a save may be
+ * lost: white sent right behind a calibration's `1c 00` left E R T D F G X C V
+ * as they were, the second packet of seven. So the lighting is neither read
+ * nor sent before the save under way is over.
+ */
+export const USERPIC_SAVE_MS = 120;
 /**
  * How long a board takes to take a profile switch before a write lands —
  * measured on an R85 HE (2026-11-27): a page write sent at once after
@@ -522,9 +536,37 @@ export function keymatrixArgs(
   ];
 }
 
+/** A timer of a GET_SLEEPTIME reply, in seconds; 0 and 0xFFFF are both "never". */
+const sleepAt = (r: Uint8Array, at: number): number => {
+  const v = (r[at] ?? 0) | ((r[at + 1] ?? 0) << 8);
+  return v === 0xffff ? 0 : v;
+};
+
 /** A backup block holding one profile's base layer: profile 1 keeps the old name. */
 export const baseLayerBlock = (profile: number): string =>
   profile === 0 ? 'keymatrix_base' : `keymatrix_base_${profile + 1}`;
+
+/**
+ * The slots of a backed-up layer that hold something else now, each with the
+ * four bytes it was read as, whatever they mean. `now` is null when the layer
+ * could not be read: every slot then but the ones with nothing on them. A slot
+ * the firmware keeps for itself takes no binding, so it is never one of them.
+ */
+export function changedSlots(
+  saved: Record<string, Partial<KeyBinding>>,
+  now: Record<number, KeyBinding> | null,
+): Array<{ slot: number; quad: KeyQuad }> {
+  const out: Array<{ slot: number; quad: KeyQuad }> = [];
+  for (const [slotStr, b] of Object.entries(saved)) {
+    const slot = Number(slotStr);
+    const quad = b.raw ?? quadFor(b.code ?? '');
+    if (!Number.isInteger(slot) || b.locked || !quad) continue;
+    const has = now?.[slot]?.raw;
+    if (has ? quad.every((x, i) => x === has[i]) : quad.every((x) => x === 0)) continue;
+    out.push({ slot, quad });
+  }
+  return out;
+}
 
 export class CompxKeyboard extends Driver {
   // Annotated `number`, not left to infer the literal 30, so a subclass (or a
@@ -598,15 +640,6 @@ export class CompxKeyboard extends Driver {
 
   // -- verified-shape reads -------------------------------------------
   /**
-   * Firmware version — **verified** against the real R85HE. The `GET_USB_VERSION`
-   * reply is `[00, 8f, <model id lo>, <model id hi>, 00, 00, 00, 00, <fw lo>,
-   * <fw hi>, …]`: model `id` at bytes [2..3] LE (0x0c33 = 3123 on the R85HE),
-   * firmware uint16 at bytes [8..9] LE (0x0511 = 1297). The vendor renders the
-   * raw uint16's hex digits as a decimal string (`0x0511` -> "511" -> "v5.11").
-   * `GET_RF_VERSION` returns nothing on a wired board. `rejectEcho` guards
-   * against Windows handing back our own zero-padded query.
-   */
-  /**
    * Identify: the vendor model id in the `GET_USB_VERSION` reply, bytes
    * [2..3] LE — `verified-capture` (3123 on the R85HE). The same opcode on
    * both ROYUAN command sets (gen2 and yc500), so it is the one frame that is
@@ -625,6 +658,15 @@ export class CompxKeyboard extends Driver {
     return modelId && modelId !== 0xffff ? { family: 'royuan', modelId } : null;
   }
 
+  /**
+   * Firmware version — **verified** against the real R85HE. The `GET_USB_VERSION`
+   * reply is `[00, 8f, <model id lo>, <model id hi>, 00, 00, 00, 00, <fw lo>,
+   * <fw hi>, …]`: model `id` at bytes [2..3] LE (0x0c33 = 3123 on the R85HE),
+   * firmware uint16 at bytes [8..9] LE (0x0511 = 1297). The vendor renders the
+   * raw uint16's hex digits as a decimal string (`0x0511` -> "511" -> "v5.11").
+   * `GET_RF_VERSION` returns nothing on a wired board. `rejectEcho` guards
+   * against Windows handing back our own zero-padded query.
+   */
   override async getFirmware(): Promise<FirmwareInfo & { modelId?: number }> {
     const usb = await this.ch.request(
       this.frame(KB_CMD.GET_USB_VERSION),
@@ -819,17 +861,15 @@ export class CompxKeyboard extends Driver {
    *   reply[9..10]=time_bt  reply[11..12]=time_24
    *   reply[13..14]=deepTime_bt  reply[15..16]=deepTime_24   (all uint16 LE)
    * We surface the field for the active radio; 0 / 0xFFFF both read as "never".
+   * null when the board did not answer: it used to read as "never", which the
+   * menu showed as the board's own setting and a profile copy then wrote.
    */
-  override async readPower(): Promise<PowerSettings> {
+  override async readPower(): Promise<PowerSettings | null> {
     const r = await this.ch.request(this.frame(KB_CMD.GET_SLEEPTIME), KB_CMD.GET_SLEEPTIME, 3, 6);
-    if (!r || r.length < 13) return { sleepTimerSec: 0, never: true };
+    if (!r || r.length < 13) return null;
     const wireless = await this.isWireless();
-    const u16 = (lo: number) => {
-      const v = (r[lo] ?? 0) | ((r[lo + 1] ?? 0) << 8);
-      return v === 0xffff ? 0 : v;
-    };
-    const light = wireless ? u16(11) : u16(9);
-    const deep = r.length >= 17 ? (wireless ? u16(15) : u16(13)) : 0;
+    const light = sleepAt(r, wireless ? 11 : 9);
+    const deep = r.length >= 17 ? sleepAt(r, wireless ? 15 : 13) : 0;
     return { sleepTimerSec: light, deepSleepSec: deep || undefined, never: light === 0 };
   }
 
@@ -844,6 +884,9 @@ export class CompxKeyboard extends Driver {
    * to 100% (wire default 4).
    */
   override async readLighting(): Promise<LightingSettings[]> {
+    // Not while it saves (USERPIC_SAVE_MS): the query it hands back then has
+    // the right command and checksum, and reads as Off at no brightness.
+    await this.untilSaved();
     const r = await this.ch.request(this.frame(KB_CMD.GET_LEDPARAM), KB_CMD.GET_LEDPARAM, 3, 6);
     if (!r) return [];
     const off = feaPayloadStart(r, KB_CMD.GET_LEDPARAM);
@@ -876,6 +919,7 @@ export class CompxKeyboard extends Driver {
    * array index, since the old array had Snake at the wrong position.
    */
   override async readSideLighting(): Promise<SideLightingSettings | null> {
+    await this.untilSaved(); // as readLighting
     const r = await this.ch.request(this.frame(KB_CMD.GET_SLEDPARAM), KB_CMD.GET_SLEDPARAM, 3, 6);
     if (!r) return null;
     const off = feaPayloadStart(r, KB_CMD.GET_SLEDPARAM);
@@ -900,9 +944,14 @@ export class CompxKeyboard extends Driver {
    * — but the same offset is now verified for both sibling paged reads.
    */
   override async readPerKeyLighting(): Promise<PerKeyColor[] | null> {
-    const bytes = await this.ch.transaction((io) =>
-      this.readUserPicWith(io.write, io.read, USERPIC_READ_CHUNKS),
-    );
+    const once = () =>
+      this.ch.transaction((io) => this.readUserPicWith(io.write, io.read, USERPIC_READ_CHUNKS));
+    let bytes = await once();
+    // One retry behind a settle, as for the key matrix (readMatrixChunks).
+    if (!bytes) {
+      if (this.settleMs) await delay(this.settleMs * 4);
+      bytes = await once();
+    }
     // null, not []: a read that got no answer used to come back as a picture
     // with every key off, so "Read from keyboard" blanked the board and said
     // nothing. The renderer tells the two apart (see PerKeyPane).
@@ -932,6 +981,7 @@ export class CompxKeyboard extends Driver {
     read: (timeoutMs?: number, featureLen?: number) => Promise<Uint8Array | null>,
     chunks: number,
   ): Promise<number[] | null> {
+    await this.untilSaved();
     const bytes: number[] = [];
     for (let n = 0; n < chunks; n++) {
       const query = this.frame(KB_CMD.GET_USERPIC, [0, 0xff, n]);
@@ -1061,12 +1111,17 @@ export class CompxKeyboard extends Driver {
   override async setPower(p: PowerSettings): Promise<WriteResult> {
     const light = (p.never ? 0 : p.sleepTimerSec) & 0xffff;
     const deep = (p.deepSleepSec ?? 0) & 0xffff;
-    // vendor setSleepTime: args[7..8]=time_bt, [9..10]=time_24,
-    // [11..12]=deepTime_bt, [13..14]=deepTime_24 (args[i] == vendor e[i+1]).
-    // Program both radios to the same value so the timer holds on either link.
-    const le = (v: number) => [v & 0xff, (v >> 8) & 0xff];
-    const args = [0, 0, 0, 0, 0, 0, 0, ...le(light), ...le(light), ...le(deep), ...le(deep)];
-    return this.writeVerified(KB_CMD.SET_SLEEPTIME, args, { getCommand: KB_CMD.GET_SLEEPTIME });
+    // Written at the bytes `readPower` reads, 9 to 16: time_bt, time_24,
+    // deepTime_bt, deepTime_24 (vendor setSleepTime). Six arguments fill the
+    // frame up to its checksum, which `buildFrame` steps over — a seventh
+    // zero put every timer one byte late, and 60 s was stored as 15360.
+    // Both radios get the same value, so the timer holds on either link.
+    const timers = [light, light, deep, deep];
+    const bytes = timers.flatMap((v) => [v & 0xff, v >> 8]);
+    return this.writeVerified(KB_CMD.SET_SLEEPTIME, [0, 0, 0, 0, 0, 0, ...bytes], {
+      getCommand: KB_CMD.GET_SLEEPTIME,
+      compare: (_, r) => r.length < 17 || timers.every((v, i) => sleepAt(r, 9 + 2 * i) === v),
+    });
   }
 
   /**
@@ -1126,6 +1181,8 @@ export class CompxKeyboard extends Driver {
       effect === 0
         ? [0, speedToWire(0), 0, 7, ...rgb]
         : [effect, speedToWire(l.speed), brightnessToWire(l.brightness), option, ...rgb];
+    // Not into a save (USERPIC_SAVE_MS): the read-back would be our own query.
+    await this.untilSaved();
     return this.writeVerified(KB_CMD.SET_LEDPARAM, args, {
       // A streaming frame skips the read-back: it is one of several a second
       // and the value is replaced before anyone could act on a mismatch.
@@ -1195,7 +1252,7 @@ export class CompxKeyboard extends Driver {
       ? new Set(km.layout.map((e) => e.slot).filter((s): s is number => s !== undefined))
       : null;
     const buf = new Array(USERPIC_BYTES).fill(0);
-    const wanted = new Map<number, [number, number, number]>();
+    const wanted = new Set<number>(validSlots);
     let skipped = 0;
     for (const k of keys) {
       if (validSlots && !validSlots.has(k.index)) {
@@ -1210,50 +1267,57 @@ export class CompxKeyboard extends Driver {
       buf[base] = k.color[0] & 0xff;
       buf[base + 1] = k.color[1] & 0xff;
       buf[base + 2] = k.color[2] & 0xff;
-      wanted.set(k.index, k.color);
+      wanted.add(k.index);
     }
     if (skipped)
       this.warn(`Per-key lighting: ${skipped} key(s) outside the addressable range were skipped.`);
 
     const frames: string[] = [];
     const result = await this.ch.transaction<WriteResult>(async (io) => {
-      for (let n = 0; n < USERPIC_WRITE_CHUNKS; n++) {
-        const chunk = buf.slice(n * USERPIC_CHUNK, n * USERPIC_CHUNK + USERPIC_CHUNK);
-        // Byte 5 is THIS chunk's payload length, not a constant 56 — the final
-        // chunk is the 42-byte remainder of the 378-byte map. Byte 6 is the
-        // last-chunk flag, and it is what makes the firmware commit; without
-        // it the board accepts every chunk and applies nothing.
-        const len = Math.min(USERPIC_CHUNK, USERPIC_BYTES - n * USERPIC_CHUNK);
-        const last = n === USERPIC_WRITE_CHUNKS - 1 ? 1 : 0;
-        const tx = this.frame(KB_CMD.SET_USERPIC, [0, 0xff, n, len, last, 0, ...chunk]);
-        frames.push(toHex(tx));
-        try {
+      const send = async () => {
+        await this.untilSaved();
+        for (let n = 0; n < USERPIC_WRITE_CHUNKS; n++) {
+          const chunk = buf.slice(n * USERPIC_CHUNK, n * USERPIC_CHUNK + USERPIC_CHUNK);
+          // Byte 5 is THIS chunk's payload length, not a constant 56 — the final
+          // chunk is the 42-byte remainder of the 378-byte map. Byte 6 is the
+          // last-chunk flag, and it is what makes the firmware commit; without
+          // it the board accepts every chunk and applies nothing.
+          const len = Math.min(USERPIC_CHUNK, USERPIC_BYTES - n * USERPIC_CHUNK);
+          const last = n === USERPIC_WRITE_CHUNKS - 1 ? 1 : 0;
+          const tx = this.frame(KB_CMD.SET_USERPIC, [0, 0xff, n, len, last, 0, ...chunk]);
+          frames.push(toHex(tx));
           await io.write(tx);
-        } catch (e) {
-          return { ok: false, verified: 'unverified', error: String(e), frames };
+          if (last) this.savingFor(USERPIC_SAVE_MS);
+          // Pace the chunks. FINDINGS-R85HE.md's "Note — endpoint lockup": rapid
+          // back-to-back HidD_SetFeature calls wedge the MI_02 endpoint, and the
+          // vendor app spaces its own vendor-channel writes out.
+          if (this.settleMs) await delay(this.settleMs);
         }
-        // Pace the chunks. FINDINGS-R85HE.md's "Note — endpoint lockup": rapid
-        // back-to-back HidD_SetFeature calls wedge the MI_02 endpoint, and the
-        // vendor app spaces its own vendor-channel writes out.
-        if (this.settleMs) await delay(this.settleMs);
-      }
-      // A streaming repaint skips the read-back entirely — see
-      // `PerKeyLightingOpts.streaming`. Reported as unverified, because it is.
-      if (opts.streaming) return { ok: true, verified: 'unverified', frames };
+      };
       // The whole map was just written, so verify the whole map — the read's
       // chunks are 64 bytes, the write's 56, so this is 6 reads for 7 writes.
-      const back = await this.readUserPicWith(io.write, io.read, USERPIC_READ_CHUNKS);
-      if (!back) return { ok: true, verified: 'unverified', frames };
-      const got = new Map(decodeUserPicBytes(back).map((c) => [c.index, c.color] as const));
-      let mismatch = false;
-      for (const [idx, color] of wanted) {
-        const g = got.get(idx);
-        if (!g || g[0] !== color[0] || g[1] !== color[1] || g[2] !== color[2]) {
-          mismatch = true;
-          break;
+      const landed = async (): Promise<WriteResult['verified']> => {
+        const back = await this.readUserPicWith(io.write, io.read, USERPIC_READ_CHUNKS);
+        if (!back) return 'unverified';
+        const as = (slot: number, i: number) => back[slot * 3 + i] === buf[slot * 3 + i];
+        const all = [...wanted].every((slot) => as(slot, 0) && as(slot, 1) && as(slot, 2));
+        return all ? 'match' : 'mismatch';
+      };
+      try {
+        await send();
+        // A streaming repaint skips the read-back entirely — see
+        // `PerKeyLightingOpts.streaming`. Reported as unverified, because it is.
+        if (opts.streaming) return { ok: true, verified: 'unverified', frames };
+        let verified = await landed();
+        // A packet was lost: once more, whole — only its last one commits.
+        if (verified === 'mismatch') {
+          await send();
+          verified = await landed();
         }
+        return { ok: true, verified, frames };
+      } catch (e) {
+        return { ok: false, verified: 'unverified', error: String(e), frames };
       }
-      return { ok: true, verified: mismatch ? 'mismatch' : 'match', frames };
     });
     if (result.verified === 'mismatch') {
       this.warn(
@@ -1330,10 +1394,6 @@ export class CompxKeyboard extends Driver {
     // issued by name — the reported confusion when painting a key worked.
     const r = await this.setLighting(next, { quiet: true });
     return current || !r.ok ? r : { ...r, verified: 'unverified' };
-  }
-
-  override async setButton(key: number, action: string): Promise<WriteResult> {
-    return this.setKeyRemap('base', key, action);
   }
 
   /**
@@ -1647,21 +1707,12 @@ export class CompxKeyboard extends Driver {
     });
   }
 
-  /** Back-compat thin alias — prefer `readKeyBindings('fn')`. */
-  override async readFnLayer(): Promise<Record<number, string>> {
-    const bindings = await this.readKeyBindings('fn');
-    if (!bindings) return {};
-    const out: Record<number, string> = {};
-    for (const [slot, b] of Object.entries(bindings)) if (b.code) out[Number(slot)] = b.code;
-    return out;
-  }
-
   /**
    * Write the macro to the onboard slot: 256-byte payload (see `encodeMacro`)
    * split into 56-byte chunks, each `SET_MACRO [0, 0xFF, chunkIdx, len, last]` +
-   * data, signed Bit7. Ported frame shape, inferred checksum.
+   * data, signed Bit7. Ported frame shape, inferred checksum. `slot` counts
+   * from 0; what it held is replaced.
    */
-  /** Write a macro into `slot` (0-based; the first unless named), replacing it. */
   override async saveMacro(m: Macro, slot = 0): Promise<WriteResult> {
     if (!Number.isInteger(slot) || slot < 0 || slot >= KB_MACRO_SLOTS) {
       return { ok: false, verified: 'unverified', error: `macro slot out of range: ${slot + 1}` };
@@ -1789,39 +1840,62 @@ export class CompxKeyboard extends Driver {
   }
 
   /**
-   * Replay a backup. Only the parts written through a frame VERIFIED against
-   * the real R85HE are replayed — the key-remap layers, via `setKeyRemap`
-   * (whose SET frame is capture-verified and whose GET is read back). The raw
-   * `0x<cmd>` GET-reply blocks that `backup()` also stores are NOT replayed as
-   * SETs: several of those commands' payload offsets are still `inferred`, so a
-   * blind SET could write the wrong field. `provenance: ported-from-vendor`.
-   * `CompxHeKeyboard` extends this for the magnetism pages.
+   * Replay a backup. Only the parts written through a frame VERIFIED on a real
+   * board are replayed — the key layers (`setKeyRemap`) and the macros
+   * (`saveMacro`). The raw `0x<cmd>` GET-reply blocks that `backup()` also
+   * stores are NOT replayed as SETs: several of those commands' payload
+   * offsets are still `inferred`, so a blind SET could write the wrong field.
+   * `provenance: ported-from-vendor`. `CompxHeKeyboard` extends this for the
+   * magnetism pages.
    */
   override async restoreFromBackup(blocks: Record<string, string>): Promise<WriteResult> {
+    return (await this.restoreKeys(blocks)) ?? this.notSupported('Backup restore');
+  }
+
+  /**
+   * A backup's key layers back on the board, each profile's on its own, then
+   * the macros its keys play; null when it holds none.
+   *
+   * Only plain keys used to come back: a key that was a media key, a macro or
+   * a layer in the backup kept what it had, and the restore said it was done.
+   */
+  protected async restoreKeys(blocks: Record<string, string>): Promise<WriteResult | null> {
+    const parse = <T>(block: string): T | null => {
+      try {
+        return blocks[block] ? (JSON.parse(blocks[block]!) as T) : null;
+      } catch {
+        return null;
+      }
+    };
+    let found = false;
     const results: WriteResult[] = [];
-    // Each profile's base layer back on its own profile, then the Fn layer.
     const layers: Array<['base' | 'fn', number, string]> = [];
     for (let p = 0; p < this.profileCount; p++) layers.push(['base', p, baseLayerBlock(p)]);
     layers.push(['fn', 0, 'keymatrix_fn']);
     for (const [layer, profile, block] of layers) {
-      const raw = blocks[block];
-      if (!raw) continue;
-      let table: Record<string, { kind?: string; code?: string | null; locked?: boolean }>;
-      try {
-        table = JSON.parse(raw);
-      } catch {
-        continue;
-      }
-      for (const [slotStr, b] of Object.entries(table)) {
-        const slot = Number(slotStr);
-        // A firmware-locked Fn slot, an unused slot, or anything that isn't a
-        // plain key binding has no safe SET here.
-        if (!Number.isInteger(slot) || b.locked || b.kind !== 'key' || !b.code) continue;
-        results.push(await this.setKeyRemapOn(layer, slot, b.code, profile));
+      const table = parse<Record<string, Partial<KeyBinding>>>(block);
+      if (!table) continue;
+      found = true;
+      const now = await this.readKeyBindingsOn(layer, profile).catch(() => null);
+      for (const { slot, quad } of changedSlots(table, now)) {
+        results.push(await this.setKeyRemapOn(layer, slot, actionOfQuad(quad), profile));
+        if (this.settleMs) await delay(this.settleMs);
       }
     }
-    if (results.length === 0) return this.notSupported('Backup restore');
-    return kbWorst(results);
+    const macros = parse<Macro[]>('macros');
+    if (Array.isArray(macros) && macros.length) {
+      found = true;
+      const plays = (m: Macro) => JSON.stringify([m.repeatCount, m.steps]);
+      const now = new Map(
+        (await this.readMacros().catch(() => [])).map((m) => [m.id, plays(m)] as const),
+      );
+      for (const m of macros) {
+        const slot = macroSlotOf(m.id);
+        if (slot !== null && now.get(m.id) !== plays(m))
+          results.push(await this.saveMacro(m, slot));
+      }
+    }
+    return found ? kbWorst(results) : null;
   }
 }
 

@@ -12,6 +12,8 @@ export function KeyPicker({ onPick }: { onPick: (code: string) => void }) {
   const t = useT();
   const [search, setSearch] = useState('');
   const [rawHex, setRawHex] = useState('04');
+  /** The code typed, spelled as the table spells one; null while it is none. */
+  const raw = /^\s*(?:0x)?0*([1-9a-f][0-9a-f]?)\s*$/i.exec(rawHex)?.[1]?.toLowerCase() ?? null;
 
   const groups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -58,10 +60,7 @@ export function KeyPicker({ onPick }: { onPick: (code: string) => void }) {
           value={rawHex}
           onChange={(e) => setRawHex(e.target.value)}
         />
-        <button
-          className="btn"
-          onClick={() => onPick(rawHex.replace(/[^0-9a-fA-F]/g, '').toLowerCase())}
-        >
+        <button className="btn" disabled={!raw} onClick={() => raw && onPick(raw)}>
           {t('common.add')}
         </button>
       </div>

@@ -17,8 +17,10 @@ files:
   # published to GitHub Pages, not shipped inside the desktop app.
   - '!out/web/**'
   - package.json
-  # App/tray icon and device art are read at runtime via app.getAppPath().
+  # The app and tray icons, read at runtime via app.getAppPath(). The device
+  # photos are in the renderer's bundle already (deviceArtAssets.ts).
   - assets/**
+  - '!assets/devices/**'
   - '!assets/**/*.md'
   - '!**/*.map'
   - '!**/{.eslintrc,.prettierrc,tsconfig.json,electron.vite.config.ts}'

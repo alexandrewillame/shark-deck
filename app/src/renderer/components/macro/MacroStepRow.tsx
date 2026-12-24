@@ -1,6 +1,7 @@
 import { ALL_KEYS } from '@shared/keys';
 import { Select, Tooltip } from '../common';
 import { Icon } from '../icons';
+import { NumberField } from '../NumberField';
 import { useT } from '../../state/i18n';
 import { keyName, keyNameForCode, useIsMac } from '../../state/shortcuts';
 import { MOUSE_BUTTONS, type GroupKind, type MacroGroup } from './macroUtils';
@@ -102,14 +103,13 @@ export function MacroStepRow({
             </span>
           </Tooltip>
           <label className="macro-wait-field">
-            <input
-              type="number"
+            <NumberField
               className="mono"
               min={0}
               max={65535}
               aria-label={t('macro.step.waitRow')}
               value={Math.round(group.ms ?? 0)}
-              onChange={(e) => onChange({ ...group, ms: Math.max(0, Number(e.target.value) || 0) })}
+              onInput={(ms) => onChange({ ...group, ms })}
             />
             <span className="unit">ms</span>
           </label>
@@ -163,15 +163,12 @@ export function MacroStepRow({
           <Tooltip text={t('macro.step.hold.hint')}>
             <label>
               {t('macro.step.holdMs')}
-              <input
-                type="number"
+              <NumberField
                 className="mono"
                 min={0}
                 max={65535}
                 value={Math.round(group.holdMs)}
-                onChange={(e) =>
-                  onChange({ ...group, holdMs: Math.max(0, Number(e.target.value) || 0) })
-                }
+                onInput={(holdMs) => onChange({ ...group, holdMs })}
               />
               <span className="unit">ms</span>
             </label>

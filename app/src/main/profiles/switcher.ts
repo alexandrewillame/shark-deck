@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { WriteResult } from '@shared/types/live';
+import type { LiveDevice, WriteResult } from '@shared/types/live';
 import {
   type AppProfile,
   type CurrentMode,
@@ -472,7 +472,19 @@ export class Switcher extends EventEmitter {
       this.lastTriggerExe = '';
       this.lastTriggerIcon = null;
       if (target) await this.applyProfileIfChanged(target, exited, 'desktop', exitedIcon);
+      return;
     }
+
+    // Asleep or unplugged when the game ended, a device is still on the
+    // game's profile: it goes back once it is there again.
+    const late = target ? deviceManager.list().filter((d) => this.owes(d, target)) : [];
+    if (target && late.length) await this.applyProfileIfChanged(target, '', 'desktop', null, late);
+  }
+
+  /** Whether a device is on another profile than `target`, by a switch of ours. */
+  private owes(d: LiveDevice, target: AppProfile): boolean {
+    const on = this.applied.get(d.id);
+    return d.online && on !== undefined && on !== target.id;
   }
 
   /**
@@ -523,26 +535,27 @@ export class Switcher extends EventEmitter {
     context: string,
     reason: SwitchApplication['reason'],
     exeIcon: string | null = null,
+    among: LiveDevice[] = deviceManager.list(),
   ): Promise<void> {
     let anyChanged = false;
     const devices: SwitchApplication['devices'] = [];
     // Announced BEFORE the writes, not after: this loop is a burst of feature
     // reports during which the board stops answering promptly, and the UI
     // needs to be able to say so while it is happening.
-    const pending = deviceManager
-      .list()
-      .filter((d) => d.capabilities.includes('profiles') && this.applied.get(d.id) !== profile.id);
+    const pending = among.filter(
+      (d) =>
+        d.online && d.capabilities.includes('profiles') && this.applied.get(d.id) !== profile.id,
+    );
     if (pending.length) this.setApplying(profile);
     try {
       for (const dev of pending) {
         const link = resolveLink(profile, dev);
         const ok = await this.applyLinkToDevice(dev.id, link);
+        // Refused: `applied` still names the profile it is on, and the next
+        // tick tries again.
         if (ok) {
           this.applied.set(dev.id, profile.id);
           anyChanged = true;
-        } else {
-          // leave `applied` unset so the next tick retries — self-heal
-          this.applied.delete(dev.id);
         }
         devices.push({
           id: dev.id,
@@ -616,7 +629,7 @@ export class Switcher extends EventEmitter {
     // onboard slots now; see catalog/r85he.ts.
     await deviceManager.ensureBackup(deviceId);
     try {
-      const r = await driver.setActiveProfile(link.slot);
+      const r = await deviceManager.takeTurn(deviceId, () => driver.setActiveProfile(link.slot));
       sink?.push(r);
       return r.ok;
     } catch {
