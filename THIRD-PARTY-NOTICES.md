@@ -43,3 +43,7 @@ its own.
 | [attackshark-v6-rs](https://github.com/Ahmed5Emad/attackshark-v6-rs) | no licence — facts only | the vendor software's frames on a V6 | [mouse-beken.md](docs/protocol/mouse-beken.md) |
 | [Attack-Shark-X3](https://github.com/prodmutant/Attack-Shark-X3), [attack-shark-x3-linux](https://github.com/enthonyaraujo/attack-shark-x3-linux) | MIT | the X3's own software's frames, its model byte, its settings read back, battery and macro findings | [mouse-beken.md](docs/protocol/mouse-beken.md) |
 | [ATKsoft](https://github.com/grivia0/ATKsoft) | MIT | an X6 read on Linux, the battery event `0x41` | [mouse-beken.md](docs/protocol/mouse-beken.md) |
+| [ajazz-linux](https://github.com/prasoondev/ajazz-linux) | MIT | the Shinetek keyboards' colours and commands, on another brand's | [keyboard-shinetek.md](docs/protocol/keyboard-shinetek.md) |
+| [AJAZZ_AK820MAX_LINUX_DRIVER](https://github.com/AayamPokhrel/AJAZZ_AK820MAX_LINUX_DRIVER) | MIT or Apache-2.0 | the same | [keyboard-shinetek.md](docs/protocol/keyboard-shinetek.md) |
+| [BrimDeck](https://github.com/MoFeng2223/BrimDeck) | Apache-2.0 | which brands' keyboards sit behind the Shinetek receiver | [keyboard-shinetek.md](docs/protocol/keyboard-shinetek.md) |
+| [Octans](https://github.com/s0ng1v/Octans) | GPL-3.0 — facts only | the same | [keyboard-shinetek.md](docs/protocol/keyboard-shinetek.md) |

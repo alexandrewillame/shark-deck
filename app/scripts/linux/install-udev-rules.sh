@@ -42,6 +42,9 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="39ab", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373e", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", TAG+="uaccess"
+# 1a2c is many makers' keyboards: the X98's cable and the receiver only.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a2c", ATTRS{idProduct}=="a034", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a2c", ATTRS{idProduct}=="8fff", TAG+="uaccess"
 EOF
 fi
 chmod 0644 "$RULE_DEST"

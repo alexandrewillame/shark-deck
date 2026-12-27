@@ -13,7 +13,9 @@ import {
   KB_LIGHT_STEPS,
   KB_PERKEY_EFFECT_INDEX,
   SIDE_LIGHT_PICKER,
+  effectIn,
   kbEffect,
+  type KeyLight,
 } from '@shared/lighting';
 import { DPI_LED_EFFECTS, LIGHT_MODES, LIGHT_OFF_TIMEOUTS } from '@shared/mouse-options';
 import { RX_LED_WIRE, RX_MODE_WIRE } from '@shared/mouse-wire';
@@ -31,6 +33,7 @@ import {
   Tooltip,
 } from '../components/common';
 import { ColorPickerField } from '../components/ColorPickerField';
+import { PalettePicker } from '../components/PalettePicker';
 import { KeyboardMap } from '../components/KeyboardMap';
 import { ArtAnchor, requestArtRemeasure } from '../components/ArtAnchor';
 import { DEVICE_ART_DETAIL } from '../components/deviceArtAssets';
@@ -53,6 +56,7 @@ import { EffectThumb } from './lighting/EffectThumb';
 import {
   GLOBAL_FALLBACK_EFFECT,
   GLOBAL_PICKER_EFFECTS,
+  drawnAs,
   globalDraftDiffers,
   globalPickerList,
   seedGlobalDraft,
@@ -164,6 +168,7 @@ function EffectPicker({
   layout,
   strip,
   animate,
+  own,
 }: {
   value: string;
   /** Fallback colour, for an effect that has never been used. */
@@ -195,13 +200,15 @@ function EffectPicker({
    * "Wave", "Snake"), so the same renderer draws both. An effect it does not
    * know falls back to a flat fill, which is the honest answer for one.
    */
-  effects?: readonly { label: string; qmkLabel?: string }[];
+  effects?: readonly { label: string; qmkLabel?: string; official?: string }[];
   /** The board each tile draws. Omitted for the side strip, which draws one
    *  continuous bar instead — see `EffectThumb`. */
   layout?: KeyLayoutEntry[];
   strip?: boolean;
   /** Off behind another tab, where the pane stays mounted. */
   animate: boolean;
+  /** The keyboard's own effects and colours, where it has them. */
+  own?: KeyLight;
 }) {
   const t = useT();
   // Its OWN phase — never the board's. See PICKER_PERIOD_MS.
@@ -217,10 +224,17 @@ function EffectPicker({
         // leave this effect". Every other tile still shows its own memory,
         // which is the point of the tiles.
         const mem = e.label === value ? undefined : recall(e.label);
+        const drawn = drawnAs(e.label, own);
         return (
           <Tooltip
             key={e.label}
-            text={e.qmkLabel ? t('light.effect.qmkName', { name: e.qmkLabel }) : e.label}
+            text={
+              e.qmkLabel
+                ? t('light.effect.qmkName', { name: e.qmkLabel })
+                : e.official
+                  ? t('light.effect.officialName', { name: e.official })
+                  : e.label
+            }
           >
             <button
               role="option"
@@ -233,17 +247,17 @@ function EffectPicker({
                   the same wave across seventy-nine keys — which is the thing
                   the tile exists to show. */}
               <EffectThumb
-                label={e.label}
+                label={drawn.label}
                 layout={layout}
                 strip={strip}
                 phase={phase}
                 color={mem?.color ?? color}
-                option={mem?.option ?? option ?? 0}
+                option={drawn.option ?? mem?.option ?? option ?? 0}
                 // A tile shows what picking it would actually give: this
                 // effect's own remembered colour mode, falling back to the
                 // current one for an effect never used, and always multicolour
                 // for an effect that carries no colour of its own.
-                rainbow={(mem?.dazzle ?? rainbow) || !kbEffect(e.label)?.colour}
+                rainbow={(mem?.dazzle ?? rainbow) || !effectIn(own, e.label)?.colour}
               />
               <span className="effect-tile-label">{e.label}</span>
             </button>
@@ -304,7 +318,9 @@ function MainLightingPane({ device, perKeyLighting }: TabProps & { perKeyLightin
     const read = loaded[0];
     if (!read) return;
     const fallback = recallPreset(settings, device, BOARD_ZONE, GLOBAL_FALLBACK_EFFECT);
-    setGlobalDraft((prev) => seedGlobalDraft(read, discardDraft.current ? null : prev, fallback));
+    setGlobalDraft((prev) =>
+      seedGlobalDraft(read, discardDraft.current ? null : prev, fallback, device.ui.keyLight),
+    );
     discardDraft.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -549,7 +565,10 @@ function GlobalEffectPane({
     !!applied?.dazzle,
   );
 
-  const spec = kbEffect(cur.effect);
+  // The keyboard's own effects and colours, where they are not the shared table's.
+  const own = device.ui.keyLight;
+  const spec = effectIn(own, cur.effect);
+  const drawn = drawnAs(cur.effect, own);
   const isOff = cur.effect === 'Off';
   const showSpeed = !isOff && !!spec?.speed;
   const showBrightness = !isOff && !!spec?.brightness;
@@ -557,7 +576,7 @@ function GlobalEffectPane({
   const showDazzle = !isOff && !!spec?.dazzle;
   const options = isOff ? undefined : spec?.options;
   const layout = device.ui.keyMatrix?.layout;
-  const isStatic = isStaticEffect(cur.effect);
+  const isStatic = isStaticEffect(drawn.label);
   const seen = useDeviceTabSeen(device.id);
   const phase = useEffectPhase(boardPeriodMs(cur.speed), seen && cur.enabled && !isStatic);
   const bounds = useMemo(() => {
@@ -582,7 +601,7 @@ function GlobalEffectPane({
           accent={
             !isOff
               ? (k) =>
-                  effectColor(cur.effect, k, {
+                  effectColor(drawn.label, k, {
                     phase,
                     bounds,
                     color: cur.color,
@@ -596,7 +615,7 @@ function GlobalEffectPane({
                     // The direction/variant control reached the driver but not
                     // the preview, so picking Left for Wave changed the board
                     // and nothing on screen.
-                    option: cur.option ?? 0,
+                    option: drawn.option ?? cur.option ?? 0,
                   })
               : undefined
           }
@@ -638,7 +657,16 @@ function GlobalEffectPane({
       )}
       <Panel
         title={t('light.global.title')}
-        actions={<PanelActions dirty={dirty} busy={applying} onApply={apply} onRead={onRead} />}
+        actions={
+          <PanelActions
+            dirty={dirty}
+            busy={applying}
+            onApply={apply}
+            // A keyboard that reports nothing has nothing to read: back to
+            // what it was last sent instead.
+            {...(device.ui.writeOnly ? { onCancel: onRead } : { onRead })}
+          />
+        }
         stickyHead
       >
         <div>
@@ -655,7 +683,8 @@ function GlobalEffectPane({
             <div className="label">{t('common.effect')}</div>
             <EffectPicker
               value={cur.effect}
-              effects={globalPickerList(cur.effect)}
+              effects={globalPickerList(cur.effect, own)}
+              own={own}
               color={cur.color}
               rainbow={!!cur.dazzle}
               option={cur.option ?? 0}
@@ -668,7 +697,20 @@ function GlobalEffectPane({
           {/* The same row as the side strip's: the picker, then Custom colour
               or Rainbow as two named choices. It was a switch labelled
               Rainbow, whose other side said nothing until it was clicked. */}
-          {(showColour || showDazzle) && (
+          {own?.palette && (showColour || showDazzle) && (
+            <Row label={<InfoLabel label={t('common.colour')} text={t('light.palette.hint')} />}>
+              <PalettePicker
+                palette={own.palette}
+                color={cur.color}
+                rainbow={!!cur.dazzle}
+                ariaLabel={t('common.colour')}
+                onPick={(color) =>
+                  edit(color ? { ...cur, color, dazzle: false } : { ...cur, dazzle: true })
+                }
+              />
+            </Row>
+          )}
+          {!own?.palette && (showColour || showDazzle) && (
             <Row
               label={
                 showDazzle ? (

@@ -13,6 +13,7 @@ import {
   formatDuration,
   groupsDuration,
   newUid,
+  storable,
   tapGroup,
   waitGroup,
   type MacroGroup,
@@ -55,7 +56,8 @@ export function MacroStepList({
   const max = limits?.maxSteps ?? 0;
   const over = max > 0 && used > max;
   const near = max > 0 && !over && used > max * 0.85;
-  const unsupported = groups.filter((g) => g.kind === 'move').length;
+  const keysOnly = !!limits?.keysOnly;
+  const unsupported = groups.filter((g) => !storable(g, limits)).length;
 
   const mut = (fn: (g: MacroGroup[]) => MacroGroup[]) => onChange(fn([...groups]));
 
@@ -89,6 +91,7 @@ export function MacroStepList({
 
   const seamProps = (seam: number) => ({
     open: openAt === seam,
+    keysOnly,
     dropOver: overSeam === seam,
     onOpen: () => setOpenAt(seam),
     onClose: () => setOpenAt(null),
@@ -145,10 +148,10 @@ export function MacroStepList({
       {near && <div className="macro-note warn">{t('macro.steps.near')}</div>}
       {unsupported > 0 && (
         <div className="macro-note warn">
-          {t('macro.step.unsupported')}{' '}
+          {t(keysOnly ? 'macro.step.keysOnly' : 'macro.step.unsupported')}{' '}
           <button
             className="linklike"
-            onClick={() => onChange(groups.filter((g) => g.kind !== 'move'))}
+            onClick={() => onChange(groups.filter((g) => storable(g, limits)))}
           >
             {t('macro.step.removeUnsupported')}
           </button>
@@ -216,20 +219,22 @@ export function MacroStepList({
             <Icon name="plus" size={12} /> {t('macro.addKey')}
           </button>
         </Tooltip>
-        <div className="macro-add-mouse">
-          <Tooltip text={t('macro.addMouse.tip')}>
-            <button className="btn" onClick={() => append(tapGroup('mouse', 1))}>
-              <Icon name="plus" size={12} /> {t('macro.addMouse')}
-            </button>
-          </Tooltip>
-          <div className="macro-add-menu">
-            {MOUSE_BUTTONS.map((b) => (
-              <button key={b.value} onClick={() => append(tapGroup('mouse', b.value))}>
-                {t(b.labelKey)}
+        {!keysOnly && (
+          <div className="macro-add-mouse">
+            <Tooltip text={t('macro.addMouse.tip')}>
+              <button className="btn" onClick={() => append(tapGroup('mouse', 1))}>
+                <Icon name="plus" size={12} /> {t('macro.addMouse')}
               </button>
-            ))}
+            </Tooltip>
+            <div className="macro-add-menu">
+              {MOUSE_BUTTONS.map((b) => (
+                <button key={b.value} onClick={() => append(tapGroup('mouse', b.value))}>
+                  {t(b.labelKey)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <Tooltip text={t('macro.addWait.tip')}>
           <button className="btn" onClick={() => append(waitGroup(DEFAULT_WAIT_MS))}>
             <Icon name="clock" size={12} /> {t('macro.addWait')}

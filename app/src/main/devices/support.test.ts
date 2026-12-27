@@ -4,6 +4,7 @@ import { CONFIRMED } from './catalog/confirmed';
 import { CATALOG } from './catalog';
 import { KEYBOARDS_BY_ID } from './catalog/keyboards';
 import { bekenMouseRoster } from './catalog/beken-mice';
+import { shinetekRoster } from './catalog/shinetek-keyboards';
 
 /**
  * One recording must be enough: the plan Shark Deck asks an owner for covers
@@ -26,6 +27,12 @@ describe('supportPlan', () => {
     expect(x11.unconfirmed).toEqual(['macros']);
     // the X8 PRO: every setting recorded, its media keys the last (issue #1)
     expect(supportPlan(byModel('attack-shark-x8-pro'))).toBeUndefined();
+  });
+
+  it('asks an X98 owner for what the first recording left out', () => {
+    for (const d of shinetekRoster()) {
+      expect(supportPlan(d)!.record).toEqual(['start', 'key', 'macro', 'debounce']);
+    }
   });
 
   it('asks a model no one recorded for what only its own recording shows', () => {

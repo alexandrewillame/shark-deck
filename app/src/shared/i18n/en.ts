@@ -1535,6 +1535,22 @@ export const en = {
   'web.boot.failed': 'Shark Deck could not start. Reload the page to try again. ({error})',
   'web.note.desktopOnly':
     'These mice need the desktop app; a browser cannot reach them yet: {models}.',
+  'light.effect.officialName': 'The official software calls this "{name}"',
+  'light.palette.hint':
+    'The effects have seven colours, and Rainbow, which runs through them all. The Per-Key tab takes any colour.',
+  'fnmode.title': 'Fn key',
+  'fnmode.hint':
+    'Hold: the Fn functions work while you hold Fn. Press to switch: one press of Fn turns them on, the next turns them off.',
+  'fnmode.hold': 'Hold',
+  'fnmode.switch': 'Press to switch',
+  'debounce.hintLevels':
+    'How long the keyboard waits after a key changes state before trusting it, about, for each of its levels. Lower is snappier; raise it if a key starts to chatter.',
+  'backup.waiver.writeOnlyKeyboard':
+    'This keyboard cannot report any of its settings: the menus show what Shark Deck last sent to it (its factory settings until then).',
+  'backup.waiver.unnamed':
+    'Its receiver does not say which keyboard it is. Continue only if yours is an {name}.',
+  'macro.step.keysOnly':
+    "This keyboard's macros hold keys only, so a macro with mouse steps cannot be pushed to it.",
 } as const;
 
 export type MessageKey = keyof typeof en;

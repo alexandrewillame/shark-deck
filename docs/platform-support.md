@@ -116,9 +116,10 @@ node-hid's Linux backend (hidraw) opens `/dev/hidraw*` directly, which by
 default only root can read/write. `assets/linux/60-sharkdeck.rules` grants
 access to the vendor IDs `main/devices/registry.ts`'s `knownVendorIds()`
 enumerates — Compx Hub mice (`3554`), the ROYUAN keyboards and GearHub mice
-(`3151`, `39ab`), JXC mice (`373e`) and Beken mice (`1d57`: the X8 PRO and
-the original X11 are driven, the others shown but never opened) — to whoever's
-logged in at the console:
+(`3151`, `39ab`), JXC mice (`373e`), Beken mice (`1d57`: the X8 PRO and
+the original X11 are driven, the others shown but never opened) and the X98
+(`1a2c`, by product id too: that vendor id is on many brands' keyboards) — to
+whoever's logged in at the console:
 
 ```
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", TAG+="uaccess"
@@ -126,6 +127,8 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="39ab", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373e", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a2c", ATTRS{idProduct}=="a034", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a2c", ATTRS{idProduct}=="8fff", TAG+="uaccess"
 ```
 
 Every family except the R85HE's and the V8's is driven from protocol

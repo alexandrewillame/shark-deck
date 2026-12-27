@@ -2,6 +2,7 @@ import { Driver } from './base';
 import { KB_CMD } from './compx-keyboard';
 import { V8_CMD } from '@shared/mouse-wire';
 import type { IdentityKey } from '../identity-key';
+import { askShinetekStatus } from './shinetek-keyboard';
 
 /**
  * Drivers for a device that has not said what it is yet, or that Shark Deck
@@ -64,6 +65,19 @@ export class BekenIdentify extends Driver {
       }
     }
     return null;
+  }
+}
+
+/**
+ * The Shinetek receiver several brands' keyboards share (1A2C:8FFF): the
+ * status request its official software sends every 5 seconds, and nothing
+ * else. No answer, or one saying no keyboard is there (link 0): it sleeps, or
+ * a mouse sits behind it, and it is asked again on the next pass.
+ */
+export class ShinetekIdentify extends Driver {
+  override async identify(): Promise<IdentityKey | null> {
+    const s = await askShinetekStatus(this.ch);
+    return s?.link ? { family: 'shinetek', vid: s.vid, pid: s.pid } : null;
   }
 }
 

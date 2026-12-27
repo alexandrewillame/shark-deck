@@ -4,6 +4,7 @@ import { KEYBOARDS_BY_ID, foreignBrand } from './catalog/keyboards';
 import { ATTACK_SHARK_CID, HUB_CABLE_PIDS, hubMouseFor } from './catalog/hub-mice';
 import { GEARHUB_MICE, GEARHUB_UNSUPPORTED, onGearhubEndpoint } from './catalog/gearhub-mice';
 import { bekenReceiverDescriptor } from './catalog/beken-mice';
+import { shinetekBehindReceiver } from './catalog/shinetek-keyboards';
 
 /**
  * Turn an identify answer into the descriptor a device is driven with.
@@ -50,6 +51,7 @@ export function resolveIdentity(
     );
   }
   if (key.family === 'beken') return bekenReceiverDescriptor(key.model, endpoint.pid);
+  if (key.family === 'shinetek') return shinetekBehindReceiver(key.vid, key.pid);
   if (key.cid !== ATTACK_SHARK_CID) {
     return readOnly(endpoint, 'mouse', 'foreign', `vendor ${key.cid}, model ${key.mid}`);
   }

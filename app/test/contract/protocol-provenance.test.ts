@@ -51,6 +51,7 @@ const PROTOCOL_MODULES = [
   'src/main/devices/drivers/identify.ts',
   'src/main/devices/drivers/jxc-mouse.ts',
   'src/main/devices/drivers/mouse-macro-codec.ts',
+  'src/main/devices/drivers/shinetek-keyboard.ts',
   'src/main/devices/drivers/yc500-keyboard.ts',
   'src/shared/battery.ts',
   'src/shared/dks.ts',

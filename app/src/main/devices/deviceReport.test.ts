@@ -174,6 +174,16 @@ describe('triageDevice', () => {
     expect(lines.join(' ')).toMatch(/1D57:FA55 "X11": already supported/);
   });
 
+  it('knows the X98 on its cable, and that its receiver does not name it', () => {
+    const at = (pid: string, product: string) =>
+      triageDevice(
+        device({ vid: '1A2C', pid, product, family: 'shinetek', identify: { asked: false } }),
+      ).join(' ');
+    expect(at('A034', 'USB Gaming Keyboard')).toMatch(/already supported.*X98/);
+    expect(at('8FFF', '2.4 Wireless Device')).toMatch(/several brands.*on its cable/);
+    expect(at('0B23', 'USB Keyboard')).toMatch(/once confirmed as Attack Shark/);
+  });
+
   it('says plainly when a family has no protocol at all', () => {
     const lines = triageDevice(
       device({ vid: '1234', pid: '5678', product: 'Mystery', family: 'unknown' }),

@@ -1554,4 +1554,20 @@ export const es: Partial<Messages> = {
     'Shark Deck no ha podido iniciarse. Recarga la página para volver a intentarlo. ({error})',
   'web.note.desktopOnly':
     'Estos ratones necesitan la aplicación de escritorio; un navegador todavía no puede acceder a ellos: {models}.',
+  'light.effect.officialName': 'El software oficial lo llama «{name}»',
+  'light.palette.hint':
+    'Los efectos tienen siete colores, y Arcoíris, que los recorre todos. La pestaña Tecla por tecla admite cualquier color.',
+  'fnmode.title': 'Tecla Fn',
+  'fnmode.hint':
+    'Mantener: las funciones Fn actúan mientras mantienes pulsada Fn. Pulsar para alternar: una pulsación de Fn las activa y la siguiente las desactiva.',
+  'fnmode.hold': 'Mantener',
+  'fnmode.switch': 'Pulsar para alternar',
+  'debounce.hintLevels':
+    'Cuánto espera aproximadamente el teclado después de que una tecla cambie de estado antes de fiarse de ella, para cada uno de sus niveles. Más bajo es más rápido; súbelo si una tecla empieza a rebotar.',
+  'backup.waiver.writeOnlyKeyboard':
+    'Este teclado no puede devolver ninguno de sus ajustes: los menús muestran lo último que Shark Deck le envió (sus ajustes de fábrica hasta entonces).',
+  'backup.waiver.unnamed':
+    'Su receptor no dice qué teclado es. Continúa solo si el tuyo es un {name}.',
+  'macro.step.keysOnly':
+    'Las macros de este teclado solo admiten teclas: no se le puede enviar una macro con pasos de ratón.',
 };

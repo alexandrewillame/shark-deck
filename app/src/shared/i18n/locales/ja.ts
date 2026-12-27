@@ -1535,4 +1535,20 @@ export const ja: Partial<Messages> = {
     'Shark Deck を起動できませんでした。ページを再読み込みして、もう一度お試しください。（{error}）',
   'web.note.desktopOnly':
     '次のマウスにはデスクトップ版アプリが必要です。ブラウザーからはまだ接続できません：{models}。',
+  'light.effect.officialName': '公式ソフトウェアでの名称：「{name}」',
+  'light.palette.hint':
+    'エフェクトの色は 7 色と、それらを順に巡るレインボーです。「キー単位」タブではどの色でも使えます。',
+  'fnmode.title': 'Fn キー',
+  'fnmode.hint':
+    '押している間：Fn を押している間だけ Fn の機能が働きます。押して切り替え：Fn を 1 回押すとオン、もう 1 回押すとオフになります。',
+  'fnmode.hold': '押している間',
+  'fnmode.switch': '押して切り替え',
+  'debounce.hintLevels':
+    'キーの状態が変わってから、キーボードがそれを確定するまで待つおおよその時間を、段階ごとに示しています。低いほど反応が速くなります。キーがチャタリングし始めたら上げてください。',
+  'backup.waiver.writeOnlyKeyboard':
+    'このキーボードは設定をまったく報告できません。メニューには Shark Deck が最後に送った値（それまでは工場出荷時の設定）が表示されます。',
+  'backup.waiver.unnamed':
+    'レシーバーは、どのキーボードかを知らせません。お使いのものが {name} の場合だけ続けてください。',
+  'macro.step.keysOnly':
+    'このキーボードのマクロに入るのはキーだけです。マウスの手順を含むマクロは送信できません。',
 };

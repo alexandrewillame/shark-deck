@@ -293,6 +293,7 @@ describe('hidRequestFilters (the browser edition device picker)', () => {
   it('offers every family by vendor id and config usage page', () => {
     for (const vid of [0x3151, 0x39ab]) expect(covers(vid, 0xffff)).toBe(true);
     expect(covers(0x3554, 0xff02)).toBe(true);
+    expect(covers(0x1a2c, 0xff02)).toBe(true);
   });
 
   it('asks only for vendor-defined pages, from vendors the scan enumerates, without repeats', () => {

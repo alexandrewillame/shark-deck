@@ -1543,4 +1543,20 @@ export const tr: Partial<Messages> = {
   'web.boot.failed': 'Shark Deck başlatılamadı. Yeniden denemek için sayfayı yenileyin. ({error})',
   'web.note.desktopOnly':
     'Bu fareler için masaüstü uygulaması gerekir, tarayıcı onlara henüz erişemiyor: {models}.',
+  'light.effect.officialName': 'Resmî yazılım bunu “{name}” olarak adlandırıyor',
+  'light.palette.hint':
+    'Efektlerin yedi rengi ve hepsini sırayla gösteren Gökkuşağı vardır. Tuş Bazlı sekmesi her rengi kabul eder.',
+  'fnmode.title': 'Fn tuşu',
+  'fnmode.hint':
+    'Basılı tut: Fn işlevleri Fn’yi basılı tuttuğunuz sürece çalışır. Basarak değiştir: Fn’ye bir basış onları açar, sonraki basış kapatır.',
+  'fnmode.hold': 'Basılı tut',
+  'fnmode.switch': 'Basarak değiştir',
+  'debounce.hintLevels':
+    'Bir tuşun durumu değiştikten sonra klavyenin ona güvenmeden önce yaklaşık ne kadar beklediği, her düzeyi için. Düşük değer daha hızlı tepki verir; bir tuş titreşmeye başlarsa artırın.',
+  'backup.waiver.writeOnlyKeyboard':
+    'Bu klavye ayarlarının hiçbirini bildiremez: menüler Shark Deck’in ona en son gönderdiğini gösterir (o zamana kadar fabrika ayarları).',
+  'backup.waiver.unnamed':
+    'Alıcısı bunun hangi klavye olduğunu söylemiyor. Yalnızca klavyeniz bir {name} ise devam edin.',
+  'macro.step.keysOnly':
+    'Bu klavyenin makroları yalnızca tuş içerir: fare adımı olan bir makro ona gönderilemez.',
 };

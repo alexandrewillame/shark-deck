@@ -73,6 +73,7 @@ and is bound to a model only from the answer (`app/src/main/devices/registry.ts`
 | ROYUAN 2.4 GHz receivers | 3151 | their PID | [receiver-relay.md](receiver-relay.md) |
 | JXC mice | 373E | their PID (no model read) | [mouse-jxc.md](mouse-jxc.md) |
 | Beken mice | 1D57 | their PID — the X8 PRO's 8K receiver driven (it reports nothing back), the rest shown | [mouse-beken.md](mouse-beken.md) |
+| Shinetek keyboards (the X98) | 1A2C, two PIDs only | its cable's PID; behind the receiver several brands share, the ids in its status answer, or its owner's word | [keyboard-shinetek.md](keyboard-shinetek.md) |
 
 ## Mouse — Compx 8K dongle (V8), `3554:F517`
 

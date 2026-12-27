@@ -29,7 +29,11 @@ export interface KbLightEffect {
   /** qmk.top's English label, surfaced in the tooltip so the two tools can be
    *  cross-referenced. Several are literal translations of Chinese marketing
    *  names, which is why they are not used as the primary label. */
-  qmkLabel: string;
+  qmkLabel?: string;
+  /** The same, for a keyboard with official software of its own. */
+  official?: string;
+  /** The effect of this table its picture is borrowed from, and its variant. */
+  preview?: { label: string; option?: number };
   /** Effect animates, so a speed control applies (vendor `maxSpeed`). */
   speed?: boolean;
   /** Brightness applies (vendor `maxValue`). */
@@ -44,6 +48,16 @@ export interface KbLightEffect {
    *  the wire value exists, but no captured device offers it. Filtered out of
    *  the picker unless a descriptor opts in. */
   listed?: boolean;
+}
+
+/**
+ * A keyboard's own effects (`DeviceSpec.keyLight`), where they are not the
+ * ROYUAN line's table below.
+ */
+export interface KeyLight {
+  effects: KbLightEffect[];
+  /** The only colours an effect takes, in the firmware's order; absent: any colour. */
+  palette?: [number, number, number][];
 }
 
 const A = { brightness: true, speed: true, colour: true, dazzle: true } as const;
@@ -233,6 +247,27 @@ export const KB_PERKEY_EFFECT_INDEX = 13;
 export function kbEffect(label: string): KbLightEffect | undefined {
   const name = currentEffectLabel(label);
   return KB_LIGHT_EFFECTS_TABLE.find((e) => e.label === name);
+}
+
+/** The same in a keyboard's own list, when it has one. */
+export function effectIn(light: KeyLight | undefined, label: string): KbLightEffect | undefined {
+  if (!light) return kbEffect(label);
+  const name = currentEffectLabel(label);
+  return light.effects.find((e) => e.label === name);
+}
+
+/** Which of a palette's colours is nearest this one: its place in the list. */
+export function nearestColour(
+  palette: readonly (readonly [number, number, number])[],
+  c: readonly [number, number, number],
+): number {
+  let best = 0;
+  let least = Infinity;
+  palette.forEach((p, i) => {
+    const d = p.reduce((s, v, n) => s + (v - c[n]!) ** 2, 0);
+    if (d < least) [best, least] = [i, d];
+  });
+  return best;
 }
 
 /**

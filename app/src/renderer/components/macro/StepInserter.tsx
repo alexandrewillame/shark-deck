@@ -30,6 +30,7 @@ const DEFAULT_WAIT_MS = 50;
 export function StepInserter({
   open,
   dropOver,
+  keysOnly,
   onOpen,
   onClose,
   onAdd,
@@ -40,6 +41,8 @@ export function StepInserter({
   open: boolean;
   /** a step or take is being dragged over this seam right now */
   dropOver: boolean;
+  /** the device's macros take no mouse button (MacroLimits.keysOnly) */
+  keysOnly: boolean;
   onOpen: () => void;
   onClose: () => void;
   onAdd: (groups: MacroGroup[]) => void;
@@ -111,7 +114,7 @@ export function StepInserter({
           role="button"
           onMouseDown={(e) => {
             const value = DOM_BUTTON_VALUE[e.button];
-            if (!value) return;
+            if (!value || keysOnly) return;
             e.preventDefault();
             add(tapGroup('mouse', value));
           }}
@@ -125,18 +128,20 @@ export function StepInserter({
           <button className="btn" onClick={() => add(waitGroup(DEFAULT_WAIT_MS))}>
             <Icon name="clock" size={12} /> {t('macro.addWait')}
           </button>
-          <div className="macro-add-mouse">
-            <button className="btn" onClick={() => add(tapGroup('mouse', 1))}>
-              <Icon name="mouse" size={12} /> {t('macro.addMouse')}
-            </button>
-            <div className="macro-add-menu">
-              {MOUSE_BUTTONS.map((b) => (
-                <button key={b.value} onClick={() => add(tapGroup('mouse', b.value))}>
-                  {t(b.labelKey)}
-                </button>
-              ))}
+          {!keysOnly && (
+            <div className="macro-add-mouse">
+              <button className="btn" onClick={() => add(tapGroup('mouse', 1))}>
+                <Icon name="mouse" size={12} /> {t('macro.addMouse')}
+              </button>
+              <div className="macro-add-menu">
+                {MOUSE_BUTTONS.map((b) => (
+                  <button key={b.value} onClick={() => add(tapGroup('mouse', b.value))}>
+                    {t(b.labelKey)}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           <button className="btn" onClick={() => setBrowse((v) => !v)} aria-expanded={browse}>
             <Icon name="keyboard" size={12} /> {t('macro.insert.browse')}
           </button>

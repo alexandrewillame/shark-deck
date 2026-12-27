@@ -19,4 +19,11 @@ export type IdentityKey =
    * on input report 3 (`03 55 40 …` every 2 s from the X11) —
    * `ported-from-vendor`, the X11's recording.
    */
-  | { family: 'beken'; model: number };
+  | { family: 'beken'; model: number }
+  /**
+   * `shinetek`: a keyboard behind the receiver several brands share
+   * (1A2C:8FFF), from its status answer (0x0E): bytes 8–11 hold its own
+   * vendor and product ids, or zeros on firmware that does not fill them (the
+   * X98's) — `ported-from-vendor`, the chip maker's web driver.
+   */
+  | { family: 'shinetek'; vid: number; pid: number };

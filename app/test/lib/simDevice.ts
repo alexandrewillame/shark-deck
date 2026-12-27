@@ -20,7 +20,7 @@ export function liveDevice(d: DeviceDescriptor, id: string): LiveDevice {
     kind: d.kind,
     vid: d.vid,
     pid: d.pid,
-    connection: d.wired ? 'usb' : d.kind === 'mouse' ? '2.4g' : 'usb',
+    connection: d.connection ?? (d.kind === 'mouse' && !d.wired ? '2.4g' : 'usb'),
     wireless: d.wired ? false : d.kind === 'mouse' || !!d.spec.wireless,
     online: true,
     receiverOnline: true,

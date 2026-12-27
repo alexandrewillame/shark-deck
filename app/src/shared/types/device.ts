@@ -5,6 +5,7 @@
  */
 import type { Capability } from './capability';
 import type { KeyLayoutEntry, KnobSlots } from './keys';
+import type { KeyLight } from '../lighting';
 
 export type DeviceKind = 'mouse' | 'keyboard' | 'dongle' | 'unknown';
 
@@ -101,6 +102,13 @@ export interface DeviceDescriptor {
   identity?: IdentityStatus;
   /** for a read-only card: what the device said it is (brand, model id) */
   identityNote?: string;
+  /**
+   * Its receiver carries several brands' keyboards and this one did not say
+   * which it is (the X98's firmware leaves that empty): taken for this model,
+   * and its owner is asked to say so before the first write
+   * (`LiveDevice.backupWaiver.unnamed`).
+   */
+  unnamed?: true;
   /**
    * Which photo set (`assets/devices/manifest.json`) this model shows. One
    * product often spans several firmware model ids (the X68 HE is 2270, 2472
@@ -214,6 +222,18 @@ export interface DeviceSpec {
     layoutStatus?: LayoutStatus;
     /** the knob's bindings, once known (recorded, or found on the board) */
     knobSlots?: KnobSlots;
+    /**
+     * The factory Fn layer by slot, where it is not the ROYUAN line's
+     * (shared/keyboard-fn-defaults.ts): a slot left out ships with nothing
+     * Shark Deck knows of.
+     */
+    fnFactory?: Record<number, [number, number, number, number]>;
+    /** the media keys (Consumer-page usages) a key can be given; absent: all of them */
+    mediaKeys?: number[];
+    /** a key cannot be made to send nothing: no Disable */
+    alwaysSends?: boolean;
+    /** the Fn key itself takes no other function, on either layer */
+    fnKeyFixed?: boolean;
   };
   /** a volume knob: its turns and press are bindings of the key matrix */
   knob?: boolean;
@@ -232,6 +252,15 @@ export interface DeviceSpec {
    *  Absent means the canonical six. */
   supportedSwitches?: number[];
   lighting?: { zones: string[]; perKey?: boolean };
+  /** the keyboard's own effect list and colours, where not the ROYUAN line's */
+  keyLight?: KeyLight;
+  /** a keyboard that reports none of its settings: its menus show what was last sent */
+  writeOnly?: boolean;
+  /** key response as levels, 1 first, each with its delay in ms as the official
+   *  software words it: on the cable, and through the receiver */
+  responseLevels?: ResponseLevel[];
+  /** the Fn key can hold its layer or switch it on and off (`KeyboardOptions.fnMode`) */
+  fnModes?: boolean;
   screen?: { width: number; height: number; type: 'oled' | 'lcd' | 'tft' };
   sleepTimerRange?: { min: number; max: number }; // seconds
   /**
@@ -273,6 +302,12 @@ export interface DeviceSpec {
   /** What this model still lacks, and what its owner can record to help
    *  (main/devices/support.ts). */
   support?: { gaps: SupportGap[]; record: RecordingPlan };
+}
+
+/** One key-response level (`DeviceSpec.responseLevels`), in milliseconds. */
+export interface ResponseLevel {
+  usb: string;
+  radio: string;
 }
 
 /** One effect of a mouse light (`DeviceSpec.bodyLight`): its wire value, its

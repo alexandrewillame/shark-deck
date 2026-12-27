@@ -33,6 +33,7 @@ const CALLS: Partial<Record<GateId, Call[]>> = {
   'perf.section': ['readPerformance', 'setPerformance'],
   'dpiDynamic.section': ['readDpiDynamic', 'setDpiDynamic'],
   'kb.fnLayout': ['readKeyboardOptions', 'setKeyboardOptions'],
+  'kb.fnMode': ['readKeyboardOptions', 'setKeyboardOptions'],
   'power.section': ['readPower', 'setPower'],
   'keys.base': ['readKeyBindings', 'setKeyRemap'],
   'keys.fn': ['readKeyBindings', 'setKeyRemap'],

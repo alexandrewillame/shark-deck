@@ -417,7 +417,10 @@ export function MacroEditor({
   const over = !!limits && encodedStepCount(draft.groups, limits) > limits.maxSteps;
   // Pushing needs a saved library entry: pushMacroToDevice resolves the macro
   // by id out of the library file (main/ipc.ts).
-  const canPush = !!draft.id && !dirty && draft.groups.length > 0 && !over;
+  // Pointer moves are dropped on the way to any device; a mouse button is
+  // refused by one whose macros hold keys alone.
+  const refused = !!limits?.keysOnly && draft.groups.some((g) => g.type === 'mouse');
+  const canPush = !!draft.id && !dirty && draft.groups.length > 0 && !over && !refused;
   const pushTip = canPush
     ? t(buttons ? 'macro.pushToDevice.tip.button' : 'macro.pushToDevice.tip.slot', {
         slot: slotLabel(targetSlot),
@@ -426,7 +429,9 @@ export function MacroEditor({
       ? t('macro.pushToDevice.needSave')
       : over
         ? t('macro.pushToDevice.tooLong')
-        : t('macro.pushToDevice.needSteps');
+        : refused
+          ? t('macro.step.keysOnly')
+          : t('macro.pushToDevice.needSteps');
 
   const libraryList = (
     <MacroLibraryList

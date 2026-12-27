@@ -5,6 +5,7 @@ import { slotLayoutFor } from './catalog/keyboard-builder';
 import { HUB_CANDIDATES, HUB_MID_CLASS, hubMouseFor } from './catalog/hub-mice';
 import { GEARHUB_MICE, GEARHUB_UNSUPPORTED } from './catalog/gearhub-mice';
 import { jxcMouseRoster, jxcUnconfirmedNames } from './catalog/jxc-mice';
+import { x98Cable } from './catalog/shinetek-keyboards';
 import {
   BEKEN_R1_CABLE,
   bekenDescriptorFor,
@@ -81,7 +82,21 @@ function table(head: string[], rows: Row[]): string {
 }
 
 function keyboardRows(): Row[] {
-  return KEYBOARD_ROWS.map((r) => {
+  // Of the Shinetek line: known by its USB product id, not a model id.
+  const x98 = x98Cable();
+  const x98Row: Row = {
+    status: HARDWARE_CHECKED.has(x98.model) ? 'tested' : 'works',
+    name: shortName(x98),
+    order: 0,
+    cells: [
+      shortName(x98),
+      '—',
+      'mechanical',
+      '2.4 GHz, Bluetooth',
+      'On its cable and through its receiver. It cannot report its settings: Shark Deck shows what it last sent — [more](../protocol/keyboard-shinetek.md).',
+    ],
+  };
+  const rows = KEYBOARD_ROWS.map((r) => {
     const d = KEYBOARDS_BY_ID.get(r.id)!;
     const layout = slotLayoutFor(r).status;
     const radio = [r.sleep24 && '2.4 GHz', r.sleepBT && 'Bluetooth'].filter(Boolean).join(', ');
@@ -118,6 +133,7 @@ function keyboardRows(): Row[] {
       ],
     };
   });
+  return [...rows, x98Row];
 }
 
 function mouseRows(): Row[] {

@@ -153,7 +153,14 @@ export const GATES = {
   'debounce.keyboard': { tab: 'profile', when: (d) => keyboard(d) && has(d, 'debounce') },
   'perf.section': { tab: 'profile', when: (d) => mouse(d) && has(d, 'perfMode') },
   'dpiDynamic.section': { tab: 'profile', when: (d) => mouse(d) && has(d, 'dpiDynamic') },
-  'kb.fnLayout': { tab: 'profile', when: (d) => keyboard(d) && has(d, 'keyboardOptions') },
+  'kb.fnLayout': {
+    tab: 'profile',
+    when: (d) => keyboard(d) && has(d, 'keyboardOptions') && !d.ui.fnModes,
+  },
+  'kb.fnMode': {
+    tab: 'profile',
+    when: (d) => keyboard(d) && has(d, 'keyboardOptions') && !!d.ui.fnModes,
+  },
   'power.section': { tab: 'profile', when: (d) => d.wireless && has(d, 'sleepTimer') },
 
   // ---- keys -----------------------------------------------------------------

@@ -1,5 +1,6 @@
 import type { DeviceDescriptor } from '@shared/types/device';
 import { knownVendorIds, resolveDescriptor } from './registry';
+import { SHINETEK_VID } from './catalog/shinetek-keyboards';
 import { resolveIdentity } from './identity';
 import { list, type Recording } from './capture/dossier';
 import { parseReportDescriptor, usageName, type ReportType } from './capture/hidDescriptor';
@@ -151,7 +152,9 @@ export function triageDevice(dev: ReportDevice, recorded = false): string[] {
     if (knownVendorIds().includes(vid)) {
       return [
         `${id}: a family Shark Deck knows, but a product id no catalogue lists.`,
-        'Beken: name it in catalog/beken-mice.ts (shown, never driven). JXC: catalog/jxc-mice.ts MODELS.',
+        vid === SHINETEK_VID
+          ? 'Shinetek, a chip many brands use: once confirmed as Attack Shark’s, add it to catalog/shinetek-keyboards.ts, from a recording.'
+          : 'Beken: name it in catalog/beken-mice.ts (shown, never driven). JXC: catalog/jxc-mice.ts MODELS.',
       ];
     }
     const vendor = dev.interfaces.filter((i) => parseInt(i.usagePage, 16) >= 0xff00);
@@ -185,6 +188,15 @@ export function triageDevice(dev: ReportDevice, recorded = false): string[] {
       recorded
         ? 'Its recording holds that byte: read the dossier (npm run device-report on the .zip).'
         : 'Ask for a recording of the official software (the report tool offers one): its input reports hold that byte.',
+    ];
+  }
+
+  if (first.driver === 'shinetek-identify') {
+    return [
+      `${id}: the receiver several brands' Shinetek keyboards share. The keyboard behind it names itself on newer firmware only, and the X98's does not.`,
+      recorded
+        ? 'Its recording says which: read the dossier (npm run device-report on the .zip).'
+        : 'Ask for a report with the keyboard on its cable: the product id is its own there (the X98: A034).',
     ];
   }
 

@@ -31,7 +31,7 @@ ISSUE_URL='https://github.com/alexandrewillame/shark-deck/issues/new?template=ne
 ISSUES_URL='https://github.com/alexandrewillame/shark-deck/issues'
 REPORT_MARKER='----- For the Shark Deck maintainer: keep everything below exactly as it is -----'
 # USB vendor ids of the families Shark Deck knows (main/devices/registry.ts knownVendorIds).
-KNOWN_VIDS='3151 39AB 3554 373E 1D57'
+KNOWN_VIDS='3151 39AB 3554 373E 1D57 1A2C'
 # For the tests only (app/test/contract/device-report-sh.test.ts): another /sys, a
 # canned ioreg, the system name, the model typed and where the report goes; a
 # file read in place of /dev/usbmon0 (no root needed), and the owner's answers.

@@ -22,6 +22,14 @@ export function DebounceSection({ device }: TabProps) {
   const presets = r
     ? Array.from(new Set([r.min, ...[1, 2, 4, 6, 10].filter((v) => v > r.min && v < r.max), r.max]))
     : DEBOUNCE_MS;
+  // A keyboard with a few levels instead of a time to set, each about so many
+  // milliseconds, a little more through the receiver (`DeviceUi.responseLevels`).
+  const levels = device.ui.responseLevels?.map((l) =>
+    device.connection === '2.4g' ? l.radio : l.usb,
+  );
+  const choices = levels
+    ? levels.map((ms, i) => ({ value: i + 1, label: `${ms} ms` }))
+    : presets.map((ms) => ({ value: ms, label: `${ms} ms` }));
   return (
     // One heading, with its explanation on it. This panel was "Debounce"
     // over a row labelled "Debounce time" — the same thing said twice, in
@@ -30,7 +38,13 @@ export function DebounceSection({ device }: TabProps) {
       title={
         <InfoLabel
           label={t('debounce.title')}
-          text={device.kind === 'mouse' ? t('debounce.hint') : t('debounce.hintKeyboard')}
+          text={t(
+            device.kind === 'mouse'
+              ? 'debounce.hint'
+              : levels
+                ? 'debounce.hintLevels'
+                : 'debounce.hintKeyboard',
+          )}
           media={<DebounceMedia />}
         />
       }
@@ -39,18 +53,18 @@ export function DebounceSection({ device }: TabProps) {
       {!loading && data === null && <ReadFailed />}
       {(loading || data !== null) && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {presets.map((ms) => (
+          {choices.map(({ value, label }) => (
             <button
-              key={ms}
-              className={`btn ${ms === data ? 'primary' : ''}`}
+              key={value}
+              className={`btn ${value === data ? 'primary' : ''}`}
               onClick={() => {
-                setData(ms);
-                void run(`${t('debounce.title')}: ${ms} ms`, () =>
-                  sd.setDebounce(device.id, ms),
+                setData(value);
+                void run(`${t('debounce.title')}: ${label}`, () =>
+                  sd.setDebounce(device.id, value),
                 ).then(refresh);
               }}
             >
-              {ms} ms
+              {label}
             </button>
           ))}
         </div>

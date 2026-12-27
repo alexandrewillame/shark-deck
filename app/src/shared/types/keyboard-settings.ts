@@ -107,6 +107,9 @@ export interface KeyboardOptions {
    * leaves it alone.
    */
   swapWasd: boolean;
+  /** The Fn key: `hold` its layer while pressed, or `switch` it on and off with
+   *  a press each. Only a board with the choice has it (DeviceUi.fnModes). */
+  fnMode?: 'hold' | 'switch';
 }
 
 /**

@@ -650,6 +650,14 @@ export abstract class Driver {
   /** `backup()` selects each onboard profile in turn to read it. */
   readonly backupWalksProfiles: boolean = false;
 
+  /**
+   * Does the board report its key map, so that an imported layout can be held
+   * to it (manager.ts `checkLayout`)? False where `readKeyBindings` only says
+   * what Shark Deck sent: checking the layout against that would check it
+   * against itself, and against the user's own remaps.
+   */
+  readonly reportsKeyMap: boolean = true;
+
   async backup(): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
     let first = true;

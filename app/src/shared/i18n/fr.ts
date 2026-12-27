@@ -1534,4 +1534,20 @@ export const fr: Partial<Messages> = {
   'web.boot.failed': 'Shark Deck n’a pas pu démarrer. Rechargez la page pour réessayer. ({error})',
   'web.note.desktopOnly':
     'Ces souris ont besoin de l’application de bureau, un navigateur ne peut pas encore les atteindre : {models}.',
+  'light.effect.officialName': 'Le logiciel officiel l’appelle « {name} »',
+  'light.palette.hint':
+    'Les effets ont sept couleurs, et Arc-en-ciel, qui les fait défiler toutes. L’onglet Touche par touche accepte n’importe quelle couleur.',
+  'fnmode.title': 'Touche Fn',
+  'fnmode.hint':
+    'Maintenir : les fonctions Fn marchent tant que vous tenez Fn. Appuyer pour basculer : un appui sur Fn les active, le suivant les désactive.',
+  'fnmode.hold': 'Maintenir',
+  'fnmode.switch': 'Appuyer pour basculer',
+  'debounce.hintLevels':
+    'Combien de temps environ le clavier attend après un changement d’état d’une touche avant de s’y fier, pour chacun de ses niveaux. Plus bas est plus réactif ; augmentez-le si une touche se met à rebondir.',
+  'backup.waiver.writeOnlyKeyboard':
+    'Ce clavier ne peut renvoyer aucun de ses réglages : les menus montrent ce que Shark Deck lui a envoyé en dernier (ses réglages d’usine jusque-là).',
+  'backup.waiver.unnamed':
+    'Son récepteur ne dit pas de quel clavier il s’agit. Ne continuez que si le vôtre est un {name}.',
+  'macro.step.keysOnly':
+    'Les macros de ce clavier ne contiennent que des touches : une macro avec des étapes de souris ne peut pas y être envoyée.',
 };

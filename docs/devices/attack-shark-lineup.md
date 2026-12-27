@@ -21,7 +21,7 @@ reads every change back. Own a 🟡 or 🟠 device? Tell us whether it works:
 
 <!-- generated:lineup — `npm run lineup` rewrites this block -->
 
-**At a glance:** 🟢 Tested 5 · 🟡 Should work 92 · 🟠 Partial 10 · ⚪ Recognised 16
+**At a glance:** 🟢 Tested 5 · 🟡 Should work 93 · 🟠 Partial 10 · ⚪ Recognised 16
 
 ## Mice
 
@@ -149,6 +149,7 @@ One row per firmware model id: a name can cover several versions (wired or wirel
 | 🟡 Should work | X87 Ultra | 2852 | Hall effect | 2.4 GHz, Bluetooth |  |
 | 🟡 Should work | X87 Ultra | 3438 | mechanical | 2.4 GHz, Bluetooth |  |
 | 🟡 Should work | X96 HE | 2792 | Hall effect | 2.4 GHz, Bluetooth |  |
+| 🟡 Should work | X98 | — | mechanical | 2.4 GHz, Bluetooth | On its cable and through its receiver. It cannot report its settings: Shark Deck shows what it last sent — [more](../protocol/keyboard-shinetek.md). |
 | 🟡 Should work | X98 HE | 2964 | Hall effect | — |  |
 | 🟡 Should work | X98 PRO | 1996 | mechanical | 2.4 GHz, Bluetooth |  |
 | 🟡 Should work | X98 PRO | 2934 | mechanical | 2.4 GHz, Bluetooth |  |
@@ -170,7 +171,7 @@ plugged in. One owner's recording is how each gets added: in Shark Deck,
 
 | Kind | Models | The official page's web driver |
 |---|---|---|
-| Keyboard | X66, X87, X98, M71 | None: their own software only. |
+| Keyboard | X66, X87, M71 | None: their own software only. |
 | Keyboard | M36 HE | Its own (attackshark.driveall.cn), not the one the boards above share. |
 | Keyboard | AK820, AK820 PRO, AK832 | None: AJAZZ's software. |
 | Mouse | G3 PRO on the V8's web driver (controlhub.top) | Its Hub model number. |
@@ -285,6 +286,7 @@ written to. Details: [`docs/protocol/README.md`](../protocol/README.md).
 | GearHub-V5 | 3151 (cable 4026, receiver 402D) | R2, R3, X3 PRO (second revision) | device id (`0x8F`) |
 | JXC | 373E | R5 ULTRA, R6, R8 | the product id (no model read exists) |
 | Beken | 1D57 (X8 PRO: 8K receiver FA65, cable 2126; X11: cable FA55, receiver FA60; X11 SE: cable 2125, receiver FA60; X8 SE: receiver FA60, cable 2120; R1: receiver FA60; V6: receiver FA60, cable 2224; X6: receiver FA60, cable 2055; X3: receiver FA60, cable 201B) | X11, X11 SE, X8 SE, X8 PRO, R1, V6, X6, X3; the others named | the product id on a cable; behind a receiver — FA60, which other brands use too, and FA65, which three models share — the model byte the mouse sends unasked: the X8 PRO, the X11, the X11 SE, the X8 SE, the R1, the V6, the X6 and the X3 driven, the rest named |
+| Shinetek | 1A2C (cable A034, receiver 8FFF) | X98 | the product id on the cable; the receiver is several brands' too, and the X98 does not name itself behind it, so Shark Deck asks before the first change ([more](../protocol/keyboard-shinetek.md)) |
 
 Menus follow the model, never its name: one marketing name can cover several
 firmware ids with different hardware (three X87 ULTRA ids, one of them

@@ -4,8 +4,10 @@ import {
   KB_LIGHT_EFFECTS,
   KB_LIGHT_EFFECTS_TABLE,
   KB_PERKEY_EFFECT_INDEX,
+  effectIn,
   kbEffect,
   type KbLightEffect,
+  type KeyLight,
 } from '@shared/lighting';
 import type { LightingSettings } from '@shared/types/lighting';
 import type { LightingPreset } from '@shared/types/app-settings';
@@ -44,16 +46,24 @@ export const GLOBAL_FALLBACK_EFFECT = 'Always On';
  * Endless, Music (Spectrum) — the board can be on them, set by the vendor
  * tool or an Fn shortcut). Without that, the board previewed an effect no tile
  * was selected for.
+ *
+ * A keyboard with effects of its own (`DeviceUi.keyLight`) offers all of them.
  */
-export function globalPickerList(current: string): readonly KbLightEffect[] {
+export function globalPickerList(current: string, own?: KeyLight): readonly KbLightEffect[] {
+  if (own) return own.effects;
   const label = currentEffectLabel(current);
   if (GLOBAL_PICKER_EFFECTS.some((e) => e.label === label)) return GLOBAL_PICKER_EFFECTS;
   const e = kbEffect(label);
   return e && !NOT_GLOBAL.has(e.id) ? [...GLOBAL_PICKER_EFFECTS, e] : GLOBAL_PICKER_EFFECTS;
 }
 
-const pickable = (label: string) =>
-  globalPickerList(label).some((e) => e.label === currentEffectLabel(label));
+const pickable = (label: string, own?: KeyLight) =>
+  globalPickerList(label, own).some((e) => e.label === currentEffectLabel(label));
+
+/** The effect of the shared table this one is drawn as (`KbLightEffect.preview`). */
+export function drawnAs(label: string, own?: KeyLight): { label: string; option?: number } {
+  return effectIn(own, label)?.preview ?? { label };
+}
 
 /**
  * What the Global editor starts from, given a board read.
@@ -69,10 +79,11 @@ export function seedGlobalDraft(
   read: LightingSettings,
   prev: LightingSettings | null,
   fallback: LightingPreset | undefined,
+  own?: KeyLight,
 ): LightingSettings {
   const effect = currentEffectLabel(read.effect);
-  if (pickable(effect)) return { ...read, effect };
-  if (prev && pickable(prev.effect)) return prev;
+  if (pickable(effect, own)) return { ...read, effect };
+  if (prev && pickable(prev.effect, own)) return prev;
   return applyPreset(read, GLOBAL_FALLBACK_EFFECT, fallback);
 }
 

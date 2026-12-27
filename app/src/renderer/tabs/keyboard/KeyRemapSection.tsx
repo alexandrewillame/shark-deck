@@ -67,6 +67,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
         : device.ui.keyMatrix?.layout,
     [device.ui.keyMatrix, layer],
   );
+  const fnFactory = device.ui.keyMatrix?.fnFactory;
   const { run } = useWrite();
   const { whileBusy } = useDeviceBusy(device.id);
   const [sel, setSel] = useState<KeyRef | null>(null);
@@ -172,12 +173,12 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
   const selSlot = useMemo(() => slotOf(layout, sel ?? { row: -1, col: -1 }), [sel, layout]);
   const selEntry = sel ? byRowCol.get(`${sel.row}:${sel.col}`) : undefined;
   const selBinding = selSlot !== null ? bindings?.[selSlot] : undefined;
-  const selFactory = factoryBinding(selEntry, layer, selSlot);
+  const selFactory = factoryBinding(selEntry, layer, selSlot, fnFactory);
   const selReset = resetCodeOf(selFactory);
-  const selRemapped = isRemapped(selBinding, selEntry, layer, selSlot);
+  const selRemapped = isRemapped(selBinding, selEntry, layer, selSlot, fnFactory);
   /** What Reset asks, which is not what the board's colours ask — clearing an
    *  Fn binding leaves a key that does nothing AND differs from factory. */
-  const selChanged = differsFromFactory(selBinding, selEntry, layer, selSlot);
+  const selChanged = differsFromFactory(selBinding, selEntry, layer, selSlot, fnFactory);
   /** What the selected key currently sends, for seeding the picker. */
   const bound = useMemo(() => pickOf(selBinding?.raw), [selBinding]);
   const pick = staged ?? bound;
@@ -215,7 +216,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
    *  a third colour and a third legend row saying only "The Fn key itself",
    *  which is what the keycap already says. */
   const isFnKey = (k: { label: string }) =>
-    layer === 'fn' && (k.label === 'FN' || k.label === 'Fn');
+    (layer === 'fn' || !!device.ui.keyMatrix?.fnKeyFixed) && (k.label === 'FN' || k.label === 'Fn');
 
   /**
    * Reserved = the board's own behaviour, with nothing to assign.
@@ -382,7 +383,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
     setConfirmResetAll(false);
     const targets = (layout ?? []).filter((k) => {
       const slot = slotOf(layout, k);
-      return slot !== null && differsFromFactory(bindings?.[slot], k, layer, slot);
+      return slot !== null && differsFromFactory(bindings?.[slot], k, layer, slot, fnFactory);
     });
     if (!targets.length) return;
     const label =
@@ -394,7 +395,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
       run(label, async () => {
         for (const k of targets) {
           const slot = slotOf(layout, k);
-          const factory = resetCodeOf(factoryBinding(k, layer, slot));
+          const factory = resetCodeOf(factoryBinding(k, layer, slot, fnFactory));
           if (slot === null || factory === null) continue;
           const r = await sd.setKeyRemap(device.id, layer, slot, factory);
           if (!r.ok) return r;
@@ -413,10 +414,10 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
       if (slot === null || isReserved(k)) return false;
       const b = bindings[slot];
       if (!b || b.locked || !FN_BOUND_KINDS.has(b.kind)) return false;
-      return !differsFromFactory(b, k, layer, slot);
+      return !differsFromFactory(b, k, layer, slot, fnFactory);
     }).length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bindings, layout, layer]);
+  }, [bindings, layout, layer, fnFactory]);
 
   /** The keys drawn as remapped, and those Reset all has something to put back
    *  on: an Fn key emptied since is one of these, though its cap is blank. */
@@ -424,10 +425,10 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
     const count = (is: typeof isRemapped) =>
       (layout ?? []).filter((k) => {
         const slot = slotOf(layout, k);
-        return slot !== null && is(bindings?.[slot], k, layer, slot);
+        return slot !== null && is(bindings?.[slot], k, layer, slot, fnFactory);
       }).length;
     return bindings ? [count(isRemapped), count(differsFromFactory)] : [0, 0];
-  }, [bindings, layout, layer]);
+  }, [bindings, layout, layer, fnFactory]);
 
   /**
    * What this key does now — the label the driver decoded from the live quad,
@@ -490,7 +491,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
               const slot = slotOf(layout, k);
               if (slot === null) return undefined;
               const b = bindings?.[slot];
-              if (isRemapped(b, k, layer, slot)) return 'var(--kbkey-remap)';
+              if (isRemapped(b, k, layer, slot, fnFactory)) return 'var(--kbkey-remap)';
               // On the Fn layer a key that is BOUND is worth painting even when
               // it still holds its factory value — the keycap legend says
               // nothing about what Fn+it does. A lighting control counts as
@@ -513,7 +514,8 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
               const b = slot !== null ? bindings?.[slot] : undefined;
               if (isReserved(k)) return reservedText(bindingLabel(b));
               const what = bindingLabel(b);
-              if (isRemapped(b, k, layer, slot)) return `→ ${what ?? t('remap.nothing')}`;
+              if (isRemapped(b, k, layer, slot, fnFactory))
+                return `→ ${what ?? t('remap.nothing')}`;
               // On the Fn layer the keycap legend is the BASE key's, so what
               // Fn+that does is never visible without this. On the base layer
               // an unchanged key sends what its legend says and needs nothing.
@@ -527,7 +529,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
               // The base layer only chips a key that CHANGED — there the cap's
               // own legend already says what it sends. The Fn layer chips
               // everything bound, because the cap says nothing about it.
-              const remapped = isRemapped(b, k, layer, slot);
+              const remapped = isRemapped(b, k, layer, slot, fnFactory);
               if (layer === 'base' && !remapped) return null;
               return (
                 <span className={`kbkey-bind${remapped ? ' kbkey-bind-remapped' : ''}`}>
@@ -624,18 +626,22 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
                   {t('remap.resetKey')}
                   {selFactory.kind === 'usage' ? ` (${keyNameForCode(selFactory.code)})` : ''}
                 </button>
-                <Tooltip text={layer === 'fn' ? t('remap.clear.tip') : t('remap.disable.tip')}>
-                  <button
-                    className={`btn ${layer === 'fn' ? '' : 'danger'}`}
-                    disabled={!sel || selSlot === null || isUnbound(selBinding)}
-                    onClick={clearKey}
-                  >
-                    {/* On the Fn layer nothing is being disabled — the key
-                        itself still types what its cap says. What goes away
-                        is the Fn binding, so that is what the button says. */}
-                    {layer === 'fn' ? t('remap.clear') : t('remap.disable')}
-                  </button>
-                </Tooltip>
+                {/* Not on a keyboard that cannot turn a key off, nor clear one
+                    of the Fn layer but by resetting it. */}
+                {!device.ui.keyMatrix?.alwaysSends && (
+                  <Tooltip text={layer === 'fn' ? t('remap.clear.tip') : t('remap.disable.tip')}>
+                    <button
+                      className={`btn ${layer === 'fn' ? '' : 'danger'}`}
+                      disabled={!sel || selSlot === null || isUnbound(selBinding)}
+                      onClick={clearKey}
+                    >
+                      {/* On the Fn layer nothing is being disabled — the key
+                          itself still types what its cap says. What goes away
+                          is the Fn binding, so that is what the button says. */}
+                      {layer === 'fn' ? t('remap.clear') : t('remap.disable')}
+                    </button>
+                  </Tooltip>
+                )}
                 <span className="panel-actions-sep" aria-hidden="true" />
                 <button className="btn primary" disabled={!dirty} onClick={applyStaged}>
                   <Icon name="check" size={12} /> {t('remap.confirm.apply')}
@@ -710,6 +716,7 @@ export function KeyRemapSection({ device, layer }: TabProps & { layer: 'base' | 
                 groups={remapGroupsFor(
                   hasMacros ? boardMacroSlots : null,
                   (slot) => macroNames.get(slot) ?? null,
+                  device.ui.keyMatrix?.mediaKeys,
                 )}
                 disabled={!sel || selSlot === null}
                 searchable

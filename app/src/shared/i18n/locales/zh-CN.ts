@@ -1448,4 +1448,17 @@ export const zhCN: Partial<Messages> = {
   'macro.deleteOnDevice.body.button': '“{button}”将恢复出厂动作。',
   'web.boot.failed': 'Shark Deck 无法启动。请重新加载页面再试一次。（{error}）',
   'web.note.desktopOnly': '以下鼠标需要桌面应用，浏览器目前还无法访问：{models}。',
+  'light.effect.officialName': '官方软件将其称为“{name}”',
+  'light.palette.hint':
+    '灯效有七种颜色，以及依次变换所有颜色的“幻彩”。“逐键”标签页可使用任意颜色。',
+  'fnmode.title': 'Fn 键',
+  'fnmode.hint': '按住：按住 Fn 时 Fn 功能生效。按下切换：按一次 Fn 开启，再按一次关闭。',
+  'fnmode.hold': '按住',
+  'fnmode.switch': '按下切换',
+  'debounce.hintLevels':
+    '按键状态改变后，键盘在确认之前大约等待的时间，按档位列出。越低响应越快；如果按键开始抖动（重复触发），请调高。',
+  'backup.waiver.writeOnlyKeyboard':
+    '这款键盘无法回报任何设置：菜单显示的是 Shark Deck 最后发送给它的值（在此之前为其出厂设置）。',
+  'backup.waiver.unnamed': '它的接收器不会说明这是哪款键盘。仅当您的键盘是 {name} 时才继续。',
+  'macro.step.keysOnly': '这款键盘的宏只能包含按键，带有鼠标步骤的宏无法发送到它。',
 };

@@ -37,6 +37,7 @@ import { hubMouseRoster } from './catalog/hub-mice';
 import { GEARHUB_MICE } from './catalog/gearhub-mice';
 import { jxcMouseRoster } from './catalog/jxc-mice';
 import { bekenMouseRoster } from './catalog/beken-mice';
+import { shinetekRoster } from './catalog/shinetek-keyboards';
 import { readOnly } from './identity';
 import { deviceUi } from './deviceUi';
 import { Driver, type MagneticWriteOpts, type TravelSample } from './drivers/base';
@@ -123,6 +124,7 @@ export function virtualDescriptors(): DeviceDescriptor[] {
   return [
     ...CATALOG,
     ...keyboards,
+    shinetekRoster()[0]!, // its cable shows the same menus
     ...hubMouseRoster(),
     ...gearhub,
     ...jxcMouseRoster(),
@@ -288,7 +290,7 @@ export class VirtualDriver extends Driver {
         ? [
             {
               zone: 'keyboard',
-              effect: KB_LIGHT_EFFECTS[4]!,
+              effect: spec.keyLight?.effects[1]?.label ?? KB_LIGHT_EFFECTS[4]!,
               brightness: 80,
               speed: 50,
               color: [0, 200, 200],
@@ -314,7 +316,7 @@ export class VirtualDriver extends Driver {
       const isFn = typeof k.code !== 'number' && /^fn$/i.test(k.label.trim());
       base[k.slot] = binding(k.slot, k.code ?? null, k.label, isFn ? [10, 1, 0, 0] : undefined);
       // The Fn layer as a board ships it (@shared/keyboard-fn-defaults).
-      fn[k.slot] = factoryFn(k.slot);
+      fn[k.slot] = factoryFn(k.slot, spec.keyMatrix?.fnFactory);
     }
 
     // A knob's turns and press hold its factory media keys, as a real board's do.
@@ -327,7 +329,7 @@ export class VirtualDriver extends Driver {
       ];
       for (const [slot, raw, label] of media) {
         base[slot] = { ...binding(slot, null, label, raw), kind: 'consumer' };
-        fn[slot] = factoryFn(slot);
+        fn[slot] = factoryFn(slot, spec.keyMatrix?.fnFactory);
       }
     }
 
@@ -352,7 +354,11 @@ export class VirtualDriver extends Driver {
         sensorMode: 1,
         angleMode: false,
       },
-      power: { sleepTimerSec: 300, deepSleepSec: 0, never: false },
+      power: {
+        sleepTimerSec: spec.sleepPresets?.includes(300) === false ? spec.sleepPresets[0]! : 300,
+        deepSleepSec: 0,
+        never: false,
+      },
       buttons,
       // The factory values, taken from the same table the Actuation tab
       // reads — a simulated board that seeds different numbers is a fake that
@@ -404,7 +410,7 @@ export class VirtualDriver extends Driver {
       keyBindings: { base, fn },
       zoneBindings: {},
       macros: [],
-      debounceMs: spec.debounceRange?.min ?? 5,
+      debounceMs: spec.responseLevels ? 1 : (spec.debounceRange?.min ?? 5),
       // plausible defaults, matching what a real R85HE reads back
       keyboardOptions: {
         fnOs: 'win',
@@ -412,6 +418,7 @@ export class VirtualDriver extends Driver {
         antiMistouch: true,
         rtStab: 0,
         swapWasd: false,
+        ...(spec.fnModes ? { fnMode: 'hold' as const } : {}),
       },
       performance: { enabled: false, timeoutSec: 60 },
       dpiDynamic: { mode: 1 },
@@ -444,7 +451,7 @@ export class VirtualDriver extends Driver {
   }> {
     // Wired boards have no cell: a null level is what makes the card hide the
     // battery pill, matching the real R85HE.
-    if (this.d.kind !== 'mouse')
+    if (this.d.kind !== 'mouse' && this.d.connection !== '2.4g')
       return { level: null, charging: false, raw: null, millivolts: null };
     return { level: 72, charging: false, raw: 72, millivolts: 3900 };
   }
@@ -859,8 +866,11 @@ const HUES: [number, number, number][] = [
 ];
 
 /** What Fn and this key do from the factory. */
-const factoryFn = (slot: number): KeyBinding => ({
-  ...decodeQuad(slot, KB_FN_DEFAULT_SLOTS[slot]?.raw ?? [0, 0, 0, 0]),
+const factoryFn = (
+  slot: number,
+  own?: Record<number, [number, number, number, number]>,
+): KeyBinding => ({
+  ...decodeQuad(slot, (own ? own[slot] : KB_FN_DEFAULT_SLOTS[slot]?.raw) ?? [0, 0, 0, 0]),
   provenance: 'unknown',
 });
 

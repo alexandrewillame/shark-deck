@@ -1514,4 +1514,20 @@ export const ko: Partial<Messages> = {
     'Shark Deck을 시작하지 못했습니다. 페이지를 새로 고쳐 다시 시도하세요. ({error})',
   'web.note.desktopOnly':
     '다음 마우스에는 데스크톱 앱이 필요합니다. 브라우저에서는 아직 연결할 수 없습니다: {models}.',
+  'light.effect.officialName': '공식 소프트웨어에서의 이름: “{name}”',
+  'light.palette.hint':
+    '효과에는 일곱 가지 색과, 이를 모두 차례로 보여 주는 레인보우가 있습니다. 개별 키 탭에서는 어떤 색이든 쓸 수 있습니다.',
+  'fnmode.title': 'Fn 키',
+  'fnmode.hint':
+    '누르고 있기: Fn을 누르고 있는 동안 Fn 기능이 작동합니다. 눌러서 전환: Fn을 한 번 누르면 켜지고, 다시 누르면 꺼집니다.',
+  'fnmode.hold': '누르고 있기',
+  'fnmode.switch': '눌러서 전환',
+  'debounce.hintLevels':
+    '키 상태가 바뀐 뒤 키보드가 그 입력을 믿기 전까지 기다리는 대략적인 시간으로, 단계마다 다릅니다. 낮을수록 반응이 빠르며, 키가 떨리듯 중복 입력되면 값을 올리세요.',
+  'backup.waiver.writeOnlyKeyboard':
+    '이 키보드는 설정을 전혀 알려 주지 못합니다. 메뉴에는 Shark Deck가 마지막으로 보낸 값(그 전까지는 공장 설정)이 표시됩니다.',
+  'backup.waiver.unnamed':
+    '수신기는 어떤 키보드인지 알려 주지 않습니다. 사용 중인 키보드가 {name}인 경우에만 계속하세요.',
+  'macro.step.keysOnly':
+    '이 키보드의 매크로에는 키만 들어갑니다. 마우스 단계가 있는 매크로는 보낼 수 없습니다.',
 };

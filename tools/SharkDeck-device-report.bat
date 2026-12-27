@@ -80,7 +80,7 @@ $ResumeName = 'SharkDeckDeviceReport'
 # The same families, interfaces and frames as the app. Pinned to it by
 # app/test/contract/device-report-tool.test.ts: change the app, and that test
 # says what to change here.
-$KnownVendorIds = @(0x3151, 0x39AB, 0x3554, 0x373E, 0x1D57)
+$KnownVendorIds = @(0x3151, 0x39AB, 0x3554, 0x373E, 0x1D57, 0x1A2C)
 $RoyuanVendorIds = @(0x3151, 0x39AB)
 # 0x3151 receivers that pass every question on to their device: the model
 # number has to be asked through that relay, which this tool does not do.
@@ -98,6 +98,7 @@ $HubReportBytes = 17
 $HubIdentifyHex = '0801000000085d2a710c00000000000040'
 $JxcVendorId = 0x373E
 $BekenVendorId = 0x1D57
+$ShinetekVendorId = 0x1A2C
 # Families whose language Shark Deck speaks: a report alone is usually enough.
 $SpokenFamilies = @('royuan', 'compx-hub', 'jxc')
 
@@ -1720,6 +1721,7 @@ function FamilyOf([int]$vid) {
     if ($vid -eq $HubVendorId) { return 'compx-hub' }
     if ($vid -eq $JxcVendorId) { return 'jxc' }
     if ($vid -eq $BekenVendorId) { return 'beken' }
+    if ($vid -eq $ShinetekVendorId) { return 'shinetek' }
     return 'unknown'
 }
 
@@ -1729,6 +1731,7 @@ function FamilyText([string]$family) {
         'compx-hub' { 'Compx MOUSE HUB (the V8 and its successors) - Shark Deck knows this family' }
         'jxc' { 'JXC chip (R5 ULTRA, R6, R8) - Shark Deck knows this family' }
         'beken' { 'Beken chip (the X8 PRO, the original X11 and others) - Shark Deck configures the X8 PRO (receiver and cable) and the X11 (cable), and shows the others' }
+        'shinetek' { 'Shinetek chip (many brands) - Shark Deck configures the Attack Shark X98' }
         default { 'a family Shark Deck does not know yet' }
     }
 }
@@ -1834,6 +1837,7 @@ function AskModel([string]$family, [int]$productId, [object[]]$interfaces) {
         }
         'jxc' { $result.why = 'Not needed: on this chip the USB product id names the model.'; return $result }
         'beken' { $result.why = 'Not asked: this tool sends nothing to Beken mice - on some of them a wrong command starts the bootloader.'; return $result }
+        'shinetek' { $result.why = 'Not asked: on this chip the USB product id names the keyboard, and its receiver is shared by several brands.'; return $result }
         default { $result.why = 'Not asked: Shark Deck sends nothing to a device of a family it does not know.'; return $result }
     }
 }

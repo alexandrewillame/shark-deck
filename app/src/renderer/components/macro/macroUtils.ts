@@ -69,6 +69,10 @@ export const tapGroup = (type: 'key' | 'mouse', value: number | string): MacroGr
   holdMs: 0,
 });
 
+/** Can the device keep this step? None keeps a pointer move, some no mouse button either. */
+export const storable = (g: MacroGroup, limits?: MacroLimits): boolean =>
+  g.kind !== 'move' && !(limits?.keysOnly && g.type === 'mouse');
+
 const isEvent = (s: MacroStep): boolean => s.type === 'key' || s.type === 'mouse';
 
 /**

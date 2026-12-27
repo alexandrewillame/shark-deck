@@ -787,6 +787,7 @@ export class DeviceManager extends Emitter {
           unreadable: policy.unreadable ?? [],
           // a partial policy that requires nothing: the device reports nothing
           ...(policy.required.length ? {} : { writeOnly: true }),
+          ...(e.descriptor.unnamed ? { unnamed: true } : {}),
         };
     if (JSON.stringify(e.live.backupWaiver) !== JSON.stringify(want)) {
       e.live.backupWaiver = want;
@@ -1037,7 +1038,13 @@ export class DeviceManager extends Emitter {
     const km = d.spec.keyMatrix;
     const geometry = boardLayoutGeometry(d);
     if (geometry) return this.placeLayout(e, geometry);
-    if (d.simulated || d.kind !== 'keyboard' || km?.layoutStatus !== 'certain' || !km.layout) {
+    if (
+      d.simulated ||
+      d.kind !== 'keyboard' ||
+      km?.layoutStatus !== 'certain' ||
+      !km.layout ||
+      e.driver.reportsKeyMap === false
+    ) {
       e.layoutChecked = true;
       return;
     }
@@ -1173,7 +1180,9 @@ export class DeviceManager extends Emitter {
           ? false
           : descriptor.kind === 'mouse' ||
             descriptor.vid === COMPX_8K_DONGLE_VID ||
-            !!descriptor.relay,
+            !!descriptor.relay ||
+            // a keyboard known to have a battery, on whichever end it is
+            (descriptor.connection !== undefined && !!descriptor.spec.wireless),
       online: false,
       // Set on the first refresh, once a liveness probe has actually run.
       receiverOnline: false,
@@ -1697,8 +1706,9 @@ export class DeviceManager extends Emitter {
         if (fw && (fw.device !== null || fw.receiver !== null)) {
           e.live.firmware = fw;
         }
-        // A keyboard is "wireless" only once it has answered GET_RF_VERSION.
-        if (e.descriptor.kind === 'keyboard' && fw) {
+        // A keyboard is "wireless" only once it has answered GET_RF_VERSION,
+        // unless its descriptor says how it is connected.
+        if (e.descriptor.kind === 'keyboard' && fw && e.descriptor.connection === undefined) {
           e.live.wireless = (fw.receiverRaw ?? 0) > 0;
           e.live.connection = e.live.wireless ? '2.4g' : 'usb';
         }

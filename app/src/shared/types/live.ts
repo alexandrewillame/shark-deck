@@ -16,10 +16,12 @@ import type {
   LodOption,
   MagneticSpec,
   Provenance,
+  ResponseLevel,
   SupportPlan,
 } from './device';
 import type { KeyLayoutEntry, KnobSlots } from './keys';
 import type { MacroPauses } from '../mouse-macro';
+import type { KeyLight } from '../lighting';
 
 export interface LiveDevice {
   /** unique per physical endpoint: `${model}:${serialOrPath}` */
@@ -98,8 +100,11 @@ export interface LiveDevice {
    * `writeOnly`: the device reports none of its settings (drivers/base.ts
    * `BackupPolicy`, partial with nothing required), so what the menus show is
    * what Shark Deck last sent — the banner says so.
+   *
+   * `unnamed`: the receiver did not say which keyboard it carries
+   * (`DeviceDescriptor.unnamed`) — the banner asks whether it is this one.
    */
-  backupWaiver?: { unreadable: Capability[]; writeOnly?: boolean };
+  backupWaiver?: { unreadable: Capability[]; writeOnly?: boolean; unnamed?: boolean };
   /** renderer-facing slice of the static spec — see DeviceUi */
   ui: DeviceUi;
   /**
@@ -153,6 +158,11 @@ export interface DeviceUi {
     layout?: KeyLayoutEntry[];
     layoutStatus?: LayoutStatus;
     knobSlots?: KnobSlots;
+    /** see DeviceSpec.keyMatrix for these four */
+    fnFactory?: Record<number, [number, number, number, number]>;
+    mediaKeys?: number[];
+    alwaysSends?: boolean;
+    fnKeyFixed?: boolean;
   };
   /** magnetic-switch limits (absent parts fall back to KB_TRAVEL_RANGE) */
   magnetic?: MagneticSpec;
@@ -166,6 +176,14 @@ export interface DeviceUi {
   supportedSwitches?: number[];
   lightZones: string[];
   perKeyLighting: boolean;
+  /** the keyboard's own effects and colours (DeviceSpec.keyLight) */
+  keyLight?: KeyLight;
+  /** it reports none of its settings: nothing to read them from (DeviceSpec.writeOnly) */
+  writeOnly?: boolean;
+  /** key response as levels (DeviceSpec.responseLevels): `readDebounce` is the level, from 1 */
+  responseLevels?: ResponseLevel[];
+  /** the Fn key can hold or switch its layer (DeviceSpec.fnModes) */
+  fnModes?: boolean;
   /** sleep-timer presets in seconds; 0 means "never" */
   sleepPresets: number[];
   /** lift-off-distance options for this model, or undefined if it has none */
@@ -234,6 +252,8 @@ export interface MacroLimits {
    * event's own byte, any other takes the room of another step.
    */
   inlineWaitMs?: number;
+  /** Its macros hold keys alone, no mouse button. */
+  keysOnly?: boolean;
   /** A Beken mouse: which pauses take the room of another event (shared/mouse-macro.ts). */
   pauses?: MacroPauses;
 }

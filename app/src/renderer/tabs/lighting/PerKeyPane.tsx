@@ -339,7 +339,7 @@ export function PerKeyPane({
             dirty={editor.dirty}
             busy={applying}
             onApply={apply}
-            onRead={readBoard}
+            onRead={device.ui.writeOnly ? undefined : readBoard}
             onCancel={editor.cancel}
             cancelTip={t('light.perkey.cancel.tip')}
           />

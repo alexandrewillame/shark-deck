@@ -9,6 +9,15 @@ export type RemapLayer = 'base' | 'fn';
  *  28 of 128 slots ship with anything at all. */
 const FN_UNUSED_QUAD: readonly number[] = [0, 0, 0, 0];
 
+type Quad = readonly [number, number, number, number];
+
+/** A board's own factory Fn layer by slot (`DeviceUi.keyMatrix.fnFactory`),
+ *  where it is not the ROYUAN line's. */
+export type FnFactory = Readonly<Record<number, Quad>>;
+
+const fnFactoryQuad = (slot: number, own?: FnFactory): Quad | undefined =>
+  own ? own[slot] : KB_FN_DEFAULT_SLOTS[slot]?.raw;
+
 /**
  * What the factory layout has this slot doing ON THIS LAYER.
  *
@@ -50,6 +59,7 @@ export function factoryBinding(
   entry: KeyLayoutEntry | undefined,
   layer: RemapLayer,
   slot: number | null,
+  own?: FnFactory,
 ): FactoryBinding {
   if (layer === 'base') {
     const code = factoryCode(entry);
@@ -58,15 +68,15 @@ export function factoryBinding(
     return entry?.defaultQuad ? { kind: 'quad', raw: entry.defaultQuad } : { kind: 'opaque' };
   }
   if (slot === null) return { kind: 'opaque' };
-  const def = KB_FN_DEFAULT_SLOTS[slot];
-  if (!def) return { kind: 'none' };
+  const raw = fnFactoryQuad(slot, own);
+  if (!raw) return { kind: 'none' };
   // Anything that is not a plain key goes back as the four bytes it is. The
   // driver takes an 8-hex-digit action for exactly this (see setKeyRemap).
-  if (def.raw[0] !== 0) return { kind: 'quad', raw: def.raw };
+  if (raw[0] !== 0) return { kind: 'quad', raw };
   // Decoded the same way the live read is, so "what the factory put here" and
   // "what the board says is here" are spelled identically and can be compared
   // at all.
-  const d = decodeKeyQuad(def.raw);
+  const d = decodeKeyQuad([...raw]);
   if (d.kind !== 'key' || d.code === null) return { kind: 'opaque' };
   // A combo IS writable — `setKeyRemap` takes a 16-bit action and lays it out
   // as `[0, hi, lo, 0]`, which is the same shape a combo is read from (R-Alt+8
@@ -77,7 +87,7 @@ export function factoryBinding(
   // usage, which could not express `[0, 0, 227, 7]` (the factory Fn+F3) at all
   // and left Reset disabled there; writing the bytes back needs no theory about
   // what each one means.
-  return { kind: 'quad', raw: def.raw };
+  return { kind: 'quad', raw };
 }
 
 /**
@@ -211,6 +221,7 @@ export function isRemapped(
   entry: KeyLayoutEntry | undefined,
   layer: RemapLayer,
   slot: number | null,
+  own?: FnFactory,
 ): boolean {
   // Cleared, on a layer where the keycap says nothing about what Fn+it does:
   // the key now does NOTHING, and painting it "remapped" describes the history
@@ -238,14 +249,14 @@ export function isRemapped(
    */
   if (layer === 'fn') {
     if (slot === null) return false;
-    const factory = KB_FN_DEFAULT_SLOTS[slot]?.raw ?? FN_UNUSED_QUAD;
+    const factory = fnFactoryQuad(slot, own) ?? FN_UNUSED_QUAD;
     return binding.raw.some((b, i) => b !== factory[i]);
   }
 
   // The base layer's factory value is always a plain usage (KeyLayoutEntry.code
   // is the legend on the cap), so `quad` cannot arise here — but narrow it
   // rather than assert it.
-  const factory = factoryBinding(entry, layer, slot);
+  const factory = factoryBinding(entry, layer, slot, own);
   // A knob's control: the quad it holds against the one it shipped with.
   if (factory.kind === 'quad') return binding.raw.some((b, i) => b !== factory.raw[i]);
   if (factory.kind === 'opaque') return false;
@@ -370,12 +381,13 @@ export function differsFromFactory(
   entry: KeyLayoutEntry | undefined,
   layer: RemapLayer,
   slot: number | null,
+  own?: FnFactory,
 ): boolean {
   if (!binding) return false;
   if (layer === 'fn') {
     if (slot === null) return false;
-    const factory = KB_FN_DEFAULT_SLOTS[slot]?.raw ?? FN_UNUSED_QUAD;
+    const factory = fnFactoryQuad(slot, own) ?? FN_UNUSED_QUAD;
     return binding.raw.some((b, i) => b !== factory[i]);
   }
-  return isRemapped(binding, entry, layer, slot);
+  return isRemapped(binding, entry, layer, slot, own);
 }

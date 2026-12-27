@@ -3,10 +3,11 @@ import { Driver } from './base';
 import { CompxMouse8K } from './compx-mouse-8k';
 import { CompxKeyboard } from './compx-keyboard';
 import { CompxHeKeyboard } from './compx-he-keyboard';
-import { BekenIdentify, HubIdentify, NoIo, RoyuanIdentify } from './identify';
+import { BekenIdentify, HubIdentify, NoIo, RoyuanIdentify, ShinetekIdentify } from './identify';
 import { Yc500Keyboard } from './yc500-keyboard';
 import { GearHubMouse } from './gearhub-mouse';
 import { JxcMouse } from './jxc-mouse';
+import { ShinetekKeyboard } from './shinetek-keyboard';
 import {
   Beken8kCableMouse,
   Beken8kMouse,
@@ -28,6 +29,8 @@ export const DRIVERS: Readonly<Record<string, DriverCtor>> = {
   'compx-he-keyboard': CompxHeKeyboard,
   // The older YC3121 command set — never CompxKeyboard: its opcodes collide (yc500-keyboard.ts).
   'yc500-keyboard': Yc500Keyboard,
+  // The X98 on its Shinetek chip, cable and receiver: write-only (shinetek-keyboard.ts).
+  'shinetek-keyboard': ShinetekKeyboard,
   // Mice on the same chip, their own options-block protocol (gearhub-mouse.ts).
   'gearhub-mouse': GearHubMouse,
   // Attack Shark's JXC mice on VID 0x373E, known by PID (jxc-mouse.ts).
@@ -55,6 +58,8 @@ export const DRIVERS: Readonly<Record<string, DriverCtor>> = {
   'hub-identify': HubIdentify,
   // The Beken receivers (FA60, several brands'; FA65, three models'): listen for the mouse's model byte.
   'beken-identify': BekenIdentify,
+  // The Shinetek receiver several brands' keyboards share (8FFF): its status request, nothing else.
+  'shinetek-identify': ShinetekIdentify,
   'no-io': NoIo,
 };
 

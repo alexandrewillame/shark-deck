@@ -2,6 +2,7 @@ import type { DeviceDescriptor } from '@shared/types/device';
 import { HUB_CABLE_PIDS } from './catalog/hub-mice';
 import { JXC_VID, jxcDescriptorFor } from './catalog/jxc-mice';
 import { BEKEN_VID, bekenDescriptorFor } from './catalog/beken-mice';
+import { SHINETEK_VID, shinetekDescriptorFor } from './catalog/shinetek-keyboards';
 
 /** The ROYUAN / Compx keyboard chips (and the GearHub mice on them). */
 export const ROYUAN_VIDS: readonly number[] = [0x3151, 0x39ab];
@@ -46,6 +47,8 @@ export function resolveDescriptor(vid: number, pid: number): DeviceDescriptor | 
   // Beken: the PID names the model; the receiver several brands share waits
   // for its mouse to say what it is (catalog/beken-mice.ts).
   if (vid === BEKEN_VID) return bekenDescriptorFor(pid);
+  // Shinetek: many makers' vendor id, so only the X98's cable and the receiver.
+  if (vid === SHINETEK_VID) return shinetekDescriptorFor(pid);
   return null;
 }
 
@@ -120,7 +123,7 @@ export function spansEndpoints(d: DeviceDescriptor): boolean {
 
 /** Every VID we should enumerate at startup. */
 export function knownVendorIds(): number[] {
-  return [...ROYUAN_VIDS, COMPX_8K_DONGLE_VID, JXC_VID, BEKEN_VID];
+  return [...ROYUAN_VIDS, COMPX_8K_DONGLE_VID, JXC_VID, BEKEN_VID, SHINETEK_VID];
 }
 
 /**
@@ -134,5 +137,6 @@ export function hidRequestFilters(): { vendorId: number; usagePage: number }[] {
     ...ROYUAN_VIDS.map((vendorId) => ({ vendorId, usagePage: 0xffff })),
     { vendorId: COMPX_8K_DONGLE_VID, usagePage: 0xff02 },
     { vendorId: JXC_VID, usagePage: 0xffff },
+    { vendorId: SHINETEK_VID, usagePage: 0xff02 },
   ];
 }

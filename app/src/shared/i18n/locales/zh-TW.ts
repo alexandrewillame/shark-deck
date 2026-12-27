@@ -1447,4 +1447,17 @@ export const zhTW: Partial<Messages> = {
   'macro.deleteOnDevice.body.button': '「{button}」將恢復出廠動作。',
   'web.boot.failed': 'Shark Deck 無法啟動。請重新載入頁面再試一次。（{error}）',
   'web.note.desktopOnly': '以下滑鼠需要桌面應用程式，瀏覽器目前還無法存取：{models}。',
+  'light.effect.officialName': '官方軟體將其稱為「{name}」',
+  'light.palette.hint':
+    '燈效有七種顏色，以及依序變換所有顏色的「炫彩」。「單鍵」分頁可使用任何顏色。',
+  'fnmode.title': 'Fn 鍵',
+  'fnmode.hint': '按住：按住 Fn 時 Fn 功能生效。按下切換：按一次 Fn 開啟，再按一次關閉。',
+  'fnmode.hold': '按住',
+  'fnmode.switch': '按下切換',
+  'debounce.hintLevels':
+    '按鍵狀態改變後，鍵盤在確認之前大約等待的時間，依段位列出。越低反應越快；如果按鍵開始抖動（重複觸發），請調高。',
+  'backup.waiver.writeOnlyKeyboard':
+    '這款鍵盤無法回報任何設定：選單顯示的是 Shark Deck 最後傳送給它的值（在此之前為其出廠設定）。',
+  'backup.waiver.unnamed': '它的接收器不會說明這是哪款鍵盤。僅當您的鍵盤是 {name} 時才繼續。',
+  'macro.step.keysOnly': '這款鍵盤的巨集只能包含按鍵，帶有滑鼠步驟的巨集無法傳送到它。',
 };

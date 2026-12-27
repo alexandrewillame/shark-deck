@@ -27,6 +27,10 @@ const SECTION: Partial<Record<Capability, MessageKey>> = {
   receiverLed: 'light.title',
   buttonRemap: 'cfg.tab.buttons',
   macros: 'cfg.tab.macros',
+  perKeyLighting: 'light.title',
+  keyRemap: 'cfg.tab.keys',
+  fnLayer: 'cfg.tab.keys',
+  keyboardOptions: 'fnmode.title',
 };
 
 /**
@@ -54,7 +58,20 @@ export function BackupWaiverBanner({ device }: { device: LiveDevice }) {
       <div className="waiver-text">
         <strong>{t('backup.waiver.title')}</strong>
         <p>{t('backup.waiver.body', { list: names.join(', ') })}</p>
-        {waiver.writeOnly && <p>{t('backup.waiver.writeOnly')}</p>}
+        {waiver.writeOnly && (
+          <p>
+            {t(
+              device.kind === 'mouse'
+                ? 'backup.waiver.writeOnly'
+                : 'backup.waiver.writeOnlyKeyboard',
+            )}
+          </p>
+        )}
+        {waiver.unnamed && (
+          <p>
+            <strong>{t('backup.waiver.unnamed', { name: device.displayName })}</strong>
+          </p>
+        )}
       </div>
       <button
         className="btn primary"

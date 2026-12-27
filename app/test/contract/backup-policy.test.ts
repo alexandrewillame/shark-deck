@@ -14,6 +14,7 @@ const { hubMouseRoster } = await import('../../src/main/devices/catalog/hub-mice
 const { GEARHUB_MICE } = await import('../../src/main/devices/catalog/gearhub-mice');
 const { jxcMouseRoster } = await import('../../src/main/devices/catalog/jxc-mice');
 const { bekenMouseRoster } = await import('../../src/main/devices/catalog/beken-mice');
+const { shinetekRoster } = await import('../../src/main/devices/catalog/shinetek-keyboards');
 
 /**
  * Invariant: a backup before the first write to any device.
@@ -35,6 +36,7 @@ const NEVER_WRITES: Record<string, string> = {
   'royuan-identify': 'sends only the identify command until the device says what it is',
   'hub-identify': 'sends only the identify command until the device says what it is',
   'beken-identify': 'sends nothing: listens for the model byte the mouse sends unasked',
+  'shinetek-identify': 'sends only the status request its official software sends every 5 s',
   'no-io': 'a read-only card: no I/O at all',
 };
 
@@ -45,6 +47,7 @@ const descriptors = [
   ...GEARHUB_MICE.values(),
   ...jxcMouseRoster(),
   ...bekenMouseRoster(),
+  ...shinetekRoster(),
 ].filter((d) => d.identity !== 'unsupported');
 
 describe('backup policies', () => {

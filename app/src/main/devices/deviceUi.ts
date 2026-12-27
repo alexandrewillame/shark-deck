@@ -19,6 +19,11 @@ import { SWITCH_CHOICES_DEFAULT } from '@shared/keyboard-switches';
 import { KB_MACRO_MAX_STEPS, KB_MACRO_SLOTS } from './drivers/compx-keyboard';
 import { BEKEN_MACRO_MAX_EVENTS, bekenMacroPauses } from './drivers/beken-8k-mouse';
 import {
+  SHINETEK_MACRO_MAX_EVENTS,
+  SHINETEK_MACRO_MAX_WAIT_MS,
+  SHINETEK_MACRO_SLOTS,
+} from './drivers/shinetek-keyboard';
+import {
   V8_MACRO_MAX_STEPS,
   V8_MACRO_NAME_MAX,
   V8_MACRO_MAX_RUNS,
@@ -58,6 +63,14 @@ const MACRO_LIMITS: Record<string, MacroLimits> = {
     maxSteps: KB_MACRO_MAX_STEPS,
     slots: KB_MACRO_SLOTS,
     inlineWaitMs: KB_MACRO_INLINE_WAIT_MS,
+  },
+  // The keyboard keeps a macro on the key that plays it; the slots are Shark
+  // Deck's own list. A pause rides on its event's byte, whatever its length.
+  'shinetek-keyboard': {
+    maxSteps: SHINETEK_MACRO_MAX_EVENTS,
+    slots: SHINETEK_MACRO_SLOTS,
+    inlineWaitMs: SHINETEK_MACRO_MAX_WAIT_MS,
+    keysOnly: true,
   },
 };
 
@@ -118,6 +131,10 @@ export function deviceUi(d: DeviceDescriptor): DeviceUi {
       : undefined,
     lightZones: s.lighting?.zones ?? [],
     perKeyLighting: !!s.lighting?.perKey,
+    ...(s.keyLight ? { keyLight: s.keyLight } : {}),
+    ...(s.responseLevels ? { responseLevels: s.responseLevels } : {}),
+    ...(s.fnModes ? { fnModes: true } : {}),
+    ...(s.writeOnly ? { writeOnly: true } : {}),
     colorVariants: colorVariantsOf(d),
     artKey: artKeyOf(d),
     sleepPresets: s.sleepPresets ?? SLEEP_PRESETS,

@@ -15,6 +15,7 @@ import { KB_CMD } from '../../src/main/devices/drivers/compx-keyboard';
 import { V8_CMD } from '../../src/shared/mouse-wire';
 import { JXC_VID } from '../../src/main/devices/catalog/jxc-mice';
 import { BEKEN_VID } from '../../src/main/devices/catalog/beken-mice';
+import { SHINETEK_VID } from '../../src/main/devices/catalog/shinetek-keyboards';
 import { REPORT_MARKER } from '../../src/main/devices/deviceReport';
 import { expectedOf } from '../../src/main/devices/capture/fields';
 
@@ -83,6 +84,7 @@ describe('the device report tool', () => {
     expect(hexNum('HubVendorId')).toBe(COMPX_8K_DONGLE_VID);
     expect(hexNum('JxcVendorId')).toBe(JXC_VID);
     expect(hexNum('BekenVendorId')).toBe(BEKEN_VID);
+    expect(hexNum('ShinetekVendorId')).toBe(SHINETEK_VID);
   });
 
   it('asks a ROYUAN device its model on the interface the app uses, with the frame the app sends', () => {
@@ -129,7 +131,7 @@ describe('the device report tool', () => {
       expect(at, `no ${label} branch in AskModel`).toBeGreaterThan(-1);
       return askModel.slice(at, askModel.indexOf('\n', at));
     };
-    for (const quiet of ["'jxc'", "'beken'", 'default']) {
+    for (const quiet of ["'jxc'", "'beken'", "'shinetek'", 'default']) {
       expect(branch(quiet)).not.toMatch(/Ask(Feature|Output)/);
     }
     // And in C#, only those two methods write to a device.

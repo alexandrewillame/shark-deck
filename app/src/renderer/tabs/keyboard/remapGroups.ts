@@ -1,6 +1,6 @@
 import { KEY_GROUPS, type KeyDef, type KeyGroup } from '@shared/keys';
 import { CONSUMER_LABEL, CONSUMER_LABEL_KEY, MACRO_QUAD_TYPE } from '@shared/keyboard-fn-codes';
-import { consumerAction, quadAction } from './keyRemapState';
+import { consumerAction, quadAction, quadBytes } from './keyRemapState';
 
 /**
  * The Remap tab's picker: every key `KEY_GROUPS` offers, with its media keys
@@ -56,15 +56,20 @@ export const MACRO_ACTION = macroAction(0);
  * name of the library macro a slot matches, as the Macros tab's On the device
  * list does. A board holding none has no Macro row: a button for an empty
  * slot would give a key that does nothing.
+ *
+ * `mediaKeys`: the only media keys the board knows, where not all of them
+ * (`DeviceUi.keyMatrix.mediaKeys`); a group left with none goes too.
  */
 export function remapGroupsFor(
   macroSlots: readonly number[] | null,
   nameOf: (slot: number) => string | null = () => null,
+  mediaKeys?: readonly number[],
 ): KeyGroup[] {
-  if (!macroSlots?.length) return REMAP_GROUPS;
+  const groups = mediaKeys ? withMediaKeys(mediaKeys) : REMAP_GROUPS;
+  if (!macroSlots?.length) return groups;
   const slots = [...new Set(macroSlots)].sort((a, b) => a - b);
   return [
-    ...REMAP_GROUPS,
+    ...groups,
     {
       label: 'Macro',
       labelKey: 'keypick.group.macro',
@@ -83,3 +88,15 @@ export function remapGroupsFor(
     },
   ];
 }
+
+/** The groups with only these Consumer usages among their media keys. */
+const withMediaKeys = (usages: readonly number[]): KeyGroup[] => {
+  const has = (code: string) => {
+    if (code.length !== 8) return true;
+    const [type, , lo, hi] = quadBytes(code);
+    return type !== 3 || usages.includes(lo | (hi << 8));
+  };
+  return REMAP_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => has(k.code)) })).filter(
+    (g) => g.keys.length,
+  );
+};

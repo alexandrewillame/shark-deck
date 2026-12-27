@@ -39,6 +39,11 @@ export const CONFIRMED: Readonly<Record<string, Confirmed>> = {
   // software's (capture/checks.ts); its macros from the three the official
   // software wrote there, read back and written again byte for byte.
   'attack-shark-r98-he-3743': 'all',
+  // Its owner's recording (issue #11, 2026-12-27), through the receiver, then
+  // lighting and the reset on its cable. Its key response was not changed, its
+  // macro never reached a key, and its one Fn assignment went out with no key
+  // in it (`04 02 00 00`): the keys are asked for again for that one.
+  'attack-shark-x98': { allBut: ['debounce', 'key', 'macro'] },
   // The R11 ULTRA (Hub mid 3). Its owner's logs (issue #4, 2026-11-30): DPI,
   // polling rate, lift-off and key response, read back clean. Its recording
   // (2026-12-02): ripple, angle snapping, motion sync, sensor mode, sleep,

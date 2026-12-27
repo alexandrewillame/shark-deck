@@ -3,6 +3,7 @@ import { HeroPane, type TabProps } from './common';
 import { useT } from '../state/i18n';
 import { DebounceSection } from './mouse/DebounceSection';
 import { KeyboardFnLayoutSection } from './keyboard/KeyboardFnLayoutSection';
+import { KeyboardFnModeSection } from './keyboard/KeyboardFnModeSection';
 import { DpiDynamicSection } from './mouse/DpiDynamicSection';
 import { DpiSection } from './mouse/DpiSection';
 import { PerformanceSection } from './mouse/PerformanceSection';
@@ -69,6 +70,9 @@ export function ProfileTab({ device }: TabProps) {
         <>
           <Gated id="kb.fnLayout" device={device}>
             <KeyboardFnLayoutSection device={device} />
+          </Gated>
+          <Gated id="kb.fnMode" device={device}>
+            <KeyboardFnModeSection device={device} />
           </Gated>
           <Gated id="poll.section" device={device}>
             <PollRateSection device={device} />

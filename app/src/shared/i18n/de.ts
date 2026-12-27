@@ -1565,4 +1565,20 @@ export const de: Partial<Messages> = {
     'Shark Deck konnte nicht starten. Laden Sie die Seite neu, um es noch einmal zu versuchen. ({error})',
   'web.note.desktopOnly':
     'Diese Mäuse brauchen die Desktop-App, ein Browser erreicht sie noch nicht: {models}.',
+  'light.effect.officialName': 'Die offizielle Software nennt das „{name}“',
+  'light.palette.hint':
+    'Die Effekte haben sieben Farben und Regenbogen, der sie alle durchläuft. Im Reiter „Pro Taste“ geht jede Farbe.',
+  'fnmode.title': 'Fn-Taste',
+  'fnmode.hint':
+    'Halten: Die Fn-Funktionen gelten, solange Sie Fn gedrückt halten. Drücken zum Umschalten: Ein Druck auf Fn schaltet sie ein, der nächste wieder aus.',
+  'fnmode.hold': 'Halten',
+  'fnmode.switch': 'Drücken zum Umschalten',
+  'debounce.hintLevels':
+    'Wie lange die Tastatur nach einem Zustandswechsel einer Taste ungefähr wartet, bevor sie ihm traut, für jede ihrer Stufen. Niedriger reagiert schneller; erhöhen Sie den Wert, wenn eine Taste zu prellen beginnt.',
+  'backup.waiver.writeOnlyKeyboard':
+    'Diese Tastatur kann keine ihrer Einstellungen melden: Die Menüs zeigen, was Shark Deck zuletzt an sie gesendet hat (bis dahin ihre Werkseinstellungen).',
+  'backup.waiver.unnamed':
+    'Ihr Empfänger verrät nicht, um welche Tastatur es sich handelt. Fahren Sie nur fort, wenn Ihre eine {name} ist.',
+  'macro.step.keysOnly':
+    'Die Makros dieser Tastatur enthalten nur Tasten: Ein Makro mit Mausschritten lässt sich nicht an sie übertragen.',
 };
