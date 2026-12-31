@@ -38,10 +38,25 @@ async function plugged() {
   await scan();
   const { id, displayName } = deviceManager.list()[0]!;
   expect(displayName).toBe('Attack Shark V8');
-  /** Until the walk under way has reached a profile. */
-  const reached = (profile: number) =>
-    vi.waitUntil(() => mouse.active === profile, { interval: 1 });
-  return { mouse, storage, id, reached };
+  /**
+   * Do something each time a walk has the mouse on a profile, holding the walk
+   * there until it is done. Watching `mouse.active` from a timer instead could
+   * miss a profile the walk went through between two looks (it did, on CI).
+   */
+  const onArrival = (then: (profile: number) => unknown) => {
+    const { driver } = (
+      deviceManager as unknown as {
+        entries: Map<string, { driver: { goToProfile(n: number): Promise<boolean> } }>;
+      }
+    ).entries.get(id)!;
+    const go = driver.goToProfile.bind(driver);
+    driver.goToProfile = async (n) => {
+      const there = await go(n);
+      await then(mouse.active);
+      return there;
+    };
+  };
+  return { mouse, storage, id, onArrival };
 }
 
 describe('changes to one device', () => {
@@ -69,14 +84,17 @@ describe('changes to one device', () => {
     ['“Back up now”', 'backupNow'],
     ['the profile comparison', 'snapshotProfiles'],
   ])('wait for %s to be back on the profile in use, and so do reads', async (_name, walk) => {
-    const { mouse, id, reached } = await plugged();
-    const walking = call(walk, [id]);
-    await reached(3);
-    const read = call('readDebounce', [id]);
-    const change = call('setPollRate', [id, 500]);
-    expect(await read).toBe(own(1));
-    expect(await change).toMatchObject({ verified: 'match' });
-    await walking;
+    const { mouse, id, onArrival } = await plugged();
+    let asked: Promise<unknown>[] = [];
+    onArrival((profile) => {
+      // Not waited for here: they are to wait for the walk.
+      if (profile === 3 && !asked.length)
+        asked = [call('readDebounce', [id]), call('setPollRate', [id, 500])];
+    });
+    await call(walk, [id]);
+    expect(asked).toHaveLength(2);
+    expect(await asked[0]).toBe(own(1));
+    expect(await asked[1]).toMatchObject({ verified: 'match' });
     expect(mouse.writes.map((w) => w.profile)).toEqual([1]);
     expect(mouse.active).toBe(1);
   });
@@ -110,18 +128,19 @@ describe('changes to one device', () => {
 
 describe('a walk through the profiles', () => {
   it('is never announced as the user changing profile', async () => {
-    const { mouse, id, reached } = await plugged();
+    const { mouse, id, onArrival } = await plugged();
     const seen = new Set<number | null>();
     const note = (l: { activeProfile: number | null }[]) =>
       l.forEach((d) => seen.add(d.activeProfile));
     deviceManager.on('devices:changed', note);
-    const walking = call('snapshotProfiles', [id]);
-    for (const profile of [2, 3, 4]) {
-      await reached(profile);
+    const looked = new Set<number>();
+    onArrival(async (profile) => {
+      looked.add(profile);
       await scan();
-    }
-    await walking;
+    });
+    await call('snapshotProfiles', [id]);
     await scan();
+    expect(looked).toEqual(new Set([1, 2, 3, 4]));
     deviceManager.off('devices:changed', note);
     expect([...seen].filter((p) => p !== 1)).toEqual([]);
     expect(deviceManager.list()[0]!.activeProfile).toBe(1);

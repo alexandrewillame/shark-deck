@@ -289,6 +289,11 @@ export class Switcher extends EventEmitter {
    * than racing it. `forgetApplied` drops what we believe each device holds
    * INSIDE the lock: cleared before waiting, a tick still writing would put
    * its own entry straight back and the forced re-push would skip that device.
+   *
+   * A device that says it is on the right slot already is left alone
+   * (`unlessThere`). Told to go where it was, a keyboard took it for a switch,
+   * the likely cause of the one flicker of its lights seen on closing the
+   * window to the tray after a calibration (the user, 2026-12-31).
    */
   private async converge(forgetApplied = false): Promise<void> {
     await this.exclusive(async () => {
@@ -322,7 +327,7 @@ export class Switcher extends EventEmitter {
       if (!target) return;
       // Announced before the writes, like `applying` — the mode is decided now.
       this.setCurrent(target, match ? exe : '', match ? icon : null);
-      await this.applyProfileIfChanged(target, exe || target.name, reason, icon);
+      await this.applyProfileIfChanged(target, exe || target.name, reason, icon, undefined, true);
     });
   }
 
@@ -536,6 +541,7 @@ export class Switcher extends EventEmitter {
     reason: SwitchApplication['reason'],
     exeIcon: string | null = null,
     among: LiveDevice[] = deviceManager.list(),
+    unlessThere = false,
   ): Promise<void> {
     let anyChanged = false;
     const devices: SwitchApplication['devices'] = [];
@@ -550,7 +556,9 @@ export class Switcher extends EventEmitter {
     try {
       for (const dev of pending) {
         const link = resolveLink(profile, dev);
-        const ok = await this.applyLinkToDevice(dev.id, link);
+        const ok =
+          (unlessThere && (await this.isOnSlot(dev.id, link.slot))) ||
+          (await this.applyLinkToDevice(dev.id, link));
         // Refused: `applied` still names the profile it is on, and the next
         // tick tries again.
         if (ok) {
@@ -612,6 +620,17 @@ export class Switcher extends EventEmitter {
   private clearApplying(): void {
     this.state.applying = null;
     this.emitState();
+  }
+
+  /** Whether the device itself says it is on this slot; no answer is a no. */
+  private async isOnSlot(deviceId: string, slot: number): Promise<boolean> {
+    const driver = deviceManager.getDriver(deviceId);
+    if (!driver) return false;
+    try {
+      return (await deviceManager.takeTurn(deviceId, () => driver.getActiveProfile())) === slot;
+    } catch {
+      return false;
+    }
   }
 
   private async applyLinkToDevice(

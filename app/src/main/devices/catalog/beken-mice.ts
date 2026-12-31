@@ -484,13 +484,13 @@ function x3Cable(): DeviceDescriptor {
 
 /**
  * The R1 through the shared receiver (FA60), once it has said it is one (model
- * byte 0x10), from its owner's recording (2026-12-05, issue #6): the X11's
+ * byte 0x10), from two owners' recordings (2026-12-05, issue #6; 2026-12-30,
+ * issue #12, key response and macros on a newer firmware): the X11's
  * blocks on the receiver's 000B:0000 collection, read a block at a time
  * (drivers/beken-8k-mouse.ts BekenR1Mouse). 50–18000 DPI in six stages,
  * 125–1000 Hz, angle snapping and ripple control, sleep 0.5–30 min, deep
- * sleep 1–60, and six buttons, its DPI button among them. No light. Key
- * response and macros are in the vendor software but not in the recording:
- * the X11's, inferred. On its cable (FA61, which X6s and X3s use too) it is
+ * sleep 1–60, key response 4–50 ms, macros, and six buttons, its DPI button
+ * among them. No light. On its cable (FA61, which X6s and X3s use too) it is
  * only named: nothing tells the three apart there, no battery word and no
  * read-back anyone has seen.
  */

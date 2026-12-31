@@ -20,10 +20,10 @@ export const CONFIRMED: Readonly<Record<string, Confirmed>> = {
   'attack-shark-x8-pro': 'all',
   // Its owner's recording (issue #2): all but macros, sent as the X11 SE's are.
   'attack-shark-x11': { allBut: ['macro'] },
-  // Its owner's recording (issue #6, 2026-12-05): all but key response (in
-  // the vendor software, not recorded) and macros, both the X11's. Its media
+  // Two owners' recordings: issue #6 (2026-12-05), all but key response and
+  // macros; issue #12 (2026-12-30), those two, on a newer firmware. Its media
   // keys are the X8 PRO's and the X11's codes, four of them recorded on it.
-  'attack-shark-r1': { allBut: ['debounce', 'macro'] },
+  'attack-shark-r1': 'all',
   // Its owner's recording (issue #8, 2026-12-06): everything its vendor
   // software offers, through the receiver, and DPI, polling and the reset on
   // its cable. Its "sleep" steps moved the deep sleep slider; the other

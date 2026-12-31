@@ -17,7 +17,7 @@ import { MagneticSection } from './MagneticSection';
  * harsher than an R98 HE, which only misses what it is asked while it saves
  * (USERPIC_SAVE_MS). Read then, what it showed was never known.
  */
-// The guidance is repainted once a second: these wait for it, on slow machines too.
+// The guidance is repainted twice a second: these wait for it, on slow machines too.
 describe('calibrating the switches', { timeout: 20_000 }, () => {
   const descriptor = virtualDescriptors().find((d) => d.model === 'attack-shark-r85he')!;
   const slots = descriptor.spec.keyMatrix!.layout!.map((k) => k.slot!);
@@ -40,6 +40,22 @@ describe('calibrating the switches', { timeout: 20_000 }, () => {
   /** How many colour writes it loses, and reads it does not answer, from now. */
   let deaf = 0;
   let silent = 0;
+  /** What was seen on the keys, one entry a change: the effect hides the colours, or shows them. */
+  let looks: string[] = [];
+  const look = () => {
+    const { effect, enabled, brightness, color } = board.lighting;
+    const keys = board.keys.map((k) => `${k.index}:${k.color.join()}`).join(' ');
+    const shown = !enabled
+      ? 'dark'
+      : isWhite(board.keys) && effect === SHOWN.effect
+        ? `white at ${brightness}`
+        : effect === SHOWN.effect
+          ? `${keys} at ${brightness}`
+          : effect === 'Always On' && color.join() === WHITE.join()
+            ? `white at ${brightness}`
+            : `${effect} at ${brightness}`;
+    if (looks.at(-1) !== shown) looks.push(shown);
+  };
 
   const SOON = { timeout: 4000 };
 
@@ -84,6 +100,7 @@ describe('calibrating the switches', { timeout: 20_000 }, () => {
     board = { keys: PAINTED, lighting: SHOWN, learning: false };
     deaf = 0;
     silent = 0;
+    looks = [];
     bridgeTo(
       new VirtualDriver({
         descriptor: { ...descriptor, simulated: true },
@@ -104,18 +121,21 @@ describe('calibrating the switches', { timeout: 20_000 }, () => {
         if (deaf > 0) deaf--;
         else {
           board.keys = keys;
+          look();
           if (opts?.brightness)
             board.lighting = {
               ...board.lighting,
               brightness: opts.brightness,
               effect: SHOWN.effect,
             };
+          look();
         }
         return OK;
       },
     );
     sdMock.setLighting!.mockImplementation(async (_id: unknown, l: LightingSettings) => {
       board.lighting = l;
+      look();
       return OK;
     });
   });
@@ -166,6 +186,37 @@ describe('calibrating the switches', { timeout: 20_000 }, () => {
     });
   });
 
+  // Its effect and its colours are two commands. Seen between them, the
+  // guidance was first white at the board's own brightness, then bright; and
+  // on the way back dimmed first, then changed colour (the user, 2026-12-31).
+  it.each([
+    [
+      'the colours painted on its keys',
+      SHOWN,
+      ['white at 100', 'dark', '9:255,0,0 15:0,40,200 at 25'],
+    ],
+    [
+      'another effect',
+      { ...SHOWN, effect: 'Wave', brightness: 50 },
+      ['white at 100', 'Wave at 50'],
+    ],
+    ['nothing: lights off', { ...SHOWN, effect: 'Off', enabled: false }, ['white at 100', 'dark']],
+  ] as const)('goes white, and back to %s, in one step each', async (what, lighting, seen) => {
+    board.lighting = lighting;
+    const id = `cal-look-${what}`;
+    await open(id);
+    await click('Cancel');
+    await waitFor(() => expect(board).toEqual({ keys: PAINTED, lighting, learning: false }), SOON);
+    expect(looks).toEqual(seen);
+  });
+
+  it('does not leave the keys dark when their colours could not be sent', async () => {
+    await open('cal-13');
+    sdMock.setPerKeyLighting!.mockRejectedValueOnce(new Error('lost'));
+    await click('Cancel');
+    await waitFor(() => expect(board.lighting).toEqual(SHOWN), SOON);
+  });
+
   // It says nothing when it did not take a write.
   it('sends it again to a board that did not take it', async () => {
     await open('cal-4');
@@ -179,13 +230,15 @@ describe('calibrating the switches', { timeout: 20_000 }, () => {
   it('sends it once, to a board slow to answer', async () => {
     await open('cal-11');
     const before = sent('cal-11').length;
+    sdMock.setLighting!.mockClear();
     silent = 2;
     await click('Cancel');
     await waitFor(() => expect(silent).toBeLessThan(0), SOON);
     await settle();
     expect(board).toEqual({ keys: PAINTED, lighting: SHOWN, learning: false });
     expect(sent('cal-11')).toHaveLength(before + 1);
-    expect(sdMock.setLighting!.mock.calls.filter((c) => c[0] === 'cal-11')).toHaveLength(1);
+    // Off, then its own again once its colours are back.
+    expect(sdMock.setLighting!.mock.calls.map((c) => c[1].enabled)).toEqual([false, true]);
   });
 
   // Two writes under way can land in either order: the guidance second would
@@ -234,7 +287,7 @@ describe('calibrating the switches', { timeout: 20_000 }, () => {
     view.rerender(<MagneticSection device={structuredClone(liveDevice(descriptor, 'cal-7'))} />);
     await settle();
     expect(sent('cal-7')).toHaveLength(1);
-    expect(sdMock.setLighting).not.toHaveBeenCalled();
+    expect(looks).toEqual(['white at 100']);
   });
 
   // Its guidance is repainted on a timer, which nothing would stop any more.

@@ -237,10 +237,12 @@ every block).
 
 ## The R1 (receiver FA60)
 
-From an owner's recording of the same vendor software, 1.0.0.2 (52 steps,
-2026-12-05, [issue #6](https://github.com/alexandrewillame/shark-deck/issues/6)),
-through the receiver. The software calls it "R1 Mouse"; its model byte is
-`10`. `BekenR1Mouse` in `drivers/beken-8k-mouse.ts`: every frame it sends
+From two owners' recordings of the same vendor software, 1.0.0.2, through the
+receiver: 52 steps on 2026-12-05
+([issue #6](https://github.com/alexandrewillame/shark-deck/issues/6)), then key
+response and macros on 2026-12-30, on a mouse with a newer firmware
+([issue #12](https://github.com/alexandrewillame/shark-deck/issues/12)). The
+software calls it "R1 Mouse"; its model byte is `10`. `BekenR1Mouse` in `drivers/beken-8k-mouse.ts`: every frame it sends
 reproduces a recorded one byte for byte (`beken-8k-mouse.test.ts`); none has
 reached an R1 from Shark Deck yet.
 
@@ -256,10 +258,13 @@ stay `00 03 a8 00 ff 00` (deep sleep's halves aside).
 - It is read a block at a time, as the X8 PRO's cable is: `a0 <id> <len> 00
   01` (polling `06 09`, power `05 0f`, DPI `04 38`, buttons `08 3b`), `a0 01`
   from report 0xA0 500 ms later, then the block. Report 10 is never asked for.
-  Its answers count two bytes more than asked for (`04 3a 01 …`, `05 11 01
-  …`, `06 0b 01 …`, `08 3d 01 …`); the data and its sum (high byte first) sit
-  where the asked length puts them. The software also reads report 11 (`0b 0a
-  10 00 83 01 01`, meaning unknown).
+  The length its answers give goes by its firmware, which report 11 tells: two
+  bytes more than asked for on the first mouse (`0b 0a 10 00 83 01 01`: `04 3a
+  01 …`, `05 11 01 …`, `06 0b 01 …`, `08 3d 01 …`), the asked one on the second
+  (`0b 08 10 70 83 01 05`: `04 38 01 …`, `05 0f 01 …`, `06 09 01 …`, `08 3b 01
+  …`). The data and its sum (high byte first) sit where the asked length puts
+  them on both. Up to 0.3.18 Shark Deck took the first only, so it never read a
+  mouse of the second kind.
 - DPI: the X11's table, to 18000 (12000 → `8d`, high `01`; 18000 → `d3`,
   both bits, the high byte clear). Nothing between 12000 and 18000 was
   recorded: that is the table. The factory stages read 800, 1600, 2400, 3200,
@@ -267,14 +272,20 @@ stay `00 03 a8 00 ff 00` (deep sleep's halves aside).
 - Six buttons: slot 6 Forward (button 4, the front side button, factory
   `06`), slot 7 Backward (button 5, the rear one, `05`), and slot 3 the DPI
   button behind the wheel (factory `0d`, "DPI Cycle"), which the software
-  numbers 6 and offers to remap. Slots 4 and 5 hold `3c` and `0f`.
+  numbers 6 and offers to remap. Slots 4 and 5 hold `3c` and `0f`. The second
+  mouse held `00 00 00` in slot 5 and in the slots after 7; the software sent
+  those back at their factory action (`0f`, `01`), and so does Shark Deck.
+- Key response: 4 to 50 ms, sent halved (`02`, `19`; 18 ms → `09`). Its macros
+  are the X11 SE's, under the slot counted from 1: button 4 `07`, button 5
+  `08`, the reports some 300 ms apart.
 - Its battery on input report 3 comes in tenths: `03 10 40 01 09` every 2 s,
   and the software's gauge drew 90 %. `03 10 10 <stage>` when the DPI button
   moves, `03 10 50 00 <report>` after each block written.
 
-Not in the recording: key response (the software has the setting), macros
-and the reset; Shark Deck offers the first two as the X11 has them. On its
-cable (`FA61`, which X6s and X3s use too) the R1 is only named: an X3 sends no
+The software's reset sends `0c 0a 01 fe 01 fe`, then each block: the factory
+DPI stages with stage 2 active and ripple control on, sleep 30 s, deep sleep
+10 min, key response 8 ms, 1000 Hz, the factory buttons. Shark Deck does not
+send `0x0C`. On its cable (`FA61`, which X6s and X3s use too) the R1 is only named: an X3 sends no
 battery there (its owner), and nobody has read one back there, so nothing
 tells the three apart. X3s and X6s send model byte `10` too: see "Model byte
 0x10" below.
@@ -479,7 +490,7 @@ name it, `12 00 <id>`, and so does the upload:
 | X11, R1, X6, X3 (the slot, from 1) | `02` | `03` | `07` | `08` | R1 `04`, X6 `05` (DPI +) and `06` (DPI −) |
 
 Recorded: button 4 on the X8 PRO, both side buttons on the X8 SE and the X11 SE
-(on both, the lower slot has `0d`). Community projects: attack-shark-x11 plays
+(on both, the lower slot has `0d`), and on the R1. Community projects: attack-shark-x11 plays
 macros on an X11 so, attack-shark-x3-linux on an X3, through the receiver and on
 the cable; attack-shark-linux captured the X6's own software giving its DPI
 buttons `05` and `06`; shark-config-mac's table of the vendor's numbering, which
@@ -522,7 +533,8 @@ A delay goes to `7f`, and counts:
 - 10 ms on the X11 SE: its recording pictures the vendor's editor at 10 ms an
   event, sent as `01`; on the X11, from the community driver's captures (10 ms →
   `01`, 1270 ms → `7f`); on the X3, from its owner's tests (50 ms); on the R1,
-  from a macro shark-config-mac read back off one (50 ms → `05`); on the X6,
+  from a macro shark-config-mac read back off one (50 ms → `05`), and `01` an
+  event in its second recording, as in the X11 SE's; on the X6,
   `inferred` from those;
 - 1 ms on the X8 SE and the V6: `inferred`, from shark-config-mac's table of the
   vendor's formats. The X8 SE's recording agrees: `0a 8a 0a 81` is the editor's
@@ -601,7 +613,7 @@ V3 EA, V3 PRO E5, V6 24, F1 16.
 
 The X8 PRO (receiver and cable): an owner's recordings of the vendor software
 (issue #1). The X11 on its cable: another owner's recording (issue #2). The
-R1, the X11 SE and the X8 SE: their owners' recordings (issues #6, #8, #10).
+R1, the X11 SE and the X8 SE: their owners' recordings (issues #6 and #12, #8, #10).
 The V6: a community capture of the vendor software. The X6 and the X3: the
 vendor software's code and captures of their own software. The rest,
 provenance as the community tools report it; nothing there is ours.

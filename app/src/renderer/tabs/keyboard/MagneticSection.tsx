@@ -26,7 +26,13 @@ import { InfoLabel } from '../../components/InfoLabel';
 import { useStore } from '../../state/store';
 import { SwitchTravelStage } from './SwitchTravelStage';
 import { takesKeys, typedBy, useKeysUnderTest } from './keysUnderTest';
-import { CALIBRATION_PAINT_MS, putBack, readShown, type Shown } from './calibrationLights';
+import {
+  allWhite,
+  CALIBRATION_PAINT_MS,
+  putBack,
+  readShown,
+  type Shown,
+} from './calibrationLights';
 import { judgeKey, rtInitial, rtThresholds, type RtState } from './rapidTrigger';
 import { slotOf } from '../../keyLayout';
 import { distinctValues, isFactoryDefault, mixedFields } from './magneticSelection';
@@ -557,9 +563,11 @@ function CalibrationOverlay({
     };
 
     void (async () => {
-      // The FIRST paint is a normal (non-streaming) write: it is what flips the
-      // board onto the per-key layer, which every streaming repaint after it
-      // relies on.
+      // White at once, and the guidance under it (see allWhite).
+      sent = sd.setLighting(deviceId, allWhite(was.lighting)).catch(() => undefined);
+      // The FIRST paint is a normal (non-streaming) write: read back, sent again
+      // if a packet was lost, and only then shown — it is what flips the board
+      // onto the per-key layer, which every streaming repaint after it relies on.
       await light(new Set(), { brightness: 100 });
       if (stopped) return;
       paintedRef.current = '';

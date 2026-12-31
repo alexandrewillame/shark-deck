@@ -1151,13 +1151,17 @@ describe('BekenR1Mouse, against the R1 recording', () => {
     expect(Object.keys(b)).toHaveLength(6);
   });
 
-  it('does not trust an answer whose length byte is the asked one', async () => {
-    // The X8 PRO's cable answers so; the R1 never did.
-    const { drv } = r1Rig();
-    const r = drv as unknown as { mailboxRead(k: string): Promise<number[] | null> };
-    expect(await r.mailboxRead('power')).toEqual(START.power);
-    Object.assign(drv as unknown as Record<string, unknown>, { answeredLen: (n: number) => n });
-    expect(await r.mailboxRead('power')).toBeNull();
+  it('takes an answer at either firmware’s length byte, and at no other', async () => {
+    for (const [over, power] of [
+      [2, START.power],
+      [0, START.power],
+      [1, null],
+      [4, null],
+    ] as const) {
+      const { drv } = r1Rig(START, { answer: (id, now) => blockReport(id, now, over) });
+      const r = drv as unknown as { mailboxRead(k: string): Promise<number[] | null> };
+      expect(await r.mailboxRead('power')).toEqual(power);
+    }
   });
 
   it.each([
@@ -1364,6 +1368,129 @@ describe('BekenR1Mouse, against the R1 recording', () => {
       expect(encodeBekenTableDpi(shown, R1_DPI)).toEqual(e);
       expect(Math.abs(shown - v)).toBeLessThanOrEqual(50);
     }
+  });
+});
+
+/**
+ * Another R1, on a newer firmware (report 0x0B says `10 70`, the first one's
+ * `10 00`), from its owner's recording of the vendor software (2026-12-30,
+ * issue #12): key response and macros, which the first did not have. Every
+ * frame here is verbatim from it.
+ */
+describe('BekenR1Mouse, against the recording of a newer R1', () => {
+  const z = (n: number) => ' 00'.repeat(n);
+  const RGB = 'ff 00 00 00 ff 00 00 00 ff ff ff 00 00 ff ff ff 00 ff ff 40 00 ff ff ff 02';
+  /** The four answers at start.open: their length byte is the asked one. */
+  const AT_START = {
+    0x04: `04 38 01 00 01 3f 20 20 12 25 38 4b 75 d3${z(10)} 02 ${RGB} 0f b9${z(4)}`,
+    0x05: '05 0f 01 70 03 a8 00 ff 00 01 04 02 1f 00 00',
+    0x06: '06 09 01 01 fe 00 00 00 00',
+    0x08:
+      '08 3b 01 02 00 00 03 00 00 04 00 00 0d 00 00 3c 00 00 00 00 00 06 00 00 05 00 00' +
+      `${z(24)} 0a 00 00 09 00 00 00 70`,
+  } as const;
+  const START: BekenBlocks = {
+    dpi: [...bytes(AT_START[0x04]).subarray(3, 50)],
+    power: [...bytes(AT_START[0x05]).subarray(3, 11)],
+    poll: [bytes(AT_START[0x06])[3]!],
+    buttons: [...bytes(AT_START[0x08]).subarray(3, 57)],
+  };
+  const newR1 = (blocks: BekenBlocks = START, opts: Partial<BekenMouseOptions> = {}) => {
+    const mouse = bekenMouse({
+      model: 0x10,
+      release: 0x1108,
+      blocks,
+      answer: (id, now) => blockReport(id, now),
+      ...opts,
+    });
+    const descriptor = bekenReceiverDescriptor(0x10);
+    return { drv: hurried(new BekenR1Mouse({ descriptor, ...mouse.ctx })), ...mouse };
+  };
+
+  // Up to 0.3.18 none of its answers was taken: Shark Deck showed another R1's
+  // settings, and turned down its DPI, sleep and key response.
+  it('reads what the vendor software showed (screens/001, 008)', async () => {
+    for (const id of [0x04, 0x05, 0x06, 0x08] as const) {
+      expect(hexOf(blockReport(id, START)!)).toBe(AT_START[id]);
+    }
+    const { drv, writes } = newR1(START, { events: ['03 10 40 01 08'] });
+    expect(await drv.trueIdentity()).toBeNull();
+    expect((await drv.readDpiStages()).map((s) => s.dpi)).toEqual([
+      800, 1600, 2400, 3200, 5000, 18000,
+    ]);
+    expect(await drv.readActiveDpiStage()).toBe(1);
+    expect(await drv.readSensor()).toEqual({ angleSnapping: false, rippleControl: true });
+    expect(await drv.readPollRate()).toBe(1000);
+    expect(await drv.readPower()).toMatchObject({ sleepTimerSec: 30, deepSleepSec: 600 });
+    expect(await drv.readDebounce()).toBe(8);
+    expect(await drv.getBattery()).toMatchObject({ level: 80 });
+    expect(writes()).toEqual([]);
+  });
+
+  it('changes its DPI, from what it reports', async () => {
+    const { drv, writes } = newR1();
+    const r = await drv.setActiveDpiStage(0);
+    expect(r).toMatchObject({ ok: true, verified: 'match' });
+    expect(writes()).toEqual([`04 38 01 00 01 3f 20 20 12 25 38 4b 75 d3${z(10)} 01 ${RGB} 0f b8`]);
+  });
+
+  it('sends key response as recorded: ms ÷ 2, 4 to 50 (debounce.*)', async () => {
+    // As the vendor software had it by then: 11 minutes of deep sleep.
+    const { drv, writes } = newR1({ ...START, power: [...bytes('00 03 b8 00 ff 00 01 04')] });
+    for (const ms of [4, 50, 18]) {
+      expect(await drv.setDebounce(ms)).toMatchObject({ ok: true, verified: 'match' });
+      expect(await drv.readDebounce()).toBe(ms);
+    }
+    expect(writes()).toEqual([
+      '05 0f 01 00 03 b8 00 ff 00 01 02 01 bd',
+      '05 0f 01 00 03 b8 00 ff 00 01 19 01 d4',
+      '05 0f 01 00 03 b8 00 ff 00 01 09 01 c4',
+    ]);
+    expect(bekenReceiverDescriptor(0x10).spec.debounceRange).toEqual({ min: 4, max: 50 });
+  });
+
+  it('gives its side buttons each a macro, every frame as recorded (macro.assign, .repeat, .second, .clear)', async () => {
+    /** Two keys pressed one after the other, 10 ms an event as the vendor software records them. */
+    const keys = (a: number, b: number, repeatCount = 1): Macro => {
+      const m = ab(10, 10, 10, 10, repeatCount);
+      const swap = new Map<unknown, number>([
+        [0x04, a],
+        [0x05, b],
+      ]);
+      return {
+        ...m,
+        steps: m.steps.map((s) => (s.type === 'key' ? { ...s, value: swap.get(s.value)! } : s)),
+      };
+    };
+    const macro = (id: string, repeat: string, events: string, sum: string) => [
+      `09 40 ${id} 00 00 00 00 00 ${repeat}${z(20)} 04 ${events}${z(26)}`,
+      `09 40 ${id} 01${z(60)}`,
+      `09 0c ${id} 02${z(6)} ${sum}${z(52)}`,
+    ];
+    /** Slot 5 and the ones after 7 went out at their factory action, where the mouse held nothing. */
+    const btn = (slot6: string, slot7: string, sum: string) =>
+      `08 3b 01 02 00 00 03 00 00 04 00 00 0d 00 00 3c 00 00 0f 00 00 ${slot6} ${slot7} ` +
+      `${'01 00 00 '.repeat(8)}0a 00 00 09 00 00 ${sum}`;
+    const { drv, writes, macros } = newR1();
+    const r = await drv.saveMacro(keys(0x04, 0x05), 3);
+    expect(r).toMatchObject({ ok: true, verified: 'match' });
+    await drv.saveMacro(keys(0x04, 0x05, 3), 3);
+    await drv.saveMacro(keys(0x06, 0x07), 4);
+    const first = macro('07', '01', '01 04 81 04 01 05 81 05', '01 1b');
+    const again = macro('07', '03', '01 04 81 04 01 05 81 05', '01 1d');
+    const second = macro('08', '01', '01 06 81 06 01 07 81 07', '01 23');
+    expect(writes()).toEqual([
+      btn('12 00 07', '05 00 00', '00 9a'),
+      ...first,
+      btn('12 00 07', '05 00 00', '00 9a'),
+      ...again,
+      btn('12 00 07', '12 00 08', '00 af'),
+      ...second,
+    ]);
+    expect(macros).toEqual([first, again, second]);
+    await drv.deleteMacro('onboard-4');
+    await drv.deleteMacro('onboard-3');
+    expect(writes().at(-1)).toBe(btn('06 00 00', '05 00 00', '00 87'));
   });
 });
 

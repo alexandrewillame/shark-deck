@@ -1254,9 +1254,9 @@ export class Beken8kCableMouse extends Beken8kMouse {
     return CABLE_READS;
   }
 
-  /** The length byte of the mouse's answer to a block asked for at `len`. */
-  protected answeredLen(len: number): number {
-    return len;
+  /** The length bytes the mouse may give its answer to a block asked for at `len`. */
+  protected answeredLens(len: number): readonly number[] {
+    return [len];
   }
 
   /** How long after asking for a block the mailbox is first looked at. */
@@ -1343,9 +1343,9 @@ export class Beken8kCableMouse extends Beken8kMouse {
     const len = this.reads[key];
     if (len === undefined) return null;
     const id = key === 'poll' ? CABLE_POLL : CABLE[key].id;
-    const answered = this.answeredLen(len);
-    const r = await this.ask(id, len, answered);
-    if (!r || r[0] !== id || r[1] !== answered || r[2] !== 0x01) return null;
+    const lens = this.answeredLens(len);
+    const r = await this.ask(id, len, Math.max(...lens));
+    if (!r || r[0] !== id || !lens.includes(r[1] ?? 0) || r[2] !== 0x01) return null;
     if (key === 'poll') return (r[3] ?? 0) + (r[4] ?? 0) === 0xff ? [r[3] ?? 0] : null;
     const n = len - 3 - 2 - CABLE[key].pad;
     const data = [...r.subarray(3, 3 + n)];
@@ -1644,9 +1644,9 @@ const X11_MACRO_GAP = 20;
 /**
  * A macro on the X11, the X11 SE, the R1 and the X8 SE, as the X11 SE's and
  * the X8 SE's recordings have it (macro.assign.mouse, macro.repeat,
- * macro.second.mouse): the X8 PRO's data with twenty zeros after the repeat
- * count — 126 bytes, the event count in byte 25, the events from byte 26. The
- * X11's and the R1's recordings sent none: the same vendor software, inferred.
+ * macro.second.mouse), and the R1's second: the X8 PRO's data with twenty zeros
+ * after the repeat count — 126 bytes, the event count in byte 25, the events
+ * from byte 26. The X11's recording sent none: the same vendor software, inferred.
  */
 export function encodeX11Macro(m: Macro, p: MacroPauses = PAUSES_10MS): number[] | string {
   const d = encodeBekenMacro(m, p);
@@ -1729,7 +1729,8 @@ export class BekenX11Mouse extends Beken8kCableMouse {
    * projects have it: attack-shark-x11 and attack-shark-x3-linux (1.0.5) ran
    * their macros on an X11 and an X3 so, and attack-shark-linux captured the
    * X6's own software giving its DPI + and DPI − buttons `05` and `06`. The
-   * R1's are `inferred` from those.
+   * R1's second recording gave its side buttons `07` and `08`; its others are
+   * `inferred` from those.
    */
   protected override get macroIds(): readonly number[] {
     return this.slots.map((slot, i) => (i === 0 ? 0 : slot + 1));
@@ -1919,6 +1920,15 @@ const R1_SEEDS: Record<BlockKey, readonly number[]> = {
   ].flatMap((a) => [a, 0x00, 0x00]),
 };
 
+/**
+ * The length byte of an answer to a block asked for on its own, by firmware
+ * (report 0x0B): two over the asked length from a `10 00` (the 2026-12-05
+ * recording), the asked length from a `10 70` (2026-12-30, issue #12). The data
+ * and its sum are where the asked length puts them on both. Up to 0.3.18 only
+ * the first was taken, so an R1 of the second kind was never read.
+ */
+const blockAnswerLens = (len: number): readonly number[] => [len + 2, len];
+
 const R1_POWER_UNREAD =
   'The mouse did not report its settings. Sleep, deep sleep and key response are stored together on it, so Shark Deck leaves them alone rather than reset the others. Wake the mouse and try again.';
 
@@ -1952,30 +1962,31 @@ export function keptTheX3Way(d: readonly number[]): boolean {
 
 /**
  * The Attack Shark R1 through its receiver (1D57:FA60, model byte 0x10), from
- * its owner's recording of the vendor software (2026-12-05, issue #6): the
+ * two owners' recordings of the vendor software (2026-12-05, issue #6;
+ * 2026-12-30, issue #12: key response and macros, on a newer firmware): the
  * X11's protocol — the same feature reports, blocks, switches, polling and
  * button codes — with its own DPI top (R1_DPI), six buttons and no light.
- * What else differs, all in the recording:
+ * What else differs, all in the recordings:
  *
  * - It is read a block at a time, as the X8 PRO's cable is (`a0 <id> <len>
  *   00 01`, `a0 01`, then the block), its button block too; the vendor
- *   software looked at the mailbox 500 ms after asking. Its answers count two
- *   bytes more than asked for (`04 3a 01` for `a0 04 38`), the data and its
- *   sum where the asked length puts them.
+ *   software looked at the mailbox 500 ms after asking. The length its answers
+ *   give goes by its firmware (`blockAnswerLens`).
  * - Its buttons: slot 6 is button 4 (the front side button, factory `06`
  *   Forward), slot 7 button 5 (the rear one, `05` Backward), slot 3 (factory
  *   `0d`, DPI cycle) the DPI button behind the wheel, which the vendor
  *   software numbers 6 and offers to remap. Slots 4 and 5 (`3c`, `0f`) are
- *   left as they are.
+ *   left as they are. The newer firmware holds `00 00 00` in slot 5 and the
+ *   ones after 7: the vendor software sends them their factory action, and so
+ *   does Shark Deck (`filled`).
  * - Its battery comes in tenths: `09` drew the vendor software's gauge 90 %
  *   full, where the X8 PRO's `64` (100) fills it.
  *
- * provenance: ported-from-vendor — every frame reproduces the recording
+ * provenance: ported-from-vendor — every frame reproduces the recordings
  * (beken-8k-mouse.test.ts); not yet run on a mouse. `inferred`: DPI between
- * 12000 and 18000, key response (in the vendor software, not recorded), the
- * DPI button's remap, macros (the X11's, from the X11 SE's recording) and
- * the battery in tenths. Older X3s and X6s send 0x10 too, with the X3's DPI
- * block: see `trueIdentity`.
+ * 12000 and 18000, the DPI button's remap, macros on any but the two side
+ * buttons, and the battery in tenths. Older X3s and X6s send 0x10 too, with
+ * the X3's DPI block: see `trueIdentity`.
  */
 export class BekenR1Mouse extends BekenX11Mouse {
   /**
@@ -1990,7 +2001,8 @@ export class BekenR1Mouse extends BekenX11Mouse {
     const dpi = await this.readBlock('dpi');
     if (!dpi) return undefined;
     if (!keptTheX3Way(dpi)) return null;
-    const buttons = await this.readBlock('buttons');
+    // As it holds them: an empty slot 4 is not the R1's `3c` (`filled`).
+    const buttons = await this.blockRead('buttons', false);
     if (!buttons) return undefined;
     const x3 = buttons[3 * X6_DPI_PLUS_SLOT] === NO_BUTTON;
     return { family: 'beken', model: x3 ? X3_MODEL : X6_MODEL };
@@ -2006,20 +2018,32 @@ export class BekenR1Mouse extends BekenX11Mouse {
     return { ...CABLE_READS, buttons: 0x3b };
   }
 
-  protected override answeredLen(len: number): number {
-    return len + 2;
+  protected override answeredLens(len: number): readonly number[] {
+    return blockAnswerLens(len);
   }
 
   protected override readWaitMs = 500;
 
   protected override powerUnread = R1_POWER_UNREAD;
 
+  /** A block as the mouse reports it, the button slots it holds as `00 00 00` at their factory action. */
+  private async filled(key: BlockKey, fresh: boolean): Promise<number[] | null> {
+    const data = await this.blockRead(key, fresh);
+    if (!data || key !== 'buttons') return data;
+    const factory = this.seed(key);
+    const empty = (i: number) => {
+      const slot = i - (i % 3);
+      return !data[slot] && !data[slot + 1] && !data[slot + 2];
+    };
+    return data.map((b, i) => (empty(i) ? (factory[i] ?? 0) : b));
+  }
+
   protected override readBlock(key: BlockKey): Promise<number[] | null> {
-    return this.blockRead(key, false);
+    return this.filled(key, false);
   }
 
   protected override readBack(key: BlockKey): Promise<number[] | null> {
-    return this.blockRead(key, true);
+    return this.filled(key, true);
   }
 
   /**
@@ -2323,7 +2347,7 @@ export class BekenX6Mouse extends BekenX11Mouse {
   /** The firmware version (report 0x0B), through the mailbox; null if it did not answer. */
   private async version(): Promise<number | null> {
     const { id, len } = X6_VERSION;
-    const r = await this.ask(id, len, this.answeredLen(len)).catch(() => null);
+    const r = await this.ask(id, len, Math.max(...this.answeredLens(len))).catch(() => null);
     return r && r[0] === id ? ((r[2] ?? 0) << 8) | (r[3] ?? 0) : null;
   }
 
@@ -2338,13 +2362,13 @@ export class BekenX6Mouse extends BekenX11Mouse {
     return this.split;
   }
 
-  /** A block at a time, as the R1 answers: its button block too, two bytes over the asked length. */
+  /** A block at a time, as the R1 answers, its button block too. */
   protected override get reads(): Partial<Record<BlockKey, number>> {
     return { ...CABLE_READS, buttons: 0x3b };
   }
 
-  protected override answeredLen(len: number): number {
-    return len + 2;
+  protected override answeredLens(len: number): readonly number[] {
+    return blockAnswerLens(len);
   }
 
   protected override async readBlock(key: BlockKey): Promise<number[] | null> {

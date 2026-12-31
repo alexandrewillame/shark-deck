@@ -1,3 +1,4 @@
+import { KB_LIGHT_EFFECTS, KB_PERKEY_EFFECT_INDEX } from '@shared/lighting';
 import type { LightingSettings, PerKeyColor } from '@shared/types/lighting';
 import type { WriteResult } from '@shared/types/live';
 import { sd } from '../../state/bridge';
@@ -13,15 +14,36 @@ import { sd } from '../../state/bridge';
  * No command puts out one key: each repaint sends the whole board's colours,
  * and the board saves them (some 110 ms, see USERPIC_SAVE_MS). At three a
  * second the lights were seen to flicker, and the board was saving a third of
- * the time it was measuring its keys. The screen marks a key at once.
+ * the time it was measuring its keys; at one a second a pressed key was slow to
+ * go out (the user, 2026-12-31). The screen marks a key at once.
  */
-export const CALIBRATION_PAINT_MS = 1000;
+export const CALIBRATION_PAINT_MS = 500;
 
 /** What a board shows: its effect, and the colours painted on its keys. */
 export interface Shown {
   lighting: LightingSettings;
   keys: PerKeyColor[];
 }
+
+/** The effect that shows the colours painted on the keys. */
+const PER_KEY = KB_LIGHT_EFFECTS[KB_PERKEY_EFFECT_INDEX];
+
+/**
+ * Every key white at full brightness, as an effect: one command, so the board
+ * goes there in one step. The guidance is then painted under it, unseen, and
+ * shown once it is whole. Painted straight onto a board showing its own
+ * colours, it was first seen at that board's brightness, some of its keys not
+ * there yet, and brightened after (the user, 2026-12-31).
+ */
+export const allWhite = (was: LightingSettings): LightingSettings => ({
+  ...was,
+  effect: 'Always On',
+  color: [255, 255, 255],
+  brightness: 100,
+  dazzle: false,
+  option: 0,
+  enabled: true,
+});
 
 /** How often a board that does not answer is asked again, and the wait. */
 const TRIES = 4;
@@ -54,10 +76,13 @@ export async function readShown(
  * not written to again: each write changes the lights, and four in a row read
  * as flicker.
  *
- * The effect goes first, with its brightness, so the colours come back at
- * their own: the other way round they showed at the guidance's full brightness
- * and dimmed after. The colours are sent as a repaint, which leaves the effect
- * alone; a plain write would put the board on its per-key one.
+ * The effect and the colours are two commands, and neither is to be seen
+ * without the other: the effect first dimmed the guidance, then changed its
+ * colours; the colours first showed at full brightness, then dimmed. So the
+ * colours go while nothing shows them: under the effect the board had, or with
+ * the lights off when that effect is the one that shows them. They are sent as
+ * a repaint, which leaves the effect alone; a plain write would put the board
+ * on its per-key one.
  */
 export async function putBack(
   deviceId: string,
@@ -66,8 +91,18 @@ export async function putBack(
 ): Promise<WriteResult> {
   const effect = () => sd.setLighting(deviceId, was.lighting);
   const keys = () => sd.setPerKeyLighting(deviceId, was.keys, { streaming: true });
-  let r = await effect();
-  if (r.ok) r = await keys();
+  const dark = () => sd.setLighting(deviceId, { ...was.lighting, enabled: false });
+  const showsKeys = was.lighting.enabled && was.lighting.effect === PER_KEY;
+  let r: WriteResult = { ok: true, verified: 'unverified' };
+  // Each is sent whatever came of the one before: the board is not left dark.
+  for (const send of showsKeys ? [dark, keys, effect] : [effect, keys]) {
+    const sent = await send().catch((e: Error): WriteResult => ({
+      ok: false,
+      verified: 'unverified',
+      error: e.message,
+    }));
+    if (!sent.ok) r = sent;
+  }
   for (let left = TRIES; left && r.ok; left--) {
     const now = await shownNow(deviceId, slots);
     if (!now) {

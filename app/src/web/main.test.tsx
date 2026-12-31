@@ -61,7 +61,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('a tab waiting for another one', () => {
+// The first one loads the whole app: some 5 s with every other test running.
+describe('a tab waiting for another one', { timeout: 20_000 }, () => {
   it('says why it waits', async () => {
     await start();
     expect(shown()).toMatch(/already open in another tab/);

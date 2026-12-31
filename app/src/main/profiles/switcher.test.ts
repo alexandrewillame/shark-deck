@@ -19,6 +19,8 @@ import type { AppProfile, SwitchApplication, SwitcherState } from '@shared/types
  */
 
 const setActiveProfile = vi.fn(async () => ({ ok: true, verified: 'match' as const }));
+/** The slot the device says it is on; null: it does not say. */
+const getActiveProfile = vi.fn(async (): Promise<number | null> => null);
 
 const DEVICE: LiveDevice = {
   id: 'dev-1',
@@ -54,7 +56,7 @@ let devices: LiveDevice[] = [DEVICE];
 vi.mock('../devices/manager', () => ({
   deviceManager: {
     list: () => devices,
-    getDriver: () => ({ setActiveProfile }),
+    getDriver: () => ({ setActiveProfile, getActiveProfile }),
     ensureBackup: async () => true,
     takeTurn: (_id: string, run: () => Promise<unknown>) => run(),
   },
@@ -130,6 +132,7 @@ describe('Switcher suspend/resume', () => {
     s.setMenuOpen(false);
     vi.clearAllTimers();
     vi.useRealTimers();
+    getActiveProfile.mockReset().mockResolvedValue(null);
   });
 
   it("reports suspended without touching the user's own on/off", () => {
@@ -167,6 +170,38 @@ describe('Switcher suspend/resume', () => {
     await settle(RESUME_WAIT);
 
     expect(setActiveProfile).toHaveBeenCalled();
+  });
+
+  // Told to go where it is, a keyboard loads the profile over again and its
+  // lights flicker: seen on closing the window to the tray after a calibration.
+  it('sends nothing to a device already on its slot when the window is hidden', async () => {
+    getActiveProfile.mockResolvedValue(1);
+    s.start();
+    await settle();
+    s.setMenuOpen(true);
+    s.noteDeviceWrite();
+    s.setWindowVisible(false);
+    await settle(RESUME_WAIT);
+    expect(getActiveProfile).toHaveBeenCalledTimes(1);
+    expect(setActiveProfile).not.toHaveBeenCalled();
+    // Nor by the polls after it.
+    await settle(10_000);
+    expect(setActiveProfile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is on another slot', async () => 3],
+    ['does not say', async () => null],
+    ['does not answer', () => Promise.reject(new Error('asleep'))],
+  ])('puts a device that %s back on its own', async (_, answer) => {
+    getActiveProfile.mockImplementation(answer);
+    s.start();
+    await settle();
+    s.setMenuOpen(true);
+    s.noteDeviceWrite();
+    s.setWindowVisible(false);
+    await settle(RESUME_WAIT);
+    expect(setActiveProfile.mock.calls).toEqual([[1]]);
   });
 
   it('does not re-push when the device menu was only looked at', async () => {
