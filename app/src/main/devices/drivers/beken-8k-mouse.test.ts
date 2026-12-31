@@ -1449,6 +1449,54 @@ describe('BekenR1Mouse, against the recording of a newer R1', () => {
     expect(bekenReceiverDescriptor(0x10).spec.debounceRange).toEqual({ min: 4, max: 50 });
   });
 
+  // Its owner's log of 0.3.19 (2026-12-31): every change was sent three times,
+  // "read back a different value", and its macro never went out.
+  it('gives its wheel’s two actions back the other way round: no mismatch, sent once', async () => {
+    const turned = (now: Partial<BekenBlocks>): Partial<BekenBlocks> => {
+      const b = now.buttons!;
+      return { ...now, buttons: [...b.slice(0, 48), ...b.slice(51, 54), ...b.slice(48, 51)] };
+    };
+    const { drv, writes, macros } = newR1(START, {
+      answer: (id, now) => blockReport(id, turned(now)),
+    });
+    expect(await drv.saveMacro(ab(10, 10, 10, 10), 3)).toMatchObject({ verified: 'match' });
+    expect(macros).toHaveLength(1);
+    expect(await drv.deleteMacro('onboard-3')).toMatchObject({ verified: 'match' });
+    const buttons = writes().filter((w) => w.startsWith('08'));
+    expect(buttons).toHaveLength(2);
+    for (const w of buttons) expect(w).toContain('01 00 00 09 00 00 0a 00 00');
+  });
+
+  // It gives `01` back as `00`: taken for the factory action, a button turned
+  // off showed as Forward, and the next change turned it on again.
+  it('keeps a button that is off, off', async () => {
+    const zeroed = (now: Partial<BekenBlocks>): Partial<BekenBlocks> => ({
+      ...now,
+      buttons: now.buttons!.map((b, i) => (i % 3 === 0 && b === 0x01 ? 0 : b)),
+    });
+    const { drv, writes } = newR1(START, { answer: (id, now) => blockReport(id, zeroed(now)) });
+    const off = await drv.setButtonMapping(3, { actionKey: 'disable', action: 0 });
+    expect(off.verified).toBe('match');
+    expect((await drv.readButtons())[3]).toMatchObject({ actionKey: 'disable' });
+    expect(await drv.saveMacro(ab(10, 10, 10, 10), 4)).toMatchObject({ verified: 'match' });
+    expect(writes().filter((w) => w.startsWith('08'))[1]).toContain('0f 00 00 01 00 00 12 00 08');
+  });
+
+  it.each([
+    ['another slot', 3 * 9, 'match'],
+    ['the button itself', 3 * 6 + 2, 'mismatch'],
+  ])('sends the macro though %s reads back otherwise', async (_, at, verified) => {
+    const { drv, macros } = newR1(START, {
+      answer: (id, now) =>
+        blockReport(id, {
+          ...now,
+          buttons: now.buttons!.map((b, i) => (i === at ? 0x33 : b)),
+        }),
+    });
+    expect(await drv.saveMacro(ab(10, 10, 10, 10), 3)).toMatchObject({ ok: true, verified });
+    expect(macros).toHaveLength(1);
+  });
+
   it('gives its side buttons each a macro, every frame as recorded (macro.assign, .repeat, .second, .clear)', async () => {
     /** Two keys pressed one after the other, 10 ms an event as the vendor software records them. */
     const keys = (a: number, b: number, repeatCount = 1): Macro => {
@@ -1467,10 +1515,11 @@ describe('BekenR1Mouse, against the recording of a newer R1', () => {
       `09 40 ${id} 01${z(60)}`,
       `09 0c ${id} 02${z(6)} ${sum}${z(52)}`,
     ];
-    /** Slot 5 and the ones after 7 went out at their factory action, where the mouse held nothing. */
+    /** Slot 5 and the ones after 7 went out at their factory action, where the mouse held nothing.
+     *  The wheel's two the other way round from the recording: the factory's order. */
     const btn = (slot6: string, slot7: string, sum: string) =>
       `08 3b 01 02 00 00 03 00 00 04 00 00 0d 00 00 3c 00 00 0f 00 00 ${slot6} ${slot7} ` +
-      `${'01 00 00 '.repeat(8)}0a 00 00 09 00 00 ${sum}`;
+      `${'01 00 00 '.repeat(8)}09 00 00 0a 00 00 ${sum}`;
     const { drv, writes, macros } = newR1();
     const r = await drv.saveMacro(keys(0x04, 0x05), 3);
     expect(r).toMatchObject({ ok: true, verified: 'match' });

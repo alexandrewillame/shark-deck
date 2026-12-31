@@ -274,7 +274,10 @@ stay `00 03 a8 00 ff 00` (deep sleep's halves aside).
   button behind the wheel (factory `0d`, "DPI Cycle"), which the software
   numbers 6 and offers to remap. Slots 4 and 5 hold `3c` and `0f`. The second
   mouse held `00 00 00` in slot 5 and in the slots after 7; the software sent
-  those back at their factory action (`0f`, `01`), and so does Shark Deck.
+  those back at their factory action (`0f`, `01`), and so does Shark Deck. It
+  gives the wheel's two slots (16 and 17) back the other way round from how they
+  were sent (its owner's log, 2026-12-31: `0a`, `09` sent, `09`, `0a` read, and
+  the reverse); Shark Deck always sends the reset's `09`, `0a`.
 - Key response: 4 to 50 ms, sent halved (`02`, `19`; 18 ms → `09`). Its macros
   are the X11 SE's, under the slot counted from 1: button 4 `07`, button 5
   `08`, the reports some 300 ms apart.

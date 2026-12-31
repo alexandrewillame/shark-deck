@@ -1087,8 +1087,14 @@ export class Beken8kMouse extends Driver {
     const b = await this.block('buttons');
     b.splice(3 * slot, 3, ACT.MACRO, 0x00, id);
     const given = await this.send('buttons', b);
-    if (!given.ok || given.verified === 'mismatch') return given;
-    const r = await this.sendMacro(data, id);
+    if (!given.ok) return given;
+    // Read back otherwise, the macro goes out all the same: left there, the
+    // button played the macro it had before (issue #12, on an R1). Only the
+    // button's own bytes say whether it was given this one.
+    const held = given.verified === 'mismatch' ? await this.block('buttons') : null;
+    const amiss = held !== null && [ACT.MACRO, 0x00, id].some((v, i) => held[3 * slot + i] !== v);
+    let r = await this.sendMacro(data, id);
+    if (r.ok && amiss) r = { ...r, verified: 'mismatch' };
     if (r.ok) {
       const macros = { ...(await this.keptMacros()), [id]: m };
       await this.state?.set('beken8k.macros', macros).catch(() => undefined);
@@ -1929,6 +1935,9 @@ const R1_SEEDS: Record<BlockKey, readonly number[]> = {
  */
 const blockAnswerLens = (len: number): readonly number[] => [len + 2, len];
 
+/** The button block's slots for the wheel, up and down. */
+const R1_WHEEL: readonly number[] = [16, 17];
+
 const R1_POWER_UNREAD =
   'The mouse did not report its settings. Sleep, deep sleep and key response are stored together on it, so Shark Deck leaves them alone rather than reset the others. Wake the mouse and try again.';
 
@@ -2024,9 +2033,21 @@ export class BekenR1Mouse extends BekenX11Mouse {
 
   protected override readWaitMs = 500;
 
+  /** The vendor software's pace on it: some 300 ms a report (its second recording). */
+  protected override macroGapMs = 300;
+
   protected override powerUnread = R1_POWER_UNREAD;
 
-  /** A block as the mouse reports it, the button slots it holds as `00 00 00` at their factory action. */
+  /**
+   * A block as the mouse reports it, the button slots it holds as `00 00 00`
+   * as the vendor software sends them: a button's is off (`01`, which the
+   * newer firmware gives back so), any other its factory action.
+   *
+   * The wheel's two are always the factory's (`09`, `0a`: the vendor's reset).
+   * The newer firmware gives them back the other way round from how they were
+   * sent (its owner's log, 2026-12-31): sent as read, each change turned them
+   * over, and none was ever read back as sent. No menu changes them.
+   */
   private async filled(key: BlockKey, fresh: boolean): Promise<number[] | null> {
     const data = await this.blockRead(key, fresh);
     if (!data || key !== 'buttons') return data;
@@ -2035,7 +2056,12 @@ export class BekenR1Mouse extends BekenX11Mouse {
       const slot = i - (i % 3);
       return !data[slot] && !data[slot + 1] && !data[slot + 2];
     };
-    return data.map((b, i) => (empty(i) ? (factory[i] ?? 0) : b));
+    const off = (i: number) => (i % 3 ? 0 : ACT.DISABLED);
+    return data.map((b, i) => {
+      if (R1_WHEEL.includes(Math.floor(i / 3))) return factory[i] ?? 0;
+      if (!empty(i)) return b;
+      return this.slots.includes(Math.floor(i / 3)) ? off(i) : (factory[i] ?? 0);
+    });
   }
 
   protected override readBlock(key: BlockKey): Promise<number[] | null> {
